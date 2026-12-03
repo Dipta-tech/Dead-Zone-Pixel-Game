@@ -1,0 +1,227 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace DeadZone
+{
+    public enum GameState { Boot, MainMenu, Armory, Briefing, Playing, Paused, MissionComplete, GameOver, Victory }
+
+    // Titik masuk game dan satu-satunya sumber state (GDD 27.2 GameStateManager).
+    // Dibuat otomatis saat scene apa pun dimuat, jadi cukup tekan Play di SampleScene.
+    public class Game : MonoBehaviour
+    {
+        public static Game I;
+        public GameState State { get; private set; } = GameState.Boot;
+        public RunState run;
+        RunState snapshot;
+        public Level level;
+        public Mission mission;
+        Transform worldRoot;
+        public event Action<GameState, GameState> OnStateChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (I) return;
+            var go = new GameObject("DEAD ZONE");
+            DontDestroyOnLoad(go);
+            I = go.AddComponent<Game>();
+            I.Init();
+        }
+
+        void Init()
+        {
+            Application.targetFrameRate = 120;
+            QualitySettings.vSyncCount = 1;
+            Physics2D.gravity = Vector2.zero;
+            for (int a = 8; a <= 12; a++) Physics2D.IgnoreLayerCollision(Layers.Trigger, a, a != Layers.Player);
+#if UNITY_EDITOR
+            Application.runInBackground = true; // agar bisa diuji saat Editor tidak fokus
+#else
+            Screen.fullScreen = Settings.Fullscreen;
+#endif
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // Diagnosa: error build ditulis ke Builds/macOS/DeadZone_log.txt (di samping DeadZone.app)
+            var logPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../../DeadZone_log.txt"));
+            Application.logMessageReceived += (msg, stack, type) =>
+            {
+                if (type == LogType.Log) return;
+                try { System.IO.File.AppendAllText(logPath, "[" + type + "] " + msg + "\n" + stack + "\n"); } catch { }
+            };
+#endif
+            LightKit.Capture();
+            var rig = CameraRig.Setup();
+            DontDestroyOnLoad(rig.gameObject);
+            AudioManager.Create(transform);
+            AudioManager.I.listener = rig.transform;
+            FX.Create(transform);
+            worldRoot = new GameObject("World").transform;
+            worldRoot.SetParent(transform, false);
+            UIRoot.Create(transform);
+            ShowMainMenu();
+        }
+
+        void SetState(GameState s)
+        {
+            var old = State;
+            State = s;
+            bool playing = s == GameState.Playing;
+            Cursor.visible = !playing;
+            Cursor.lockState = playing ? CursorLockMode.Confined : CursorLockMode.None;
+            Time.timeScale = playing ? 1f : 0f;
+            AudioManager.I.PauseWorld(!playing);
+            OnStateChanged?.Invoke(old, s);
+        }
+
+        public void Delay(float seconds, Action a) => StartCoroutine(DelayCo(seconds, a));
+
+        IEnumerator DelayCo(float s, Action a)
+        {
+            yield return new WaitForSeconds(s);
+            a?.Invoke();
+        }
+
+        void ClearWorld()
+        {
+            foreach (Transform c in worldRoot) Destroy(c.gameObject);
+            level = null; mission = null;
+            FX.I.Clear();
+            CameraRig.I.target = null;
+            AudioManager.I.Ambience(false);
+        }
+
+        // ------------------------------------------------------------ alur
+        public void ShowMainMenu()
+        {
+            ClearWorld();
+            SetState(GameState.MainMenu);
+            AudioManager.I.PlayMusic("mus_menu");
+            UIRoot.I.ShowMainMenu();
+        }
+
+        public void NewGame()
+        {
+            run = new RunState();
+            run.Save();
+            ShowArmory();
+        }
+
+        public void Continue()
+        {
+            run = RunState.Load();
+            if (run == null) { ShowMainMenu(); return; }
+            ShowArmory();
+        }
+
+        public void ShowArmory()
+        {
+            ClearWorld();
+            SetState(GameState.Armory);
+            AudioManager.I.PlayMusic("mus_armory");
+            UIRoot.I.ShowArmory();
+        }
+
+        public void StartMission()
+        {
+            snapshot = run.Clone();
+            Build(run.nextMission);
+            SetState(GameState.Briefing);
+            AudioManager.I.PlayMusic("mus_armory");
+            UIRoot.I.ShowBriefing(run.nextMission, level.data);
+        }
+
+        void Build(int n)
+        {
+            ClearWorld();
+            level = Level.Build(n, worldRoot);
+            mission = level.gameObject.AddComponent<Mission>();
+            mission.Init(n, level);
+            CameraRig.I.target = level.player.transform;
+            CameraRig.I.bounds = new Rect(0, 0, level.W, level.H);
+            CameraRig.I.Snap(level.player.transform.position);
+        }
+
+        public void BeginPlay()
+        {
+            SetState(GameState.Playing);
+            AudioManager.I.PlayMusic("mus_mission", true);
+            AudioManager.I.Ambience(true);
+            UIRoot.I.ShowHUD();
+            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT");
+        }
+
+        public void Pause()
+        {
+            if (State != GameState.Playing) return;
+            SetState(GameState.Paused);
+            UIRoot.I.ShowPause();
+        }
+
+        public void Resume()
+        {
+            if (State != GameState.Paused) return;
+            SetState(GameState.Playing);
+            UIRoot.I.ShowHUD();
+        }
+
+        public void Retry()
+        {
+            run = snapshot.Clone();
+            snapshot = run.Clone();
+            Build(run.nextMission);
+            BeginPlay();
+        }
+
+        public void MissionComplete(MissionResult r)
+        {
+            run.nextMission = Mathf.Min(4, r.number + 1);
+            if (r.number < 3) run.Save();
+            SetState(GameState.MissionComplete);
+            AudioManager.I.PlayMusic("mus_victory");
+            UIRoot.I.ShowMissionComplete(r);
+        }
+
+        public void AfterMissionComplete(MissionResult r)
+        {
+            if (r.number >= 3) ShowVictory();
+            else ShowArmory();
+        }
+
+        void ShowVictory()
+        {
+            ClearWorld();
+            SetState(GameState.Victory);
+            RunState.DeleteSave();
+            AudioManager.I.PlayMusic("mus_menu");
+            UIRoot.I.ShowVictory(run);
+        }
+
+        public void ShowGameOver(MissionResult r)
+        {
+            if (State != GameState.Playing) return;
+            SetState(GameState.GameOver);
+            AudioManager.I.PlayMusic("mus_gameover");
+            UIRoot.I.ShowGameOver(r);
+        }
+
+        public void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        void Update()
+        {
+            if (Controls.Pause)
+            {
+                if (State == GameState.Playing) Pause();
+                else if (State == GameState.Paused) UIRoot.I.Back();
+                else UIRoot.I.Back();
+            }
+            if (State == GameState.Briefing && (Controls.Confirm)) BeginPlay();
+        }
+    }
+}

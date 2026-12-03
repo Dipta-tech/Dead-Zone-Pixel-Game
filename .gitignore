@@ -1,0 +1,43 @@
+# Unity (folder hasil generate, besar, dibuat ulang otomatis saat proyek dibuka)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# File IDE (dibuat ulang oleh Unity)
+.vscode/
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+
+# Hasil build dan debug
+*.apk
+*.aab
+*.unitypackage
+*.app
+*_BurstDebugInformation_DoNotShip/
+
+# Dibuat otomatis oleh package Performance Testing saat build
+/Assets/Resources/PerformanceTestRun*.json*
+
+# Alat uji Claude (khusus laptop pemilik proyek, jangan di-commit)
+/ClaudeBridge/
+/Assets/DeadZone/Editor/Bridge/
+/Assets/DeadZone/Editor/Bridge.meta
+
+# macOS
+.DS_Store

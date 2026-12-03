@@ -1,0 +1,116 @@
+{
+ "id": 3,
+ "name": "REAKTOR",
+ "theme": "reactor",
+ "briefing": "SUMBER MUTASI ADA DI RUANG REAKTOR. KUMPULKAN KARTU MERAH DAN BIRU, HADAPI APA PUN YANG BERSARANG DI SANA, LALU NAIK LIFT DARURAT.",
+ "width": 95,
+ "height": 53,
+ "rooms": [
+  {
+   "id": "R1",
+   "name": "LIFT SERVIS",
+   "x": 2,
+   "y": 34,
+   "w": 18,
+   "h": 14
+  },
+  {
+   "id": "R2",
+   "name": "RUANG KONTROL",
+   "x": 28,
+   "y": 30,
+   "w": 22,
+   "h": 20
+  },
+  {
+   "id": "R3",
+   "name": "PIPA PENDINGIN",
+   "x": 28,
+   "y": 2,
+   "w": 22,
+   "h": 20
+  },
+  {
+   "id": "R4",
+   "name": "GUDANG LIMBAH",
+   "x": 2,
+   "y": 2,
+   "w": 20,
+   "h": 22
+  },
+  {
+   "id": "R5",
+   "name": "LAB MUTASI",
+   "x": 58,
+   "y": 2,
+   "w": 36,
+   "h": 18
+  },
+  {
+   "id": "R6",
+   "name": "RUANG REAKTOR",
+   "x": 58,
+   "y": 26,
+   "w": 36,
+   "h": 26
+  }
+ ],
+ "ambush": [
+  {
+   "id": "A1",
+   "room": "R3",
+   "walkers": 6,
+   "runners": 5,
+   "tanks": 1
+  },
+  {
+   "id": "A2",
+   "room": "R5",
+   "walkers": 6,
+   "runners": 6,
+   "tanks": 1
+  }
+ ],
+ "objectives": [
+  {
+   "type": "key",
+   "param": "red",
+   "text": "TEMUKAN KARTU MERAH",
+   "target": ""
+  },
+  {
+   "type": "key",
+   "param": "blue",
+   "text": "TEMUKAN KARTU BIRU",
+   "target": ""
+  },
+  {
+   "type": "bossroom",
+   "text": "MASUK RUANG REAKTOR",
+   "param": "",
+   "target": ""
+  },
+  {
+   "type": "boss",
+   "text": "KALAHKAN MUTANT",
+   "param": "",
+   "target": ""
+  },
+  {
+   "type": "extract",
+   "text": "NAIK LIFT EVAKUASI",
+   "param": "",
+   "target": ""
+  }
+ ],
+ "hasBoss": true,
+ "bossRoom": "R6",
+ "summon66": [
+  4,
+  2
+ ],
+ "summon33": [
+  3,
+  4
+ ]
+}

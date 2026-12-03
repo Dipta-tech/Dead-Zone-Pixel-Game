@@ -1,0 +1,104 @@
+{
+ "id": 2,
+ "name": "LAB KONTAINMEN",
+ "theme": "lab",
+ "briefing": "SAYAP LABORATORIUM PENUH MAKHLUK YANG LEBIH CEPAT. KARTU MERAH ADA DI GUDANG SAMPEL, KARTU BIRU DI RUANG SERVER. HATI-HATI: ADA SESUATU YANG BESAR DI DALAM. TITIK JEMPUT ADA DI BARAK.",
+ "width": 88,
+ "height": 50,
+ "rooms": [
+  {
+   "id": "R1",
+   "name": "LOBI",
+   "x": 2,
+   "y": 2,
+   "w": 22,
+   "h": 18
+  },
+  {
+   "id": "R2",
+   "name": "LAB A",
+   "x": 30,
+   "y": 2,
+   "w": 26,
+   "h": 18
+  },
+  {
+   "id": "R3",
+   "name": "GUDANG SAMPEL",
+   "x": 62,
+   "y": 2,
+   "w": 24,
+   "h": 18
+  },
+  {
+   "id": "R4",
+   "name": "BARAK",
+   "x": 2,
+   "y": 30,
+   "w": 22,
+   "h": 18
+  },
+  {
+   "id": "R5",
+   "name": "RUANG KONTAINMEN",
+   "x": 30,
+   "y": 30,
+   "w": 26,
+   "h": 18
+  },
+  {
+   "id": "R6",
+   "name": "RUANG SERVER",
+   "x": 62,
+   "y": 30,
+   "w": 24,
+   "h": 18
+  }
+ ],
+ "ambush": [
+  {
+   "id": "A1",
+   "room": "R3",
+   "walkers": 6,
+   "runners": 6,
+   "tanks": 0
+  },
+  {
+   "id": "A2",
+   "room": "R5",
+   "walkers": 6,
+   "runners": 6,
+   "tanks": 1
+  }
+ ],
+ "objectives": [
+  {
+   "type": "key",
+   "param": "red",
+   "text": "TEMUKAN KARTU MERAH",
+   "target": ""
+  },
+  {
+   "type": "key",
+   "param": "blue",
+   "text": "TEMUKAN KARTU BIRU",
+   "target": ""
+  },
+  {
+   "type": "extract",
+   "text": "MENUJU BARAK",
+   "param": "",
+   "target": ""
+  }
+ ],
+ "hasBoss": false,
+ "bossRoom": "",
+ "summon66": [
+  0,
+  0
+ ],
+ "summon33": [
+  0,
+  0
+ ]
+}

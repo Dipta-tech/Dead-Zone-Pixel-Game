@@ -1,0 +1,131 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace DeadZone
+{
+    // Data satu run (GDD 28.2). Disalin (Clone) saat misi dimulai untuk Retry.
+    [Serializable]
+    public class RunState
+    {
+        public int version = 1;
+        public int nextMission = 1;
+        public int credits;
+        public int creditsEarnedTotal;
+        public bool hasShotgun, hasRifle;
+        public int shotgunReserve, rifleReserve;
+        public int grenades = Balance.StartGrenades;
+        public int upArmor, upDamage, upFireRate, upMaxHealth, upReload, upMove;
+        public int kills;
+        public float timeSeconds;
+
+        public RunState Clone() => (RunState)MemberwiseClone();
+
+        public float MaxHP => Balance.PlayerHP + 20f * upMaxHealth;
+        public float ArmorCap => Balance.ArmorCapBase + 25f * upArmor;
+        public float StartArmor => 25f * upArmor;
+        public float DamageMul => 1f + 0.10f * upDamage;
+        public float FireRateMul => 1f + 0.08f * upFireRate;
+        public float ReloadDiv => 1f + 0.12f * upReload;
+        public float MoveMul => 1f + 0.06f * upMove;
+
+        public bool Owns(WeaponId w) => w == WeaponId.Pistol || (w == WeaponId.Shotgun && hasShotgun) || (w == WeaponId.Rifle && hasRifle);
+
+        public int Reserve(WeaponId w) => w == WeaponId.Shotgun ? shotgunReserve : w == WeaponId.Rifle ? rifleReserve : -1;
+
+        public void SetReserve(WeaponId w, int v)
+        {
+            if (w == WeaponId.Shotgun) shotgunReserve = Mathf.Clamp(v, 0, Balance.Weapons[1].maxReserve);
+            else if (w == WeaponId.Rifle) rifleReserve = Mathf.Clamp(v, 0, Balance.Weapons[2].maxReserve);
+        }
+
+        public int Level(string id)
+        {
+            switch (id)
+            {
+                case "armor": return upArmor;
+                case "damage": return upDamage;
+                case "firerate": return upFireRate;
+                case "maxhealth": return upMaxHealth;
+                case "reload": return upReload;
+                case "move": return upMove;
+                default: return 0;
+            }
+        }
+
+        public void LevelUp(string id)
+        {
+            switch (id)
+            {
+                case "armor": upArmor++; break;
+                case "damage": upDamage++; break;
+                case "firerate": upFireRate++; break;
+                case "maxhealth": upMaxHealth++; break;
+                case "reload": upReload++; break;
+                case "move": upMove++; break;
+            }
+        }
+
+        public void AddCredits(int amount)
+        {
+            credits = Mathf.Max(0, credits + amount);
+            if (amount > 0) creditsEarnedTotal += amount;
+        }
+
+        // ----------------------------------------------------------------- save
+        static string PathSave => Path.Combine(Application.persistentDataPath, "save.json");
+
+        public static bool HasSave() => Load() != null;
+
+        public static RunState Load()
+        {
+            try
+            {
+                if (!File.Exists(PathSave)) return null;
+                var r = JsonUtility.FromJson<RunState>(File.ReadAllText(PathSave));
+                if (r == null || r.version != 1 || r.nextMission < 1 || r.nextMission > 3) throw new Exception("save tidak valid");
+                return r;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[DeadZone] Save rusak, dipindah ke save.bak: " + e.Message);
+                try { File.Copy(PathSave, PathSave.Replace(".json", ".bak"), true); File.Delete(PathSave); } catch { }
+                return null;
+            }
+        }
+
+        public void Save()
+        {
+            try
+            {
+                var tmp = PathSave + ".tmp";
+                File.WriteAllText(tmp, JsonUtility.ToJson(this, true));
+                if (File.Exists(PathSave)) File.Delete(PathSave);
+                File.Move(tmp, PathSave); // tulis ke file sementara lalu ganti: aman bila crash
+            }
+            catch (Exception e) { Debug.LogError("[DeadZone] Gagal menyimpan: " + e.Message); }
+        }
+
+        public static void DeleteSave()
+        {
+            try { if (File.Exists(PathSave)) File.Delete(PathSave); } catch { }
+        }
+    }
+
+    // Pengaturan disimpan di PlayerPrefs (GDD 28.2).
+    public static class Settings
+    {
+        public static int Master { get => PlayerPrefs.GetInt("dz_master", 80); set { PlayerPrefs.SetInt("dz_master", Mathf.Clamp(value, 0, 100)); Changed(); } }
+        public static int Music { get => PlayerPrefs.GetInt("dz_music", 70); set { PlayerPrefs.SetInt("dz_music", Mathf.Clamp(value, 0, 100)); Changed(); } }
+        public static int Sfx { get => PlayerPrefs.GetInt("dz_sfx", 85); set { PlayerPrefs.SetInt("dz_sfx", Mathf.Clamp(value, 0, 100)); Changed(); } }
+        public static bool Shake { get => PlayerPrefs.GetInt("dz_shake", 1) == 1; set { PlayerPrefs.SetInt("dz_shake", value ? 1 : 0); Changed(); } }
+        public static bool Fullscreen
+        {
+            get => PlayerPrefs.GetInt("dz_full", 1) == 1;
+            set { PlayerPrefs.SetInt("dz_full", value ? 1 : 0); Screen.fullScreen = value; Changed(); }
+        }
+
+        public static event Action OnChanged;
+        static void Changed() { PlayerPrefs.Save(); OnChanged?.Invoke(); }
+    }
+}

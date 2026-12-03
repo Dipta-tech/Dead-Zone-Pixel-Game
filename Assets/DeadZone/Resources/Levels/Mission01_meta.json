@@ -1,0 +1,97 @@
+{
+ "id": 1,
+ "name": "GERBANG KARANTINA",
+ "theme": "facility",
+ "briefing": "GERBANG KARANTINA DIKUNCI DARI DALAM. KARTU AKSES MERAH ADA DI GUDANG LOGISTIK. AMBIL KARTUNYA, BUKA GERBANG UTARA, LALU MENUJU LANDASAN EVAKUASI.",
+ "width": 80,
+ "height": 48,
+ "rooms": [
+  {
+   "id": "R1",
+   "name": "POS JAGA",
+   "x": 2,
+   "y": 30,
+   "w": 18,
+   "h": 14
+  },
+  {
+   "id": "R2",
+   "name": "RUANG DEKONTAMINASI",
+   "x": 26,
+   "y": 28,
+   "w": 22,
+   "h": 18
+  },
+  {
+   "id": "R3",
+   "name": "GUDANG LOGISTIK",
+   "x": 54,
+   "y": 2,
+   "w": 24,
+   "h": 20
+  },
+  {
+   "id": "R4",
+   "name": "RUANG KEAMANAN",
+   "x": 54,
+   "y": 28,
+   "w": 24,
+   "h": 18
+  },
+  {
+   "id": "R5",
+   "name": "GERBANG UTARA",
+   "x": 26,
+   "y": 2,
+   "w": 22,
+   "h": 20
+  },
+  {
+   "id": "R6",
+   "name": "LANDASAN EVAKUASI",
+   "x": 2,
+   "y": 4,
+   "w": 18,
+   "h": 16
+  }
+ ],
+ "ambush": [
+  {
+   "id": "A1",
+   "room": "R3",
+   "walkers": 8,
+   "runners": 4,
+   "tanks": 0
+  }
+ ],
+ "objectives": [
+  {
+   "type": "key",
+   "param": "red",
+   "text": "TEMUKAN KARTU MERAH",
+   "target": ""
+  },
+  {
+   "type": "room",
+   "param": "R5",
+   "text": "BUKA GERBANG UTARA",
+   "target": "door:R"
+  },
+  {
+   "type": "extract",
+   "text": "MENUJU LANDASAN EVAKUASI",
+   "param": "",
+   "target": ""
+  }
+ ],
+ "hasBoss": false,
+ "bossRoom": "",
+ "summon66": [
+  0,
+  0
+ ],
+ "summon33": [
+  0,
+  0
+ ]
+}
