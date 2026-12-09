@@ -49,3 +49,4 @@ dan generator sprite/audio ada di [README_DEAD_ZONE.md](README_DEAD_ZONE.md).
 - Buat branch sendiri, commit, lalu buka Pull Request.
 - Commit file `.meta` bersama asetnya (pemotongan sprite disimpan di sana).
 - Jangan jalankan ulang generator di `Tools/` bila sprite/suara sudah diedit manual, karena akan menimpanya.
+ 
