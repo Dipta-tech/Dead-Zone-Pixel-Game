@@ -5,15 +5,14 @@ using UnityEngine.Rendering.Universal;
 namespace DeadZone
 {
     // Pemain: gerak WASD terpisah dari bidikan mouse, senjata hitscan, granat, health/armor (GDD 11–13).
-    // Tampilan v2: tentara berdiri (gaya 3/4) yang menghadap kiri/kanan, senjata dipegang dan berputar ke kursor.
+    // Tampilan: rangka tentara (SoldierRig) yang menggenggam senjata dengan kedua tangan dan membidik ke kursor.
     public class Player : MonoBehaviour, IDamageable
     {
         public static Player I;
         internal static void ResetStatics() { I = null; hitBuf.Clear(); hitDone.Clear(); }
         Rigidbody2D rb;
-        Transform visual, gunT;
-        SpriteRenderer sr, flashSr, gunSr;
-        SpriteAnim anim;
+        Transform visual;
+        SoldierRig rig; // badan, kepala, kaki, kedua tangan & senjata (lihat SoldierRig.cs)
         Light2D torch, spill, aura;
         bool torchOn = true;
         float torchAng, torchVel, walkPh, batteryT = 25f, batteryFlick;
@@ -29,7 +28,9 @@ namespace DeadZone
         public WeaponId cur = WeaponId.Pistol;
         public WeaponDef Def => Balance.Weapons[(int)cur];
 
-        float cooldown, reloadT, reloadDur, switchT, invulnT, grenadeCd, bufferT, flashT, kickT, autoReloadT = -1f, heartT;
+        float cooldown, reloadT, reloadDur, switchT, invulnT, grenadeCd, bufferT, autoReloadT = -1f, heartT;
+        float lowerT;           // detik sejak terakhir menembak/membidik aktif (senjata diturunkan saat lari)
+        Vector2 aimPoint;       // titik tanah di bawah kursor
         Vector2 aimDir = Vector2.right, walkVel, knockVel, moveInput;
         bool sprinting;
         public Crate NearCrate { get; private set; }
@@ -42,11 +43,7 @@ namespace DeadZone
 
         // posisi relatif pusat collider
         const float Feet = -0.45f;
-        static readonly Vector2 Shoulder = new Vector2(0.1f, 0.42f);
-        // Ranger kamuflase dari aset v3 (Tools/art/import_v3.ps1), PPU 48, kaki 3 piksel dari dasar.
-        static Sprite[] Idle => Art.Strip("v3/hero_idle", 48f, 3);
-        static Sprite[] Walk => Art.Strip("v3/hero_walk", 48f, 3);
-        static Sprite[] DeathAnim => Art.Strip("v3/hero_death", 48f, 3);
+        static readonly Vector2 Shoulder = new Vector2(0.1f, 0.42f); // sumber senter di mode 2D
 
         public static Player Create(Transform parent, Vector2 pos)
         {
@@ -81,23 +78,7 @@ namespace DeadZone
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
             visual.localPosition = new Vector3(0, Feet, 0);
-            sr = Art.MakeSprite("sprite", visual, null, Order.Player);
-            flashSr = Art.MakeSprite("flash", sr.transform, null, Order.Player + 1, Art.Flash);
-            flashSr.enabled = false;
-            anim = sr.gameObject.AddComponent<SpriteAnim>();
-            anim.target = sr;
-
-            gunT = new GameObject("Gun").transform;
-            gunT.SetParent(transform, false);
-            gunT.localPosition = Shoulder;
-            gunSr = Art.MakeSprite("sprite", gunT, null, Order.Player + 1);
-
-            gameObject.AddComponent<Billboard>().target = sr.transform;
-            gameObject.AddComponent<Billboard>().target = gunSr.transform;
-            var ds = gameObject.AddComponent<DepthSort>();
-            ds.renderers = new[] { sr, flashSr, gunSr };
-            ds.offsets = new[] { 0, 1, 1 };
-            ds.feet = visual;
+            rig = SoldierRig.Create(visual, SoldierLook.Hero, WeaponId.Pistol);
 
             // SENTER (3 lapis):
             //  1. sorot utama: kerucut 62 derajat, inti terang 22 derajat, jangkauan 11 unit, putih hangat,
@@ -117,7 +98,7 @@ namespace DeadZone
             spill.pointLightOuterAngle = 140f; spill.pointLightInnerAngle = 50f;
             spill.intensity = 0.3f; spill.color = new Color(1f, 0.93f, 0.8f); spill.falloffIntensity = 0.8f;
             aura = LightKit.Make("Aura", transform, Light2D.LightType.Point);
-            aura.pointLightOuterRadius = 2.2f; aura.intensity = 0.38f; aura.color = new Color(0.78f, 0.86f, 1f);
+            aura.pointLightOuterRadius = 2.2f; aura.intensity = 0.55f; aura.color = new Color(0.78f, 0.86f, 1f);
             DustMotes.Create(transform);
             // bar darah di atas kepala dihapus (HP sudah ada di HUD kiri atas)
 
@@ -134,8 +115,7 @@ namespace DeadZone
             cur = WeaponId.Pistol;
             foreach (var w in new[] { WeaponId.Rifle, WeaponId.Smg, WeaponId.Shotgun, WeaponId.Sniper })
                 if (run.Owns(w)) { cur = w; break; }
-            gunSr.sprite = Art.Gun(Def);
-            anim.Play(Idle, 3f);
+            rig.Equip(cur);
         }
 
         public void WriteBack(RunState run)
@@ -143,17 +123,16 @@ namespace DeadZone
             for (int i = 0; i < WeaponCount; i++) run.SetReserve((WeaponId)i, reserve[i]);
         }
 
-        Vector2 GunPivot => (Vector2)transform.position + new Vector2(sr && sr.flipX ? -Shoulder.x : Shoulder.x, Shoulder.y);
+        Vector2 GunPivot => rig.GunPivot;
 
         // ----------------------------------------------------------------- loop
         void Update()
         {
             if (Dead || Evacuated || Game.I.State != GameState.Playing) { moveInput = Vector2.zero; return; }
             float dt = Time.deltaTime;
-            invulnT -= dt; cooldown -= dt; switchT -= dt; grenadeCd -= dt; bufferT -= dt; kickT -= dt;
-            if (flashT > 0) { flashT -= dt; flashSr.enabled = flashT > 0; flashSr.sprite = sr.sprite; flashSr.flipX = sr.flipX; }
+            invulnT -= dt; cooldown -= dt; switchT -= dt; grenadeCd -= dt; bufferT -= dt; lowerT += dt;
             bool blink = invulnT <= 0 || Mathf.Repeat(Time.time * 10f, 1f) > 0.35f; // kedip 10 Hz saat kebal
-            sr.enabled = blink; gunSr.enabled = blink;
+            rig.SetVisible(blink);
 
             // bidik: dari bahu ke kursor, supaya garis tembakan tepat ke crosshair
             Vector2 pos = rb.position;
@@ -168,9 +147,9 @@ namespace DeadZone
                     if (e.Active && Vector2.Distance(e.transform.position, pos) < bd && !Physics2D.Linecast(pos, e.transform.position, Layers.WallMask)) { bd = Vector2.Distance(e.transform.position, pos); tgt = e; }
                 Transform tt = tgt ? tgt.transform : null;
                 if (!tt && Boss.I && Boss.I.Awake && !Boss.I.IsDead && !Physics2D.Linecast(pos, Boss.I.transform.position, Layers.WallMask)) tt = Boss.I.transform;
-                if (tt) { aimDir = ((Vector2)tt.position - GunPivot).normalized; mouse = pos + aimDir * 4f; devFire = true; }
+                if (tt) { aimDir = ((Vector2)tt.position - GunPivot).normalized; mouse = tt.position; devFire = true; }
             }
-            UpdateGunVisual();
+            aimPoint = (mouse - GunPivot).magnitude > 0.6f ? mouse : GunPivot + aimDir * 4f;
 
             moveInput = Controls.Move();
             sprinting = Controls.Sprint && moveInput.sqrMagnitude > 0.01f;
@@ -216,6 +195,7 @@ namespace DeadZone
                     Run.grenades--;
                     HUD.I?.AmmoPop("-1", false, true);
                     grenadeCd = Balance.GrenadeCooldown;
+                    rig.motion.Toss();
                     Grenade.Throw(pos + aimDir * 0.5f, mouse);
                 }
                 else { AudioManager.I.Play("sfx_ui_error", 0.6f); HUD.I?.Toast("GRANAT HABIS", UIKit.Red); grenadeCd = 0.4f; }
@@ -232,27 +212,12 @@ namespace DeadZone
             }
             if (NearCrate && Controls.Interact) NearCrate.Open(pos);
 
-            // animasi badan: 2 pose langkah + ayunan badan prosedural
-            float face = sr.flipX ? -1f : 1f;
-            if (Moving)
-            {
-                float sp = Mathf.Clamp(rb.linearVelocity.magnitude / Balance.WalkSpeed, 0.5f, 1.6f);
-                // badan tegak & diam, hanya kaki yang melangkah (6 frame siklus kaki)
-                anim.Play(Walk, 10f);
-                anim.speed = sp;
-                walkPh += dt * 11f * sp;
-                visual.localPosition = new Vector3(0, Feet, 0);
-                visual.localRotation = Quaternion.identity;
-                visual.localScale = Vector3.one;
-            }
-            else
-            {
-                anim.Play(Idle, 3f); anim.speed = 1f;
-                walkPh += dt * 1.6f;
-                visual.localPosition = new Vector3(0, Feet, 0);
-                visual.localScale = Vector3.one;
-                visual.localRotation = Quaternion.identity;
-            }
+            // animasi: kaki melangkah (mundur bila menjauhi arah bidik), badan, tangan & senjata
+            if (Controls.FireHeld || devFire || reloadT > 0) lowerT = 0f;
+            walkPh += dt * (Moving ? 11f : 1.6f);
+            rig.Face(aimDir.x < 0);
+            rig.motion.aiming = !(sprinting && lowerT > 0.45f); // lari: senjata diturunkan, terangkat lagi saat menembak
+            rig.Tick(dt, aimPoint, rb.linearVelocity, Reloading ? ReloadProgress : -1f, 0f);
 
             // senter: F nyala/mati
             if (Controls.Flashlight)
@@ -272,29 +237,6 @@ namespace DeadZone
                 dripT -= dt;
                 if (dripT <= 0) { dripT = Random.Range(0.35f, 0.8f) * (hp < maxHp * 0.15f ? 0.5f : 1f); FX.I.BloodSplat(rb.position + new Vector2(Random.Range(-0.15f, 0.15f), -0.1f), false, 1f); }
             }
-        }
-
-        // Badan menghadap kursor; senjata berputar di bahu, dibalik saat membidik ke kiri,
-        // mundur sedikit saat menembak, dan menunduk saat reload.
-        void UpdateGunVisual()
-        {
-            bool left = aimDir.x < 0;
-            sr.flipX = left;
-            flashSr.flipX = left;
-            gunT.localPosition = new Vector3(left ? -Shoulder.x : Shoulder.x, Shoulder.y, 0);
-            float ang = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
-            if (reloadT > 0)
-            {
-                float dip = Mathf.Sin(ReloadProgress * Mathf.PI) * 35f;
-                ang += left ? dip : -dip;
-            }
-            gunT.localRotation = Quaternion.Euler(0, 0, ang);
-            gunT.localScale = new Vector3(1f, left ? -1f : 1f, 1f);
-            if (kickT > 0) gunT.localPosition -= (Vector3)(aimDir * Def.kickPx * 0.04f);
-            torch.transform.localPosition = gunT.localPosition;
-            // senjata di belakang badan saat membidik ke atas
-            var ds = GetComponent<DepthSort>();
-            if (ds) ds.offsets[2] = aimDir.y > 0.45f ? -1 : 1;
         }
 
         // Sorot senter sedikit tertinggal dari bidikan (terasa dipegang tangan), bergoyang saat berjalan,
@@ -324,17 +266,8 @@ namespace DeadZone
             float on = torchOn ? 1f : 0f;
             torch.intensity = 1.25f * k * on;
             spill.intensity = 0.3f * k * on;
-            torch.volumeIntensity = 0.06f * k * on;
-            aura.intensity = torchOn ? 0.38f : 0.22f;
-        }
-
-        Vector2 MuzzleWorld()
-        {
-            var w = Def;
-            var local = new Vector2(w.muzzlePx.x, aimDir.x < 0 ? -w.muzzlePx.y : w.muzzlePx.y) / Balance.GunPPU;
-            float a = Mathf.Atan2(aimDir.y, aimDir.x);
-            float c = Mathf.Cos(a), s = Mathf.Sin(a);
-            return (Vector2)gunT.position + new Vector2(local.x * c - local.y * s, local.x * s + local.y * c);
+            torch.volumeIntensity = 0.06f * k * on * (1f - 0.85f * Mathf.Clamp01(aimDir.y * 1.6f)); // membidik ke atas: kabut sorot tidak menutupi badan & senjata
+            aura.intensity = torchOn ? 0.55f : 0.32f; // cukup terang agar senjata di tangan terbaca
         }
 
         void FixedUpdate()
@@ -363,7 +296,7 @@ namespace DeadZone
             cur = w;
             switchT = Balance.SwitchTime;
             reloadT = 0; autoReloadT = -1;
-            gunSr.sprite = Art.Gun(Def);
+            rig.Equip(w);
             AudioManager.I.Play("sfx_weapon_switch", 0.7f);
             return true;
         }
@@ -399,11 +332,20 @@ namespace DeadZone
             int i = (int)cur;
             mag[i]--;
             cooldown = 1f / (w.rate * Run.FireRateMul);
-            kickT = 0.06f;
+            lowerT = 0f;
             Vector2 pos = rb.position;
-            Vector2 muzzle = MuzzleWorld();
-            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask)) muzzle = pos;
-            float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            // angkat senjata & bidik titik kursor sekarang juga, baru ambil posisi moncong
+            rig.Face(aimDir.x < 0); rig.motion.aiming = true; rig.motion.Raise(); rig.Tick(0f, aimPoint, rb.linearVelocity, -1f, 0f);
+            // moncong yang terlihat (visual) dan titik awal peluru. Bila moncong menembus tembok di dekat pemain,
+            // peluru berangkat dari badan menuju kursor, tapi kilatan & jejak tetap keluar dari moncong.
+            Vector2 tip = rig.Muzzle, muzzle = tip, shotDir = aimDir;
+            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask))
+            {
+                muzzle = pos;
+                var d = aimPoint - pos;
+                if (d.sqrMagnitude > 0.5f) shotDir = d.normalized;
+            }
+            float baseAng = Mathf.Atan2(shotDir.y, shotDir.x) * Mathf.Rad2Deg;
             float extra = sprinting ? Balance.SprintSpread : 0f;
             bool anyHit = false;
             var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
@@ -442,13 +384,13 @@ namespace DeadZone
                     }
                     break;
                 }
-                FX.I.Line(muzzle, end, w.tracer, w.pellets > 1 ? 0.6f / 16f : (w.pierce > 1 ? 1.6f : 1f) / 16f, w.pellets > 1 ? 0.05f : (w.pierce > 1 ? 0.12f : 0.06f));
+                FX.I.Line(tip, end, w.tracer, w.pellets > 1 ? 0.6f / 16f : (w.pierce > 1 ? 1.6f : 1f) / 16f, w.pellets > 1 ? 0.05f : (w.pierce > 1 ? 0.12f : 0.06f));
             }
             Mission.I.shotsFired++;
             if (anyHit) Mission.I.shotsHit++;
-            FX.I.Anim("muzzle_" + w.Fx, muzzle, baseAng, 40f, Order.Fx + 3, Art.Additive, w.muzzleSize);
-            FX.I.LightFlash(muzzle, new Color(1f, 0.85f, 0.5f), 3f, 1.5f, w.lightTime);
-            if (cur != WeaponId.Shotgun) FX.I.EjectShell(gunT.position, aimDir, w.shellKind);
+            rig.Shoot();
+            FX.I.LightFlash(tip, new Color(1f, 0.85f, 0.5f), 3f, 1.5f, w.lightTime);
+            if (cur != WeaponId.Shotgun) FX.I.EjectShell(rig.Ejector, aimDir, w.shellKind);
             string fireKey = AudioManager.I.Clip("sfx_" + w.key + "_fire") ? "sfx_" + w.key + "_fire" : "sfx_" + w.Fx + "_fire"; // suara tiap senjata beda
             AudioManager.I.Play(fireKey, cur == WeaponId.Sniper || cur == WeaponId.Shotgun ? 1f : 0.85f, 0.05f);
             CameraRig.I.Shake(w.shakeAmp, w.shakeTime);
@@ -465,7 +407,7 @@ namespace DeadZone
             hp = Mathf.Max(0, hp - (d.amount - absorbed));
             invulnT = Balance.Invuln;
             if (d.knock > 0) knockVel += d.dir.normalized * d.knock * 8f;
-            flashT = 0.08f;
+            rig.Flash();
             HUD.I?.Hurt();
             AudioManager.I.Play("sfx_player_hurt", 0.9f);
             CameraRig.I.Shake(0.08f, 0.12f);
@@ -487,7 +429,6 @@ namespace DeadZone
             visual.gameObject.SetActive(false);
             var shadow = transform.Find("shadow"); if (shadow) shadow.gameObject.SetActive(false);
             if (bar) bar.gameObject.SetActive(false);
-            gunSr.enabled = false; flashSr.enabled = false;
             torch.enabled = false; spill.enabled = false; aura.enabled = false;
             foreach (var c in GetComponents<Collider2D>()) c.enabled = false;
         }
@@ -496,12 +437,7 @@ namespace DeadZone
         {
             Dead = true;
             rb.linearVelocity = Vector2.zero;
-            flashSr.enabled = false; sr.enabled = true;
-            gunSr.enabled = false;
-            anim.speed = 1f;
-            visual.localRotation = Quaternion.identity; visual.localScale = Vector3.one;
-            visual.localPosition = new Vector3(0, Feet, 0);
-            anim.Play(DeathAnim, 7f, false, true);
+            rig.Die();
             AudioManager.I.Play("sfx_player_death");
             FX.I.BloodSplat(transform.position, true);
             torch.intensity = 0.3f; spill.intensity = 0.1f; torchOn = false;

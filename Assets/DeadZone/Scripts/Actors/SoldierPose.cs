@@ -1,0 +1,211 @@
+using System;
+
+namespace DeadZone
+{
+    // Ukuran satu tentara hasil potongan Tools/art/Soldier.cs (piksel figur sumber, kiri atas = 0,0).
+    public class SoldierLook
+    {
+        public string name;
+        public float w, h, foot, ppu;                                   // ppu = piksel figur per unit
+        public float nearX, nearY, farX, farY, hipX, hipY, neckX, neckY; // sendi
+        public float upper, fore, armK;                                 // panjang ruas lengan (px) & skala
+
+        static SoldierLook Tan(string n) { return new SoldierLook { name = n, w = 115, h = 212, foot = 57, ppu = 140, nearX = 27, nearY = 54, farX = 91, farY = 57, hipX = 58, hipY = 108, neckX = 64, neckY = 42, upper = 31.8f, fore = 26f, armK = 1f }; }
+        static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
+        public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
+        // 0 RAKA (pistol), 1 DIMAS (shotgun), 2 YOGA (rifle), 3 BAYU (sniper)
+        public static readonly SoldierLook[] Survivors = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3") };
+    }
+
+    // Titik genggam tiap senjata, dalam unit relatif ke genggaman utama (x = searah laras, y = ke atas).
+    public class GunHold
+    {
+        public float hold, barrelY, foreX, foreY, magX, magY, kick, rise;
+        public float scale = 0.92f; // ukuran di tangan (ikon & pickup tidak berubah)
+        public int reload;      // 0 = ganti magasin, 1 = isi selongsong satu-satu (shotgun)
+        public float action;    // lama gerakan pompa / baut setelah menembak (detik), 0 = tidak ada
+        // urutan = WeaponId: pistol, shotgun, rifle, smg, sniper
+        public static readonly GunHold[] All =
+        {
+            new GunHold { hold = 0.31f, barrelY = 0.125f, foreX = 0.015f, foreY = -0.045f, magX = -0.03f, magY = -0.16f, kick = 0.05f, rise = 9f, scale = 0.72f },
+            new GunHold { hold = 0.17f, barrelY = 0.089f, foreX = 0.446f, foreY = 0.02f, magX = 0.14f, magY = 0.0f, kick = 0.11f, rise = 11f, reload = 1, action = 0.42f },
+            new GunHold { hold = 0.17f, barrelY = 0.143f, foreX = 0.40f, foreY = 0.065f, magX = 0.25f, magY = -0.07f, kick = 0.035f, rise = 2.2f },
+            new GunHold { hold = 0.21f, barrelY = 0.125f, foreX = 0.36f, foreY = 0.055f, magX = 0.24f, magY = -0.09f, kick = 0.025f, rise = 1.8f, scale = 0.86f },
+            new GunHold { hold = 0.17f, barrelY = 0.107f, foreX = 0.37f, foreY = 0.04f, magX = 0.21f, magY = -0.01f, kick = 0.13f, rise = 9f, action = 0.62f },
+        };
+    }
+
+    // Menghitung pose rangka tentara: senjata dibidik, kedua tangan menggenggamnya (IK dua ruas), badan & kepala
+    // ikut, plus langkah, napas, recoil, reload, pompa, ganti senjata, lempar granat, dan melambai minta tolong.
+    // Ruang gambar: menghadap kanan, titik 0,0 di telapak kaki, satuan unit. Tidak memakai UnityEngine supaya
+    // bisa disimulasikan di luar Unity (Tools/art/make_soldier.ps1 -Preview).
+    public class SoldierPose
+    {
+        public struct P { public float x, y, a, s; } // posisi, sudut (derajat), regangan ruas
+
+        // ---- masukan
+        public float aim;            // sudut bidik di layar (derajat, 0 = kanan, + = atas) saat menghadap kanan
+        public float ready = 1f;     // 1 = membidik, 0 = senjata diturunkan
+        public float phase;          // fase langkah (radian)
+        public float move;           // 0 diam .. 1 jalan .. 1.5 lari
+        public float time;           // untuk napas
+        public float kick;           // recoil 1 -> 0
+        public float shotT = 9f;     // detik sejak tembakan terakhir (pompa / baut)
+        public float reload = -1f;   // 0..1, negatif = tidak reload
+        public float swap;           // 1 -> 0 saat baru ganti senjata
+        public float toss = -1f;     // 0..1 lempar granat
+        public float wave;           // 0..1 melambai minta tolong
+        public float hurt;           // 1 -> 0
+
+        // ---- keluaran
+        public P torso, head, farU, farF, farH, gun, mag, nearU, nearF, nearH;
+        public bool behind;          // senjata di belakang badan (membidik ke atas)
+        public bool magOn;
+        public float pivotX, pivotY; // sumbu laras: garis bidik selalu melewati titik ini
+
+        const float D2R = (float)(Math.PI / 180.0);
+        static float Sin(float v) { return (float)Math.Sin(v); }
+        static float Cos(float v) { return (float)Math.Cos(v); }
+        static float Cl(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+        static float Sm(float a, float b, float v) { v = Cl((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
+        static float L(float a, float b, float t) { return a + (b - a) * t; }
+        static void Rot(float x, float y, float deg, out float ox, out float oy) { float c = Cos(deg * D2R), s = Sin(deg * D2R); ox = x * c - y * s; oy = x * s + y * c; }
+
+        // pivot laras saat badan diam: dipakai Player untuk menghitung arah tembak
+        public static void Pivot(SoldierLook k, out float x, out float y)
+        {
+            float nx = (k.nearX - k.foot) / k.ppu, fx = (k.farX - k.foot) / k.ppu;
+            x = L(nx, fx, 0.30f); y = (k.h - k.nearY) / k.ppu - 0.05f;
+        }
+
+        public void Solve(SoldierLook k, GunHold g)
+        {
+            Pivot(k, out pivotX, out pivotY);
+            float walk = Cl(move, 0, 1), run = Cl(move - 1f, 0, 1);
+            // ---- badan: condong ikut bidikan, naik-turun tiap langkah, napas saat diam
+            float up = aim / 90f;
+            float bob = walk * (0.016f + 0.012f * run) * Cos(2 * phase) + (1 - walk) * 0.006f * Sin(time * 2.1f);
+            float lean = -up * 5f - 2f - run * 7f - walk * 1.5f + walk * Sin(phase) * 1.3f + kick * g.rise * 0.35f + hurt * 7f + (1 - walk) * Sin(time * 2.1f - 0.6f) * 0.5f;
+            if (wave > 0) lean += Sin(time * 5f) * 2f * wave;
+            float hx = (k.hipX - k.foot) / k.ppu, hy = (k.h - k.hipY) / k.ppu;
+            torso.x = hx; torso.y = hy + bob; torso.a = lean; torso.s = 1;
+            float nkx, nky; OnTorso(k, k.neckX, k.neckY, out nkx, out nky);
+            head.x = nkx; head.y = nky; head.s = 1;
+            head.a = lean * 0.35f + Cl(aim * L(0.12f, 0.30f, ready), -13, 17) - (1 - ready) * 4f + (1 - walk) * Sin(time * 0.7f) * 1.5f * (1 - ready) + hurt * 8f;
+            if (reload >= 0) head.a -= 9f * Sm(0.02f, 0.15f, reload) * (1 - Sm(0.8f, 0.97f, reload)); // melirik magasin
+
+            // ---- senjata
+            float a = aim, hold = g.hold, dropY = 0;
+            float low = (1 - ready);
+            a = L(a, -38f + up * 10f, low); hold = L(hold, Math.Min(g.hold, 0.2f) - 0.06f, low); dropY -= 0.10f * low;
+            if (swap > 0) { float q = Sm(0, 1, swap); a -= 55f * q; dropY -= 0.14f * q; }
+            float rl = 0;
+            if (reload >= 0)
+            {
+                rl = Sm(0f, 0.10f, reload) * (1 - Sm(0.86f, 1f, reload));
+                a = L(a, 16f + up * 25f, rl * 0.75f); hold = L(hold, Math.Min(hold, 0.22f) - 0.05f, rl); dropY -= 0.03f * rl;
+                if (g.reload == 0) a += 7f * Bump(reload, 0.64f, 0.06f) - 5f * Bump(reload, 0.18f, 0.06f); // sentakan cabut & pasang
+                else a += 2.5f * Sin(reload * 46f) * rl;
+            }
+            float act = g.action > 0 && reload < 0 ? Cl((shotT - 0.13f) / g.action, 0, 1) : 1f;
+            float cyc = act < 1f ? Sin(act * (float)Math.PI) : 0f;
+            a += kick * g.rise + cyc * (g.reload == 1 ? -2.5f : 3f);
+            // goyang saat berjalan / bernapas
+            a += walk * Sin(phase * 2 + 0.6f) * (0.7f + run * 1.6f) + (1 - walk) * Sin(time * 2.1f - 1f) * 0.5f;
+            dropY += bob * 0.9f + walk * Sin(phase + 0.4f) * 0.005f;
+            hold -= kick * g.kick;
+            float dx = Cos(a * D2R), dy = Sin(a * D2R), gs = g.scale, barrelY = g.barrelY * gs, magX = g.magX * gs, magY = g.magY * gs;
+            float px = pivotX - TorsoShift(lean), py = pivotY + dropY;
+            gun.x = px + dx * hold + dy * barrelY; gun.y = py + dy * hold - dx * barrelY; gun.a = a; gun.s = gs;
+            behind = a > 40f && wave < 0.5f;
+
+            // ---- tangan kanan (dekat) di genggaman; baut sniper ditarik setelah menembak
+            float nhx = gun.x, nhy = gun.y;
+            if (cyc > 0 && g.reload == 0) { float bx = -0.02f - 0.09f * cyc, by = 0.11f * Sm(0, 0.35f, cyc); nhx += dx * bx - dy * by; nhy += dy * bx + dx * by; }
+            nearH.x = nhx; nearH.y = nhy; nearH.a = a; nearH.s = 1;
+
+            // ---- tangan kiri (jauh): penyangga laras, magasin, pompa, granat, melambai
+            float fx = g.foreX * gs, fy = g.foreY * gs, slide = 0;
+            if (g.reload == 1 && cyc > 0) slide = -0.11f * cyc;                    // pompa shotgun
+            float hxL = gun.x + dx * (fx + slide) - dy * fy, hyL = gun.y + dy * (fx + slide) + dx * fy, hA = a;
+            mag.x = gun.x + dx * slide; mag.y = gun.y + dy * slide; mag.a = a; mag.s = gs; magOn = true;
+            float farSx, farSy; OnTorso(k, k.farX, k.farY, out farSx, out farSy);
+            float reach = (k.upper + k.fore) / k.ppu * k.armK + 0.045f;
+            if (reload < 0)
+            {
+                // laras terlalu jauh (bidik ke atas/bawah): tangan bergeser mendekat di sepanjang senjata
+                for (int i = 0; i < 12 && Dist(hxL, hyL, farSx, farSy) > reach * 1.02f && fx > 0.06f; i++)
+                { fx -= 0.03f; hxL = gun.x + dx * (fx + slide) - dy * fy; hyL = gun.y + dy * (fx + slide) + dx * fy; }
+            }
+            else
+            {
+                float mx = gun.x + dx * magX - dy * magY, my = gun.y + dy * magX + dx * magY;
+                float pxh = hx + 0.10f, pyh = hy + 0.05f;                          // kantong magasin di pinggang
+                if (g.reload == 0)
+                {
+                    float toMag = Sm(0.02f, 0.13f, reload), toBelt = Sm(0.17f, 0.36f, reload), back = Sm(0.42f, 0.62f, reload), home = Sm(0.74f, 0.95f, reload);
+                    float ox = L(hxL, mx, toMag), oy = L(hyL, my, toMag);
+                    ox = L(ox, pxh, toBelt); oy = L(oy, pyh, toBelt) - 0.06f * Bump(reload, 0.2f, 0.06f);
+                    ox = L(ox, mx, back); oy = L(oy, my - 0.05f * (1 - Sm(0.60f, 0.66f, reload)), back);
+                    ox = L(ox, hxL, home); oy = L(oy, hyL, home);
+                    // magasin ikut tangan selama dipegang; yang lama dibuang, yang baru diambil dari pinggang
+                    bool held = reload > 0.15f && reload < 0.66f;
+                    if (held) { float lx = mag.x + ox - mx, ly = mag.y + oy - my; mag.x = lx; mag.y = ly; mag.a = a - 25f * (toBelt - back); magOn = reload < 0.27f || reload > 0.40f; }
+                    hxL = ox; hyL = oy; hA = L(a, a + 35f, toMag * (1 - home));
+                }
+                else
+                {
+                    float w = Sm(0.02f, 0.12f, reload) * (1 - Sm(0.84f, 0.95f, reload));
+                    float q = 0.5f - 0.5f * Cos(Cl((reload - 0.06f) / 0.78f, 0, 1) * 4f * 2f * (float)Math.PI); // 4 selongsong
+                    hxL = L(hxL, L(mx, pxh, q), w); hyL = L(hyL, L(my - 0.03f, pyh, q), w); hA = L(a, a + 25f, w);
+                }
+            }
+            if (toss >= 0)
+            {
+                // ayun dari belakang kepala ke depan
+                float w = Sm(0f, 0.12f, toss) * (1 - Sm(0.72f, 1f, toss)), ta = L(128f, 8f, Sm(0.22f, 0.5f, toss)) + up * 25f;
+                hxL = L(hxL, farSx - 0.05f + Cos(ta * D2R) * reach * 0.97f, w); hyL = L(hyL, farSy + Sin(ta * D2R) * reach * 0.97f, w); hA = L(hA, ta - 60f, w);
+            }
+            if (wave > 0)
+            {
+                float wa = 74f + Sin(time * 7.5f) * 24f;
+                hxL = L(hxL, farSx + Cos(wa * D2R) * reach * 0.98f, wave); hyL = L(hyL, farSy + Sin(wa * D2R) * reach * 0.98f, wave); hA = L(hA, wa - 90f, wave);
+            }
+            farH.x = hxL; farH.y = hyL; farH.a = hA; farH.s = 1;
+
+            float nSx, nSy; OnTorso(k, k.nearX, k.nearY, out nSx, out nSy);
+            Arm(k, nSx, nSy, ref nearU, ref nearF, ref nearH, -1f);
+            Arm(k, farSx, farSy, ref farU, ref farF, ref farH, toss >= 0 || wave > 0.3f ? 1f : -1f);
+        }
+
+        static float TorsoShift(float lean) { return Sin(lean * D2R) * 0.28f; }
+        static float Bump(float v, float c, float w) { v = (v - c) / w; return v > -1 && v < 1 ? (1 - v * v) : 0; }
+        static float Dist(float x, float y, float x1, float y1) { return (float)Math.Sqrt((x - x1) * (x - x1) + (y - y1) * (y - y1)); }
+
+        void OnTorso(SoldierLook k, float px, float py, out float x, out float y)
+        {
+            float lx = (px - k.hipX) / k.ppu, ly = (k.hipY - py) / k.ppu;
+            Rot(lx, ly, torso.a, out x, out y); x += torso.x; y += torso.y;
+        }
+
+        // IK dua ruas: bahu -> siku -> telapak. bend -1 = siku ke bawah/belakang, +1 = siku ke atas/depan.
+        static void Arm(SoldierLook k, float sx, float sy, ref P u, ref P f, ref P hand, float bend)
+        {
+            float l1 = k.upper / k.ppu * k.armK, l2 = k.fore / k.ppu * k.armK + 0.045f, max = (l1 + l2) * 0.995f;
+            float dx = hand.x - sx, dy = hand.y - sy, d = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (d < 1e-4f) { dx = 0; dy = -1e-3f; d = 1e-3f; }
+            float ux = dx / d, uy = dy / d;
+            float pro = Cl(d - max * 0.94f, 0, 0.07f); sx += ux * pro; sy += uy * pro; d -= pro; // bahu ikut maju
+            float stretch = 1f;
+            if (d > max) { stretch = Math.Min(1.12f, d / max); l1 *= stretch; l2 *= stretch; max *= stretch; if (d > max) { d = max; hand.x = sx + ux * d; hand.y = sy + uy * d; } }
+            float min = Math.Abs(l1 - l2) + 0.06f; if (d < min) d = min;
+            float ca = Cl((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), ang = (float)Math.Acos(ca);
+            // siku jatuh ke sisi bawah, apa pun arah lengan
+            float side = ux >= -0.05f ? 1f : -1f;
+            float baseA = (float)Math.Atan2(uy, ux), ea = baseA + bend * side * ang;
+            float ex = sx + Cos(ea) * l1, ey = sy + Sin(ea) * l1;
+            u.x = sx; u.y = sy; u.a = ea / D2R; u.s = stretch;
+            f.x = ex; f.y = ey; f.a = (float)Math.Atan2(hand.y - ey, hand.x - ex) / D2R; f.s = stretch;
+        }
+    }
+}

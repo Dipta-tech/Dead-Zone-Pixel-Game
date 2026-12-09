@@ -159,7 +159,8 @@ namespace DeadZone
 
         IEnumerator MenuScene(RectTransform layer)
         {
-            var hero = MakeActor(layer, "v3/hero_idle", 3, 48f);
+            var rigUi = new SoldierRigUI(layer, SoldierLook.Hero, WeaponId.Rifle); // tentara yang sama dengan di game
+            var hero = new MenuActor { rt = rigUi.root };
             // api beranimasi di atas latar (posisi sama dengan Tools/art/make_menu_bg.ps1)
             var fireFr = Art.Strip("v3/city/fire", 32f, 0);
             var fires = new List<Image>();
@@ -170,15 +171,9 @@ namespace DeadZone
                 var fi = fr.gameObject.AddComponent<Image>(); fi.sprite = fireFr[0]; fi.raycastTarget = false;
                 fires.Add(fi);
             }
-            if (hero == null) yield break;
             hero.x = 182; hero.y = 132;
-            var rifle = Balance.Weapons[(int)WeaponId.Rifle];
-            var gs = Art.Gun(rifle);
-            const float k = 16f / Balance.GunPPU; // piksel senjata -> piksel frame
-            var gun = UIKit.Rect(layer, "Gun", new Vector2(0, 1), Vector2.zero, Art.Size(gs) * k, rifle.gripPivot);
-            var gunImg = gun.gameObject.AddComponent<Image>(); gunImg.sprite = gs; gunImg.raycastTarget = false;
-            var flash = UIKit.Img(layer, Art.Frame("muzzle_rifle", 0), 0, 0, 10, 10, null);
-            flash.rectTransform.pivot = new Vector2(0, 0.5f);
+            var flash = UIKit.Img(layer, SoldierArt.Flash()[0], 0, 0, 17, 17, null);
+            flash.rectTransform.pivot = new Vector2(0.16f, 0.5f);
             var tracer = UIKit.Fill(layer, 0, 0, 1, 1, new Color(1f, 0.75f, 0.3f, 0f));
             tracer.rectTransform.pivot = new Vector2(0, 0.5f);
 
@@ -256,11 +251,10 @@ namespace DeadZone
                 // tentara: idle + bidik zombie hidup terdekat yang sudah masuk layar
                 hero.t += dt;
                 for (int i = 0; i < fires.Count; i++) fires[i].sprite = fireFr[(int)(hero.t * (13f + i * 2f) + i * 3) % fireFr.Length];
-                hero.img.sprite = hero.walk[(int)(hero.t * 3f) % hero.walk.Length];
                 hero.rt.anchoredPosition = new Vector2(hero.x, -hero.y);
                 MenuActor target = null;
                 foreach (var z in zs) if (!z.dead && z.x < 300 && (target == null || z.x < target.x)) target = z;
-                var shoulder = new Vector2(hero.x + 1.6f, hero.y - 13f);
+                var shoulder = new Vector2(hero.x + rigUi.Pivot.x, hero.y - rigUi.Pivot.y);
                 if (target != null)
                 {
                     var tp = new Vector2(target.x, target.y - target.chest);
@@ -268,11 +262,8 @@ namespace DeadZone
                     aim = Vector2.Lerp(aim, want, 1f - Mathf.Exp(-12f * dt)).normalized;
                 }
                 float ang = Mathf.Atan2(-aim.y, aim.x) * Mathf.Rad2Deg; // y frame ke bawah -> rotasi UI
-                gun.anchoredPosition = new Vector2(shoulder.x, -shoulder.y) - (flashT > 0 ? new Vector2(aim.x, -aim.y) * 1f : Vector2.zero);
-                gun.localRotation = Quaternion.Euler(0, 0, ang);
-                var mz = rifle.muzzlePx * k; // relatif grip, y ke atas
-                float ca = Mathf.Cos(ang * Mathf.Deg2Rad), sa = Mathf.Sin(ang * Mathf.Deg2Rad);
-                var muzzleUi = gun.anchoredPosition + new Vector2(mz.x * ca - mz.y * sa, mz.x * sa + mz.y * ca);
+                rigUi.Tick(dt, hero.t, ang);
+                var muzzleUi = new Vector2(hero.x, -hero.y) + rigUi.Muzzle;
 
                 fireT -= dt; flashT -= dt; tracerT -= dt;
                 if (target != null && fireT <= 0)
@@ -281,6 +272,7 @@ namespace DeadZone
                     burstLeft--;
                     fireT = burstLeft > 0 ? 0.11f : UnityEngine.Random.Range(0.5f, 0.9f);
                     flashT = 0.05f; tracerT = 0.06f;
+                    rigUi.motion.Shot();
                     var tUi = new Vector2(target.x + UnityEngine.Random.Range(-2f, 2f), -(target.y - target.chest + UnityEngine.Random.Range(-3f, 3f)));
                     var d = tUi - muzzleUi;
                     var trt = tracer.rectTransform;
@@ -290,16 +282,16 @@ namespace DeadZone
                     if (--target.hp <= 0) { target.dead = true; target.deadT = 0; }
                     else if (target.hurt != null && UnityEngine.Random.value < 0.4f) target.hurtT = 0.2f;
                 }
+                if (!flash.enabled && flashT > 0) flash.sprite = SoldierArt.Flash()[UnityEngine.Random.Range(0, 2)];
                 flash.enabled = flashT > 0;
                 flash.rectTransform.anchoredPosition = muzzleUi;
                 flash.rectTransform.localRotation = Quaternion.Euler(0, 0, ang);
                 tracer.color = new Color(1f, 0.75f, 0.3f, tracerT > 0 ? 0.9f : 0f);
 
-                // urutan gambar: yang lebih bawah di depan; senjata di depan tentara
+                // urutan gambar: yang lebih bawah di depan
                 var all = new List<MenuActor>(zs) { hero };
                 all.Sort((a, b) => a.y.CompareTo(b.y));
                 for (int i = 0; i < all.Count; i++) all[i].rt.SetSiblingIndex(i);
-                gun.SetSiblingIndex(hero.rt.GetSiblingIndex() + 1);
                 flash.transform.SetAsLastSibling(); tracer.transform.SetAsLastSibling();
                 foreach (var f in fires) f.transform.SetAsFirstSibling(); // api di belakang aktor
                 yield return null;
@@ -675,8 +667,8 @@ namespace DeadZone
             UIKit.Fill(f, x, 71, 104, 3, new Color(0.05f, 0.06f, 0.08f, 0.9f));
             UIKit.Fill(f, x, 71, Mathf.Round(104 * Mathf.Clamp01(pl.armor / Mathf.Max(1, pl.armorCap))), 3, UIKit.Blue);
 
-            var gren = Art.Icon("v2/item_grenade");
-            if (gren) UIKit.Img(f, gren, x, 79, Art.Size(gren).x, Art.Size(gren).y);
+            var gren = Art.Icon("v3/city/drop_grenade");
+            if (gren) UIKit.Img(f, gren, x + 1, 78, 16, 20);
             UIKit.Text(f, "X" + run.grenades, x + 21, 85, 30, 8, UIKit.White);
             var ms = Mission.I;
             UIKit.Text(f, "KARTU", x + 48, 85, 30, 8, UIKit.Grey);

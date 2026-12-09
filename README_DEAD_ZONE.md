@@ -118,7 +118,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 - **Lebih banyak zombie**: horde jalanan 22 (+6 per misi), penyergapan x1.6, tiap `w` di peta bisa jadi 2 zombie.
   8 skin zombie tentara baru (`v3/zs_walker_10..17`, dibuat dari pose survivor Character 1 & 2 di aset v2).
 - **Lebih banyak senjata**: 3 + nomor misi senjata tersebar di peta, peti 35% berisi senjata, zombie biasa
-  kadang menjatuhkan senjata (tank 40%). Kalau semua senjata sudah dimiliki, senjata yang jatuh = isi ulang amunisi.
+  kadang menjatuhkan senjata (tank 40%). Senjata yang jatuh selalu senjata yang belum dimiliki; kalau sudah punya semua, yang jatuh item biasa.
 - **Evakuasi** (`World/Evac.cs`): saat objektif terakhir aktif, berdiri di helipad (tanda H) -> bertahan
   60 detik (`Balance.EvacHold`) dari gelombang zombie -> helikopter terbang masuk, lampu sorot, debu rotor,
   lalu mendarat -> naik ke heli -> heli lepas landas dan terbang pergi -> misi selesai.
@@ -222,3 +222,29 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   - Karakter memakai shader `DZSpriteStand`, jadi cahaya diambil di tanah di bawah tiap piksel. Mobil, peti, dan gerbang mengambil cahaya tepat di bawahnya.
   - Caster bayangan gedung digabung dan sedikit ditumpuk supaya tidak ada garis cahaya bocor.
   - Atap tidak ikut tersorot senter dari jalan.
+
+## Update: animasi zombie lengkap, peti 3D, item drop jelas
+
+- **Zombie** (`Tools/art/Walk.cs`, `Tools/art/make_zombie_walk.ps1`):
+  - 31 skin punya 3 animasi: `_walk` (16 frame, lutut menekuk dan tangan berayun), `_idle` (20 frame, bernapas), `_attack` (8 frame, ancang-ancang lalu mencakar).
+  - Skin yang kakinya rapat tidak dipotong; kaki belakang memakai salinan yang digelapkan.
+  - Sprite v2 lama tidak lagi dicampur dengan skin v3.
+  - Zombie yang belum melihat pemain mondar-mandir pelan di sekitar tempatnya (`Enemy.Wander`).
+- **Peti perbekalan** (`Crate.Create`): kotak 3D dari sisi-sisi HD (`chest_*.png`), tutup berengsel yang terayun saat dibuka.
+- **Item drop** (`Tools/art/ItemsHD.cs`, `Tools/art/make_items.ps1`, hasil `v3/city/drop_*.png`):
+  - Semua item digambar ulang dan berdiri menghadap kamera, jadi granat tidak gepeng lagi (juga granat yang dilempar).
+  - Gambar senjata = pasti senjata yang belum dimiliki. Peluru = selalu kotak peluru, tanpa gambar senjata di atasnya.
+  - Armor sekarang rompi hijau, menggantikan ikon lembaran biru.
+
+## Update: rangka tentara (hero & survivor) dan senjata HD
+
+- **Rangka tentara** (`Actors/SoldierPose.cs`, `Actors/SoldierRig.cs`): hero dan 4 survivor memakai sistem yang sama.
+  - Kepala, badan, kaki, lengan, dan tangan adalah bagian terpisah. Kedua tangan menggenggam senjata (IK dua ruas) dan ikut membidik.
+  - Gerakan: langkah 16 frame (mundur bila menjauhi arah bidik), napas, recoil, reload dengan magasin, pompa shotgun, baut sniper, ganti senjata, lempar granat, lari dengan senjata diturunkan, tumbang.
+  - Survivor melambai sebelum diselamatkan, lalu membidik, menembak, dan reload seperti hero.
+  - Garis tembak = garis laras di layar (`SoldierRig.GunPivot`, `Muzzle`).
+  - Menu utama memakai rangka yang sama (`SoldierRigUI`).
+- **Gambar rangka** (`Tools/art/Soldier.cs`, `make_soldier.ps1 -Src <folder pack KB Games>`): dipotong dari figur sumber resolusi penuh, hasil di `Resources/Art/hd/v3/rig/`.
+- **5 senjata** digambar ulang langsung HD (`Tools/art/GunsHD.cs`, `make_guns.ps1`). Ukuran di tangan diatur `GunHold.scale`.
+- **Kilatan tembakan** baru (`Tools/art/Flash.cs`, `SoldierRig.Shoot`) menempel di ujung laras; selongsong peluru diperkecil.
+- **Shader sprite** `DZSpriteUnlit`, `DZSpriteAdditive`, `DZSpriteFlash` ditulis ulang ke HLSL URP. Versi CG lama membuat item yang tampil bersamaan memakai gambar yang sama di Unity 6.6.

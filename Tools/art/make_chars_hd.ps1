@@ -37,7 +37,7 @@ foreach ($rel in $strips) {
     Write-Host ("  " + $rel + "  x" + $fr.Count)
 }
 # gambar tunggal (senjata, item)
-$singles = Get-ChildItem (Join-Path $Art "v2") -Filter "*.png" | Where-Object { $_.Name -match '^(gun_|item_)' } | ForEach-Object { "v2\" + $_.Name }
+$singles = Get-ChildItem (Join-Path $Art "v2") -Filter "*.png" | Where-Object { $_.Name -match '^item_' } | ForEach-Object { "v2\" + $_.Name }
 foreach ($rel in $singles) {
     $seed += 37
     $src = [HD]::LoadPng((Join-Path $Art $rel))
@@ -45,7 +45,7 @@ foreach ($rel in $singles) {
     Write-Host ("  " + $rel)
 }
 # sprite lama 16 PPU (Art.Frames): tajam / lembut (efek) / font halus
-foreach ($nm in "crate", "shells", "pickups") {
+foreach ($nm in "crate", "shells") {
     $seed += 37
     $fr = [HD]::Slice([HD]::LoadPng((Join-Path $Art "$nm.png")))
     Save-Hd ([HD]::Pack([HD]::UpSharpAll($fr, 0.8, 0.5, $seed, $true, $false), $false)) "$nm.png"; Write-Host "  $nm"
@@ -69,3 +69,5 @@ Save-At ([HD]::Pack1([PropsHD]::GatePost(), $false)) "v3\city\gate3d_post.png"; 
 "Selesai: $script:n gambar HD"
 # animasi jalan zombie dibuat dari pose HD di atas
 & (Join-Path $here "make_zombie_walk.ps1")
+# 5 senjata digambar langsung HD
+& (Join-Path $here "make_guns.ps1")

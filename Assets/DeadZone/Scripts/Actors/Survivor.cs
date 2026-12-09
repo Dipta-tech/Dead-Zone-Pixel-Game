@@ -29,9 +29,10 @@ namespace DeadZone
         public bool following;
         Rigidbody2D rb;
         Transform visual;
-        SpriteRenderer sr, shadow, mark;
-        SpriteAnim anim;
-        Sprite[] idle, walk;
+        SpriteRenderer shadow, mark;
+        SoldierRig rig; // rangka yang sama dengan hero: membidik, menggenggam, reload
+        float waveV, reloadT;
+        int shots;
         float cd, scanT, helpT, stuckT;
         Vector2 aimDir = Vector2.right, lastPos;
         IDamageable target;
@@ -64,20 +65,11 @@ namespace DeadZone
             s.visual = new GameObject("Visual").transform;
             s.visual.SetParent(go.transform, false);
             s.visual.localPosition = new Vector3(0, Feet, 0);
-            // sprite survivor sedikit lebih besar dari hero di sumbernya -> PPU 54 agar tinggi badan sama
-            s.idle = Art.Strip("v3/survivor_" + s.kind, 54f, 3);
-            s.walk = Art.Strip("v3/survivor_walk_" + s.kind, 54f, 3);
-            s.sr = Art.MakeSprite("sprite", s.visual, s.idle.Length > 0 ? s.idle[0] : null, Order.Player);
-            s.anim = s.sr.gameObject.AddComponent<SpriteAnim>();
-            s.anim.target = s.sr;
-            s.gameObject.AddComponent<Billboard>().target = s.sr.transform;
-            var ds = go.AddComponent<DepthSort>();
-            ds.renderers = new[] { s.sr };
-            ds.offsets = new[] { 0 };
-            ds.feet = s.visual;
+            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]);
+            s.aimDir = kind % 2 == 0 ? Vector2.right : Vector2.left;
             // tanda "!" kuning di atas kepala sebelum diselamatkan
             s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);
-            s.mark.transform.localPosition = new Vector3(0, 1.25f, 0);
+            s.mark.transform.localPosition = new Vector3(0, 1.95f, 0);
             s.mark.transform.localScale = Vector3.one * 0.32f;
             s.mark.color = new Color(1f, 0.85f, 0.2f, 0.9f);
             var l = LightKit.Make("SurvivorGlow", go.transform, Light2D.LightType.Point);
@@ -102,23 +94,27 @@ namespace DeadZone
         void Update()
         {
             var pl = Player.I;
-            if (!pl || Game.I.State != GameState.Playing) { anim.Play(idle, 3f); return; }
+            if (!pl || Game.I.State != GameState.Playing) { if (Time.timeScale > 0f) Pose(Time.deltaTime, Vector2.zero, following); return; }
             if (pl.Evacuated) { gameObject.SetActive(false); return; } // ikut naik helikopter
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
             if (!following)
             {
-                mark.transform.localPosition = new Vector3(0, 1.25f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0);
+                mark.transform.localPosition = new Vector3(0, 1.95f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0);
                 if (!pl.Dead && Vector2.Distance(pos, pp) < 4.2f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) RescueAll();
                 else if (!pl.Dead && Vector2.Distance(pos, pp) < 12f)
                 {
                     helpT -= dt;
                     if (helpT <= 0 && kind == 0) { helpT = 6f; HUD.I?.Toast("SURVIVOR: \"TOLONG! KAMI DI SINI!\"", UIKit.Amber); }
                 }
-                anim.Play(idle, 3f);
+                // melambai minta tolong, menghadap pemain
+                waveV = Mathf.MoveTowards(waveV, 1f, dt * 3f);
+                if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f);
+                Pose(dt, Vector2.zero, false);
                 return;
             }
+            waveV = Mathf.MoveTowards(waveV, 0f, dt * 5f);
 
             // cari target tiap 0.15 dtk
             scanT -= dt;
@@ -128,16 +124,29 @@ namespace DeadZone
             if (target != null)
             {
                 Vector2 tp = TargetPos(target);
-                var d = tp - pos;
+                var d = tp - rig.GunPivot;
                 if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
-                if (cd <= 0) { Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.9f, 1.15f); }
+                aimPoint = tp;
+                if (cd <= 0 && reloadT <= 0f && aimedT > 0.12f)
+                {
+                    Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.9f, 1.15f);
+                    if (++shots >= Gun.mag) { shots = 0; reloadT = Gun.reload; AudioManager.I.Play("sfx_reload_" + Gun.Fx, 0.35f, 0.05f, pos); }
+                }
             }
             else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;
 
-            if (Mathf.Abs(aimDir.x) > 0.1f) sr.flipX = aimDir.x < 0;
-            bool moving = rb.linearVelocity.sqrMagnitude > 0.3f;
-            if (moving) { anim.Play(walk.Length > 0 ? walk : idle, 10f); anim.speed = Mathf.Clamp(rb.linearVelocity.magnitude / Balance.WalkSpeed, 0.5f, 1.6f); }
-            else { anim.Play(idle, 3f); anim.speed = 1f; }
+            aimedT = target != null ? aimedT + dt : 0f;
+            reloadT -= dt;
+            Pose(dt, rb.linearVelocity, target != null);
+        }
+
+        Vector2 aimPoint;
+        float aimedT;
+        void Pose(float dt, Vector2 vel, bool aiming)
+        {
+            if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
+            rig.motion.aiming = aiming;
+            rig.Tick(dt, aiming && target != null ? aimPoint : rig.GunPivot + new Vector2(rig.Left ? -5f : 5f, 0f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
         }
 
         void FixedUpdate()
@@ -215,9 +224,14 @@ namespace DeadZone
         void Fire(Vector2 pos)
         {
             var w = Gun;
-            Vector2 muzzle = pos + new Vector2(aimDir.x * 0.45f, 0.35f + aimDir.y * 0.25f);
-            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask)) muzzle = pos;
-            float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            rig.motion.Raise(); Pose(0f, rb.linearVelocity, true);
+            Vector2 tip = rig.Muzzle, muzzle = tip, shotDir = aimDir;
+            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask))
+            {
+                muzzle = pos;
+                if ((aimPoint - pos).sqrMagnitude > 0.2f) shotDir = (aimPoint - pos).normalized;
+            }
+            float baseAng = Mathf.Atan2(shotDir.y, shotDir.x) * Mathf.Rad2Deg;
             var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
             int n = Pellets[kind];
             for (int p = 0; p < n; p++)
@@ -248,10 +262,11 @@ namespace DeadZone
                     else FX.I.Dust(hit.point - dir * 0.05f);
                     break;
                 }
-                FX.I.Line(muzzle, end, w.tracer, n > 1 ? 0.6f / 16f : (kind == 3 ? 1.6f : 1f) / 16f, n > 1 ? 0.05f : (kind == 3 ? 0.12f : 0.06f));
+                FX.I.Line(tip, end, w.tracer, n > 1 ? 0.6f / 16f : (kind == 3 ? 1.6f : 1f) / 16f, n > 1 ? 0.05f : (kind == 3 ? 0.12f : 0.06f));
             }
-            FX.I.Anim("muzzle_" + w.Fx, muzzle, baseAng, 40f, Order.Fx + 3, Art.Additive, w.muzzleSize * 0.85f);
-            FX.I.LightFlash(muzzle, new Color(1f, 0.85f, 0.5f), 2.6f, 1.2f, w.lightTime);
+            rig.Shoot();
+            if (kind != 1) FX.I.EjectShell(rig.Ejector, aimDir, w.shellKind);
+            FX.I.LightFlash(tip, new Color(1f, 0.85f, 0.5f), 2.6f, 1.2f, w.lightTime);
             AudioManager.I.Play(AudioManager.I.Clip("sfx_" + w.key + "_fire") ? "sfx_" + w.key + "_fire" : "sfx_" + w.Fx + "_fire", 0.5f, 0.08f, muzzle);
         }
     }

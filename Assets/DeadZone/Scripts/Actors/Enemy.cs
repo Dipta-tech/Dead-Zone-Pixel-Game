@@ -37,25 +37,29 @@ namespace DeadZone
         // zombie baru (merangkak / gendut): sprite multi-frame buatan Tools/art/make_monsters.ps1
         Sprite[] frames, atkFrames;
         static readonly Dictionary<string, Sprite[]> skins = new Dictionary<string, Sprite[]>();
-        // animasi jalan 12 frame per skin (Tools/art/make_zombie_walk.ps1): hd/v3/zs_<jenis>_<n>_walk
-        static readonly Dictionary<Sprite, Sprite[]> walkOf = new Dictionary<Sprite, Sprite[]>();
-        Sprite[] walk;
-        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); walkOf.Clear(); root = null; filter = default; }
+        // animasi per skin (Tools/art/make_zombie_walk.ps1): hd/v3/zs_<jenis>_<n>_walk / _idle / _attack
+        class Anims { public Sprite[] walk, idle, attack; }
+        static readonly Dictionary<Sprite, Anims> animOf = new Dictionary<Sprite, Anims>();
+        Anims an;
+        // zombie yang belum melihat pemain: mondar-mandir pelan di sekitar tempatnya
+        Vector2 home, wanderTo;
+        float wanderT;
+        bool wandering;
+        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); animOf.Clear(); root = null; filter = default; }
 
-        static Sprite[] WalkStrip(string n, Sprite pose)
+        // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 3 piksel asli dari dasar.
+        static Sprite[] AnimStrip(string n)
         {
-            var tex = Resources.Load<Texture2D>("Art/hd/" + n + "_walk");
-            if (!tex || !pose) return null;
+            var tex = Resources.Load<Texture2D>("Art/hd/" + n);
+            if (!tex) return null;
             const int g = 8;
             int cell = tex.height, sz = cell - 2 * g, cnt = tex.width / cell;
-            float orig = Art.Size(pose).y;                 // sisi frame dalam piksel asli
-            if (cnt < 2 || orig <= 0) return null;
-            float k = sz / orig;
+            if (cnt < 2) return null;
             var res = new Sprite[cnt];
             for (int i = 0; i < cnt; i++)
             {
-                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 3f / orig), 48f * k, 0, SpriteMeshType.FullRect);
-                res[i].name = n + "_walk_" + i;
+                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 6f / sz), 96f, 0, SpriteMeshType.FullRect);
+                res[i].name = n + "_" + i;
             }
             return res;
         }
@@ -72,8 +76,8 @@ namespace DeadZone
                 if (st.Length > 0)
                 {
                     list.Add(st[0]);
-                    var w = WalkStrip(n, st[0]);
-                    if (w != null) walkOf[st[0]] = w;
+                    var a = new Anims { walk = AnimStrip(n + "_walk"), idle = AnimStrip(n + "_idle"), attack = AnimStrip(n + "_attack") };
+                    if (a.walk != null && a.idle != null && a.attack != null && a.attack.Length >= 8) animOf[st[0]] = a;
                 }
             }
             return skins[id] = list.ToArray();
@@ -175,7 +179,7 @@ namespace DeadZone
             visual.localScale = Vector3.one;
             visual.localPosition = new Vector3(0, feetY, 0);
             var pool = Skins(def.id);
-            skin = pool.Length > 0 && Random.value < Balance.SkinChance ? pool[Random.Range(0, pool.Length)] : null;
+            skin = pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null; // semua zombie memakai skin v3 beranimasi penuh
             frames = atkFrames = null;
             if (def.id == "crawler" || def.id == "bloater")
             {
@@ -184,9 +188,10 @@ namespace DeadZone
                 atkFrames = Art.Strip("v3/monsters/" + def.id + "_attack", ppu, def.id == "crawler" ? 3 : 2);
                 skin = frames.Length > 0 ? frames[0] : null;
             }
-            walk = frames == null && skin && walkOf.TryGetValue(skin, out var wk) ? wk : null;
+            an = frames == null && skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
             anim.enabled = !skin;
-            if (skin) sr.sprite = walk != null ? walk[0] : skin;
+            if (skin) sr.sprite = an != null ? an.idle[0] : skin;
+            home = pos; wandering = false; wanderT = Random.Range(0.5f, 5f);
             animPh = Random.value * 6f; deathT = 0; corpsed = false;
             Face(faceDir);
             lastPos = pos; stuckT = 1f;
@@ -379,7 +384,31 @@ namespace DeadZone
                 if (sidestepT > 0) { sidestepT -= dt; dir = (dir + sidestep * 1.2f).normalized; }
                 desired = (dir + sep * 0.25f * Balance.SeparationWeight).normalized * speed;
             }
+            else if (state == S.Dormant && pl && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 26f * 26f) desired = Wander(dt);
             rb.linearVelocity = desired + knockVel;
+        }
+
+        // Jalan terseok ke titik dekat yang bebas halangan, berhenti sebentar, lalu jalan lagi.
+        Vector2 Wander(float dt)
+        {
+            wanderT -= dt;
+            Vector2 pos = rb.position;
+            float v = speed * 0.34f;
+            if (wandering)
+            {
+                var to = wanderTo - pos;
+                if (wanderT <= 0f || to.sqrMagnitude < 0.03f) { wandering = false; wanderT = Random.Range(1.2f, 4.5f); return Vector2.zero; }
+                faceDir = to.normalized;
+                return faceDir * v;
+            }
+            if (wanderT > 0f) return Vector2.zero;
+            wanderT = 0.6f; // coba lagi nanti bila arahnya terhalang
+            var t2 = home + Random.insideUnitCircle * 2f;
+            var d = t2 - pos;
+            float len = d.magnitude;
+            if (len < 0.7f || Physics2D.CircleCast(pos, def.radius + 0.1f, d / len, len, Layers.WallMask | (1 << Layers.Prop)).collider) return Vector2.zero;
+            wandering = true; wanderTo = t2; wanderT = len / Mathf.Max(0.1f, v) + 0.8f;
+            return Vector2.zero;
         }
 
         // ------------------------------------------------------------- damage
@@ -470,7 +499,7 @@ namespace DeadZone
                 float fspd = rb ? rb.linearVelocity.magnitude : 0f;
                 if (atk) sr.sprite = atkFrames[state == S.WindUp ? 0 : atkFrames.Length - 1];
                 else sr.sprite = frames[(int)(animPh * (crawler ? 1.1f : 0.8f)) % frames.Length];
-                if (crawler && fspd < 0.2f && state != S.Chase) sr.sprite = frames[0];
+                if (fspd < 0.12f && state != S.Chase && !atk) sr.sprite = frames[0];
             }
             if (crawler)
             {
@@ -484,7 +513,7 @@ namespace DeadZone
                     return;
                 }
                 float spd2 = rb ? rb.linearVelocity.magnitude : 0f;
-                animPh += dt * (state == S.Chase && spd2 > 0.2f ? 9f * Mathf.Clamp(spd2 / def.speed, 0.5f, 1.5f) : 1.2f);
+                animPh += dt * ((state == S.Chase || state == S.Dormant) && spd2 > 0.12f ? 9f * Mathf.Clamp(spd2 / def.speed, 0.5f, 1.5f) : 1.2f);
                 float lunge = state == S.WindUp ? 0.06f : 0f;
                 visual.localRotation = Quaternion.identity;
                 visual.localScale = Vector3.one;
@@ -494,7 +523,7 @@ namespace DeadZone
             if (state == S.Dead)
             {
                 if (corpsed) return;
-                if (walk != null) sr.sprite = skin;
+                if (an != null) sr.sprite = skin;
                 deathT += dt;
                 float k = Mathf.Clamp01(deathT / 0.42f);
                 tilt = face * 88f * k * k;            // roboh ke belakang
@@ -504,17 +533,28 @@ namespace DeadZone
             else
             {
                 float spd = rb ? rb.linearVelocity.magnitude : 0f;
-                bool moving = state == S.Chase && spd > 0.2f;
+                bool moving = (state == S.Chase || state == S.Dormant) && spd > 0.12f;
                 float freq = runner ? 14f : tank ? 5.5f : 7.5f;
-                animPh += dt * (moving ? freq * Mathf.Clamp(spd / Mathf.Max(0.1f, def.speed), 0.5f, 1.5f) : 1.7f);
-                if (walk != null)
+                animPh += dt * (moving ? freq * Mathf.Clamp(spd / Mathf.Max(0.1f, def.speed), an != null ? 0.36f : 0.5f, 1.5f) : an != null ? 2.4f : 1.7f);
+                if (an != null)
                 {
-                    // frame jalan sudah berisi langkah kaki & naik-turun badan: cukup condong + goyang halus
-                    bool pose = state == S.WindUp || state == S.Strike || state == S.Recover;
-                    int fi = (int)(animPh / (2f * Mathf.PI) * walk.Length) % walk.Length;
-                    sr.sprite = pose ? skin : moving ? walk[(fi + walk.Length) % walk.Length] : walk[0];
-                    if (moving) tilt = Mathf.Sin(animPh) * (runner ? 2.5f : 1.8f) - face * (runner ? 8f : tank ? 2f : 3.5f);
-                    else { tilt = Mathf.Sin(animPh) * 2.2f; sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.016f; }
+                    // semua gerak tubuh ada di frame (kaki, lutut, tangan, kepala); transform hanya condong sedikit
+                    if (state == S.WindUp)
+                    {
+                        float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup));
+                        sr.sprite = an.attack[Mathf.Min(3, (int)(k * 4f))]; tilt = face * 5f * k;
+                    }
+                    else if (state == S.Strike || state == S.Recover)
+                    {
+                        float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover));
+                        sr.sprite = an.attack[4 + Mathf.Min(3, (int)(k * 4f))]; tilt = -face * 8f * (1f - k);
+                    }
+                    else
+                    {
+                        var cyc = moving ? an.walk : an.idle;
+                        sr.sprite = cyc[(int)(animPh / (2f * Mathf.PI) * cyc.Length) % cyc.Length];
+                        if (moving && state == S.Chase) tilt = -face * (runner ? 8f : tank ? 2f : 3.5f);
+                    }
                 }
                 else if (moving)
                 {
@@ -522,9 +562,10 @@ namespace DeadZone
                     tilt = Mathf.Sin(animPh) * (runner ? 6f : 4.5f) - face * (runner ? 9f : tank ? 2f : 4f);
                     sy = 1f - Mathf.Abs(Mathf.Cos(animPh)) * 0.035f;
                 }
-                else if (walk == null) { tilt = Mathf.Sin(animPh) * 2.2f; sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.016f; }
-                if (state == S.WindUp) { float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup)); tilt = face * 13f * k; sy = 1f + 0.05f * k; }
-                if (state == S.Recover) { float k = Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover)); tilt = -face * 17f * k; bob = 0.04f * k; }
+                else if (bloater) sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.03f; // perut kembang-kempis
+                else { tilt = Mathf.Sin(animPh) * 2.2f; sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.016f; }
+                if (an == null && state == S.WindUp) { float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup)); tilt = face * 13f * k; sy = 1f + 0.05f * k; }
+                if (an == null && state == S.Recover) { float k = Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover)); tilt = -face * 17f * k; bob = 0.04f * k; }
                 if (hurtAnimT > 0) tilt += face * 9f;
                 if (state == S.Emerge) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
             }

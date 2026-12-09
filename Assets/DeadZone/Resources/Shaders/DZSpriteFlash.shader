@@ -1,42 +1,66 @@
 Shader "DeadZone/SpriteFlash"
 {
     // Siluet putih untuk kedip saat terkena hit.
+    // HLSL URP (SRP Batcher): versi CG lama membuat sprite-sprite berbeda yang memakai material ini
+    // tergambar dengan tekstur sprite pertama (semua item jadi medkit / bola putih).
     Properties
     {
-        [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
+        _MainTex ("Sprite", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
     }
     SubShader
     {
-        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" "PreviewType"="Plane" "CanUseSpriteAtlas"="True" }
+        Tags { "Queue"="Transparent" "IgnoreProjector"="True" "RenderType"="Transparent" "PreviewType"="Plane" "CanUseSpriteAtlas"="True" "RenderPipeline"="UniversalPipeline" }
         Cull Off
-        Lighting Off
         ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
             #pragma vertex vert
             #pragma fragment frag
-            #include "UnityCG.cginc"
-            struct appdata { float4 vertex : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };
-            struct v2f { float4 pos : SV_POSITION; fixed4 color : COLOR; float2 uv : TEXCOORD0; };
-            sampler2D _MainTex;
-            fixed4 _Color;
-            v2f vert (appdata v)
+            #pragma multi_compile_instancing
+
+            struct Attributes
             {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 positionOS : POSITION;
+                half4 color : COLOR;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                half4 color : COLOR;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
+            CBUFFER_START(UnityPerMaterial)
+                half4 _Color;
+            CBUFFER_END
+
+            Varyings vert (Attributes v)
+            {
+                Varyings o = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                SetUpSpriteInstanceProperties();
+                o.positionCS = TransformObjectToHClip(UnityFlipSprite(v.positionOS, unity_SpriteProps.xy));
                 o.uv = v.uv;
-                o.color = v.color * _Color;
+                o.color = v.color * _Color * unity_SpriteColor;
                 return o;
             }
-            fixed4 frag (v2f i) : SV_Target
+
+            half4 frag (Varyings i) : SV_Target
             {
-                fixed4 t = tex2D(_MainTex, i.uv);
-                return fixed4(i.color.rgb, t.a * i.color.a);
+                half4 t = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                return half4(i.color.rgb, t.a * i.color.a);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

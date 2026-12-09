@@ -390,14 +390,17 @@ namespace DeadZone
                 var k = r < 0.45f ? PickupKind.Ammo : r < 0.66f ? PickupKind.Health : r < 0.72f ? PickupKind.BigHealth : r < 0.86f ? PickupKind.Armor : PickupKind.Grenade;
                 Pickup.Create(ents, c.Value, k, 0, false);
             }
-            // senjata: 3 + nomor misi (utamakan yang belum dimiliki, sisanya jadi isi ulang amunisi)
-            int guns = 3 + mission;
+            // senjata di peta: maksimal 3 dan hanya yang belum dimiliki (sisanya dari peti/zombie);
+            // jatah yang tidak terpakai menjadi kotak peluru
+            int guns = 3 + mission, placed = 0;
             for (int i = 0; i < guns; i++)
             {
-                if (!Pickup.RandomWeapon(out var w)) break;
+                var w = WeaponId.Pistol;
+                bool gun = placed < 3 && Pickup.RandomWeapon(out w);
                 var c = (i == 0 ? Pick(8f) : Pick(16f)) ?? Pick(Balance.LootMinDistStart);
                 if (!c.HasValue) break;
-                Pickup.CreateWeapon(ents, c.Value, w, false);
+                if (gun) { placed++; Pickup.CreateWeapon(ents, c.Value, w, false); }
+                else Pickup.Create(ents, c.Value, PickupKind.Ammo, 0, false);
             }
         }
 

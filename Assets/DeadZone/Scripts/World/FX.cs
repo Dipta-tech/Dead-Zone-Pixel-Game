@@ -147,8 +147,9 @@ namespace DeadZone
         {
             var perp = new Vector2(-aimDir.y, aimDir.x);
             var sr = Art.MakeSprite("shell", root, Art.Frame("shells", kind), Order.Fx - 1);
-            var sh = new Shell { sr = sr, pos = pos, vel = (-perp * Random.Range(2.5f, 4f) - aimDir * Random.Range(0.3f, 1f)), spin = Random.Range(-900f, 900f), z = 0.3f, vz = Random.Range(1.5f, 2.5f) };
+            var sh = new Shell { sr = sr, pos = pos, vel = (perp * ((aimDir.x < 0 ? -1f : 1f) * Random.Range(-1.2f, 1.8f)) - aimDir * Random.Range(1.6f, 4.2f)), spin = Random.Range(-900f, 900f), z = 0.3f, vz = Random.Range(1.5f, 2.5f) };
             sr.transform.position = pos;
+            sr.transform.localScale = Vector3.one * 0.42f; // kira-kira ukuran asli dibanding senjata
             shells.Add(sh);
         }
 

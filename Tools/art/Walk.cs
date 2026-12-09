@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 public static class Walk
 {
-    static float[] Layer(Cv s, Func<int, int, bool> keep)
+    public static float[] Layer(Cv s, Func<int, int, bool> keep)
     {
         // premultiplied RGBA float
         var o = new float[s.w * s.h * 4];
@@ -23,7 +23,7 @@ public static class Walk
         return o;
     }
 
-    static void Sample(float[] L, int w, int h, double x, double y, float[] acc)
+    public static void Sample(float[] L, int w, int h, double x, double y, float[] acc)
     {
         acc[0] = acc[1] = acc[2] = acc[3] = 0;
         x -= 0.5; y -= 0.5;
@@ -39,6 +39,82 @@ public static class Walk
                 acc[0] += (float)(L[k] * wt); acc[1] += (float)(L[k + 1] * wt); acc[2] += (float)(L[k + 2] * wt); acc[3] += (float)(L[k + 3] * wt);
             }
     }
+
+    // bobot "tangan": 0 di badan, 1 jauh di samping badan (tangan terjulur)
+    static double Arm(double x, double cx, double H)
+    {
+        double t = (Math.Abs(x - cx) / H - 0.13) / 0.24; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return t * t * (3 - 2 * t);
+    }
+    // sumbu badan: titik berat mendatar bagian dada-perut
+    static double CenterX(Cv s, int yT, double H)
+    {
+        double sx = 0, n = 0;
+        for (int y = yT + (int)(H * 0.25); y < yT + H * 0.55; y++) for (int x = 0; x < s.w; x++) if (Cv.A(s.Get(x, y)) > 60) { sx += x; n++; }
+        return n > 0 ? sx / n : s.w / 2.0;
+    }
+
+    // ruang kosong di sekeliling frame supaya tangan/kaki yang terayun tidak terpotong (kaki tetap di dasar)
+    public static Cv Pad(Cv s, int px)
+    {
+        var o = new Cv(s.w + 2 * px, s.h + 2 * px);
+        for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) o.p[x + px + (y + 2 * px) * o.w] = s.p[x + y * s.w];
+        return o;
+    }
+
+    // tekuk badan secara halus: telapak & tungkai bawah diam, makin ke atas makin bergerak
+    static Cv Bend(Cv src, float[] L, int yT, int yB, double cx, double lean, double headLag, double drop, double armF, double armB, double reach)
+    {
+        int w = src.w, h = src.h; double H = yB - yT + 1; var o = new Cv(w, h); var acc = new float[4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                double u = (yB - y) / H, f = Math.Max(0, (u - 0.12) / 0.88); if (f > 1.15) f = 1.15;
+                double hd = Math.Max(0, (u - 0.72) / 0.28); hd = hd > 1 ? 1 : hd; hd = hd * hd * (3 - 2 * hd);
+                double dx = H * (lean * Math.Pow(f, 1.5) + headLag * hd);
+                double dy = H * drop * f;                                   // + = turun
+                double bx = x - dx;
+                double up = Math.Max(0, Math.Min(1, (u - 0.3) / 0.2)), ar = Arm(bx, cx, H) * up * (1 - hd * 0.8);
+                dy += H * ar * (bx > cx ? armF : armB);
+                if (bx > cx) dx += H * ar * reach;
+                Sample(L, w, h, x - dx + 0.5, y - dy + 0.5, acc);
+                if (acc[3] <= 0.004f) continue;
+                o.p[x + y * w] = Cv.C((int)(acc[0] / acc[3]), (int)(acc[1] / acc[3]), (int)(acc[2] / acc[3]), (int)(Math.Min(1, acc[3]) * 255));
+            }
+        return o;
+    }
+    static void Bounds(Cv s, out int yT, out int yB)
+    {
+        yT = s.h; yB = 0;
+        for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) if (Cv.A(s.p[x + y * s.w]) > 60) { if (y < yT) yT = y; yB = y; }
+    }
+    // diam: bernapas, badan membungkuk-tegak, kepala terkulai menyusul, tangan menggantung berayun (loop)
+    public static List<Cv> Idle(Cv src, int n)
+    {
+        int yT, yB; Bounds(src, out yT, out yB); double cx = CenterX(src, yT, yB - yT + 1); var L = Layer(src, (x, y) => true);
+        var r = new List<Cv>();
+        for (int k = 0; k < n; k++)
+        {
+            double p = 2 * Math.PI * k / n;
+            r.Add(Bend(src, L, yT, yB, cx, 0.030 * Math.Sin(p), 0.030 * Math.Sin(p - 1.1), 0.016 * (1 - Math.Cos(p - 0.5)) * 0.5 + 0.004 * Math.Sin(2 * p),
+                0.030 * Math.Sin(p - 1.5), 0.026 * Math.Sin(p - 2.3), 0.012 * Math.Sin(p - 1.5)));
+        }
+        return r;
+    }
+    // serang: frame 0-3 ancang-ancang (badan ditarik, tangan diangkat), 4-5 mencakar, 6-7 kembali
+    public static List<Cv> Attack(Cv src)
+    {
+        int yT, yB; Bounds(src, out yT, out yB); double cx = CenterX(src, yT, yB - yT + 1); var L = Layer(src, (x, y) => true);
+        double[][] k = {        // lean, kepala, turun, tangan depan, tangan belakang, jangkauan
+            new[] { -0.020, -0.010, 0.000, -0.04, -0.03, 0.00 }, new[] { -0.055, -0.025, -0.004, -0.10, -0.07, -0.01 },
+            new[] { -0.080, -0.035, -0.006, -0.15, -0.10, -0.02 }, new[] { -0.088, -0.030, -0.004, -0.16, -0.11, -0.02 },
+            new[] { 0.090, 0.030, 0.020, 0.03, -0.02, 0.07 }, new[] { 0.125, 0.045, 0.040, 0.09, 0.04, 0.08 },
+            new[] { 0.085, 0.030, 0.028, 0.07, 0.04, 0.04 }, new[] { 0.035, 0.010, 0.010, 0.03, 0.02, 0.01 } };
+        var r = new List<Cv>(); foreach (var a in k) r.Add(Bend(src, L, yT, yB, cx, a[0], a[1], a[2], a[3], a[4], a[5]));
+        return r;
+    }
+
+    public static double LastCut, CopyCut = 0.3;
+    public static bool Calm;   // true: hanya kaki yang bergerak (badan digerakkan rangka di game)
 
     // stride: ayunan kaki relatif panjang kaki; bobAmt: naik-turun badan relatif tinggi badan
     public static List<Cv> Cycle(Cv src, int n, double stride, double bobAmt, double lift)
@@ -98,12 +174,20 @@ public static class Walk
         for (int y = hip; y < crotch; y++) gap[y] = splitTop;
         double legLen = Math.Max(1, yB - hip);
 
+        // seberapa banyak garis pemisah memotong bagian kaki yang padat (kaki rapat / bertumpuk)
+        int cut = 0; for (int y = hip; y <= yB; y++) if (gap[y] >= 0 && solid(Math.Min(w - 1, (int)gap[y]), y)) cut++;
+        LastCut = cut / legLen;
+        // kaki rapat: jangan dipotong; kedua kaki memakai siluet utuh, yang belakang digelapkan
+        bool copy = LastCut > CopyCut;
+        if (copy) { stride *= 0.62; lift *= 0.8; }
         int ov = Math.Max(2, H / 50);   // tumpang tindih badan-kaki agar tidak ada garis retak
         var upper = Layer(src, (x, y) => y < hip + ov);
-        var legL = Layer(src, (x, y) => y >= hip && x < gap[y]);
-        var legR = Layer(src, (x, y) => y >= hip && x >= gap[y]);
+        var legL = Layer(src, (x, y) => y >= hip && (copy || x < gap[y]));
+        var legR = Layer(src, (x, y) => y >= hip && (copy || x >= gap[y]));
+        if (copy) for (int i = 0; i < legL.Length; i++) if (i % 4 != 3) legL[i] *= 0.66f;
         var acc = new float[4];
 
+        double cx = CenterX(src, yT, H);
         for (int k = 0; k < n; k++)
         {
             double p = 2 * Math.PI * k / n;
@@ -125,7 +209,9 @@ public static class Walk
                         {
                             sy = y - bob;
                             double up = Math.Max(0, (hip - sy) / Math.Max(1.0, hip - yT));
-                            sx = x - sway * up;
+                            // badan mengangguk ke depan tiap langkah, kedua tangan terayun bergantian
+                            sx = x - sway * up - 0.016 * H * up * up * Math.Cos(2 * p + 0.6);
+                            if (Calm) sx = x; else sy -= Arm(x, cx, H) * 0.045 * H * Math.Sin(p + (x > cx ? 0.5 : Math.PI + 0.5)) * Math.Min(1, up * 3);
                         }
                         else
                         {
@@ -137,7 +223,9 @@ public static class Walk
                                 sy = y - bob * (1 - Math.Min(1, t)) + lf * Math.Pow(t, 1.5);
                             }
                             double tt = Math.Max(0, (sy - hip) / legLen);
-                            sx = x - s * tt * legLen;
+                            // lutut: betis kaki yang melangkah tertekuk ke belakang
+                            double knee = Math.Max(0, tt - 0.42) / 0.58;
+                            sx = x - s * tt * legLen + Math.Max(0, fwdVel) * lift * 1.5 * legLen * knee;
                         }
                         Sample(L, w, h, sx + 0.5, sy + 0.5, acc);
                         if (acc[3] <= 0.001f) continue;

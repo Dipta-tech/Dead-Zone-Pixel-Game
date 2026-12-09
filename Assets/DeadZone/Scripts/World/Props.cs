@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace DeadZone
@@ -303,7 +304,21 @@ namespace DeadZone
     public class Crate : MonoBehaviour
     {
         public bool opened;
-        SpriteRenderer sr;
+        // Model 3D: kotak dari sisi-sisi sprite HD (Tools/art/ItemsHD.cs) dengan tutup berengsel di belakang.
+        const float W = 0.9375f, D = 0.625f, HB = 0.40625f, HL = 0.15625f; // ukuran = gambar / 256 px per unit
+        static readonly Quaternion Stand = Quaternion.Euler(-90f, 0f, 0f);   // depan/belakang: berdiri tegak
+        static readonly Quaternion StandSide = Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(-90f, 0f, 0f);
+        SortingGroup group;
+        Transform lid;
+        SpriteRenderer lidTop, lidInner, shine;
+        float openT = -1f;
+
+        static SpriteRenderer Face(Transform parent, string img, Vector3 pos, Quaternion rot, Vector2 pivot, int order)
+        {
+            var r = Art.MakeSprite(img, parent, Art.Image("v3/city/chest_" + img, 64f, pivot), order, Art.LitDown);
+            r.transform.localPosition = pos; r.transform.localRotation = rot;
+            return r;
+        }
 
         public static Crate Create(Transform parent, Vector2 pos)
         {
@@ -312,18 +327,57 @@ namespace DeadZone
             go.transform.position = pos;
             go.layer = Layers.Prop;
             var c = go.AddComponent<Crate>();
-            c.sr = Art.MakeSprite("sprite", go.transform, Art.Frame("crate", 0), Order.Prop);
-            Stack3D.Add(c.sr, 0.5f);
+            var sh = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            sh.color = new Color(0, 0, 0, 0.65f);
+            sh.transform.localPosition = new Vector3(0.05f, -0.06f, 0);
+            sh.transform.localScale = new Vector3(0.95f, 0.66f, 1f);
+
+            var box = new GameObject("Chest").transform;
+            box.SetParent(go.transform, false);
+            c.group = box.gameObject.AddComponent<SortingGroup>();
+            Vector2 bottom = new Vector2(0.5f, 0f), mid = new Vector2(0.5f, 0.5f);
+            Face(box, "side", new Vector3(-W / 2, 0, 0), StandSide, bottom, 0);
+            Face(box, "side", new Vector3(W / 2, 0, 0), StandSide, bottom, 0);
+            Face(box, "inside", new Vector3(0, 0, -HB), Quaternion.identity, mid, 1);
+            Face(box, "front", new Vector3(0, -D / 2, 0), Stand, bottom, 2);
+            c.lid = new GameObject("Lid").transform;
+            c.lid.SetParent(box, false);
+            c.lid.localPosition = new Vector3(0, D / 2, -HB);       // engsel di tepi belakang
+            Face(c.lid, "lid_side", new Vector3(-W / 2, -D / 2, 0), StandSide, bottom, 4);
+            Face(c.lid, "lid_side", new Vector3(W / 2, -D / 2, 0), StandSide, bottom, 4);
+            Face(c.lid, "lid_front", new Vector3(0, -D, 0), Stand, bottom, 5);
+            c.lidTop = Face(c.lid, "lid_top", new Vector3(0, -D / 2, -HL), Quaternion.identity, mid, 6);
+            c.lidInner = Face(c.lid, "lid_inner", new Vector3(0, -D / 2, 0), Quaternion.identity, mid, 6);
+            c.lidInner.enabled = false;
             var bc = go.AddComponent<BoxCollider2D>();
             bc.size = new Vector2(0.9f, 0.9f);
             return c;
+        }
+
+        void LateUpdate()
+        {
+            group.sortingOrder = DepthSort.OrderFor(transform.position.y) - 1;
+            if (openT < 0f || openT > 1.2f) return;
+            openT += Time.deltaTime;
+            // tutup terayun ke belakang, sedikit memantul di akhir
+            float k = Mathf.Clamp01(openT / 0.5f), q = k - 1f;
+            float ang = 112f * (1f + 2.4f * q * q * q + 1.4f * q * q);
+            lid.localRotation = Quaternion.Euler(ang, 0, 0);
+            // sisi dalam tutup terlihat setelah tutup melewati garis pandang kamera
+            bool inner = ang > 90f - (View.On ? View.TiltDeg : 0f);
+            lidTop.enabled = !inner; lidInner.enabled = inner;
+            if (shine) { shine.color = new Color(1f, 0.82f, 0.4f, 0.75f * Mathf.Clamp01(1.15f - openT)); if (openT > 1.15f) Destroy(shine.gameObject); }
         }
 
         public void Open(Vector2 towards)
         {
             if (opened) return;
             opened = true;
-            sr.sprite = Art.Frame("crate", 1);
+            openT = 0f;
+            shine = Art.MakeSprite("shine", group.transform, Art.Frame("glow", 0), 3, Art.Additive);
+            shine.transform.localPosition = new Vector3(0, 0, -HB - 0.03f);
+            shine.transform.localScale = new Vector3(0.8f, 0.6f, 1f);
+            shine.color = new Color(1f, 0.82f, 0.4f, 0.75f);
             AudioManager.I.Play("sfx_crate_open");
             Vector2 p = transform.position;
             var dir = (towards - p).normalized;
@@ -332,7 +386,7 @@ namespace DeadZone
             for (int i = 0; i < n; i++)
             {
                 var spot = p + dir * 1.0f + new Vector2(-dir.y, dir.x) * (i - (n - 1) * 0.5f) * 0.7f;
-                // 35% peti berisi senjata (utamakan yang belum dimiliki)
+                // 35% peti berisi senjata, hanya yang belum dimiliki; selain itu item biasa
                 if (!weaponGiven && Random.value < 0.35f && Pickup.RandomWeapon(out var wid))
                 {
                     weaponGiven = true;
@@ -370,14 +424,9 @@ namespace DeadZone
             return PickupKind.Credit;
         }
 
-        // Senjata acak: utamakan yang belum dimiliki; kalau semua sudah punya, senjata apa saja
-        // (diambil = isi ulang amunisi senjata itu 2x lipat).
-        public static bool RandomWeapon(out WeaponId w)
-        {
-            if (RandomMissingWeapon(out w)) return true;
-            w = (WeaponId)Random.Range(1, Balance.Weapons.Length);
-            return true;
-        }
+        // Drop bergambar senjata SELALU senjata sungguhan yang belum dimiliki. Kalau semua sudah punya /
+        // sudah tergeletak di peta: false, dan pemanggil menjatuhkan item biasa (kotak peluru dll.).
+        public static bool RandomWeapon(out WeaponId w) => RandomMissingWeapon(out w);
 
         // Senjata acak yang belum dimiliki pemain dan belum tergeletak di peta.
         public static bool RandomMissingWeapon(out WeaponId w)
@@ -408,19 +457,22 @@ namespace DeadZone
         {
             switch (kind)
             {
-                case PickupKind.Health: return Art.Icon("v2/item_medkit");
-                case PickupKind.BigHealth: return Art.Icon("v2/item_medkit_big");
-                case PickupKind.Armor: return Art.Icon("v3/city/item_armor");
-                case PickupKind.Ammo: return Art.Icon("v3/city/item_ammo");
-                case PickupKind.Grenade: return Art.Icon("v2/item_grenade");
-                case PickupKind.Weapon: return Art.Image("v2/gun_" + Balance.Weapons[(int)w].key, 48f, new Vector2(0.5f, 0.5f));
-                case PickupKind.Supply: return Art.Icon("v3/city/item_ammo");
-                case PickupKind.ArmorMax: return Art.Icon("v3/city/item_armor");
-                case PickupKind.Credit: return Art.Frame("pickups", 3);
-                case PickupKind.RedKey: return Art.Frame("pickups", 4);
-                default: return Art.Frame("pickups", 5);
+                case PickupKind.Health: return Drop("medkit", 150f);
+                case PickupKind.BigHealth: return Drop("medkit_big", 128f);
+                case PickupKind.Armor: return Drop("vest", 150f);
+                case PickupKind.ArmorMax: return Drop("vest", 110f);
+                case PickupKind.Ammo: return Drop("ammo", 160f);
+                case PickupKind.Supply: return Drop(w == WeaponId.Shotgun ? "ammo_shotgun" : w == WeaponId.Sniper ? "ammo_sniper" : "ammo", 112f);
+                case PickupKind.Grenade: return Drop("grenade", 170f);
+                case PickupKind.Weapon: return Art.Image("v2/gun_" + Balance.Weapons[(int)w].key, 48f, new Vector2(0.5f, 0f));
+                case PickupKind.Credit: return Drop("cash", 170f);
+                case PickupKind.RedKey: return Drop("key_red", 150f);
+                default: return Drop("key_blue", 150f);
             }
         }
+
+        // gambar item HD (Tools/art/ItemsHD.cs), titik tumpu di bawah karena item berdiri; pxPerUnit = piksel gambar per unit
+        static Sprite Drop(string n, float pxPerUnit) => Art.Image("v3/city/drop_" + n, pxPerUnit / 4f, new Vector2(0.5f, 0f));
 
         public static Pickup CreateWeapon(Transform parent, Vector2 pos, WeaponId w, bool popOut, Vector2? from = null)
         {
@@ -439,9 +491,28 @@ namespace DeadZone
             p.popFrom = from ?? pos;
             p.pop = popOut ? 0f : 1f;
             p.t = Random.value * 3f;
+            // Item berdiri menghadap kamera (bukan rebah di tanah, yang terlihat gepeng dari kamera miring),
+            // melayang sedikit di atas bayangannya dan terurut dengan karakter.
+            bool gun = kind == PickupKind.Weapon;
+            var shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            shadow.color = new Color(0, 0, 0, 0.6f);
+            shadow.transform.localScale = new Vector3(gun ? 0.75f : 0.42f, 0.22f, 1f);
             p.sr = Art.MakeSprite("sprite", go.transform, SpriteFor(kind, weapon), Order.Pickup, Art.Unlit);
+            go.AddComponent<Billboard>().target = p.sr.transform;
+            var sorted = new List<SpriteRenderer> { p.sr };
+            var offs = new List<int> { 0 };
+            // ketebalan: salinan gelap digeser tipis di belakang gambar utama
+            for (int i = 1; i <= 3; i++)
+            {
+                var th = Art.MakeSprite("edge", p.sr.transform, p.sr.sprite, Order.Pickup, Art.Unlit);
+                th.transform.localPosition = new Vector3(0.011f * i, -0.011f * i, 0.002f * i);
+                th.color = new Color(0.2f, 0.2f, 0.22f, 1f);
+                sorted.Add(th); offs.Add(-1);
+            }
+            var ds = go.AddComponent<DepthSort>();
+            ds.renderers = sorted.ToArray(); ds.offsets = offs.ToArray(); ds.feet = go.transform;
             var glowSr = Art.MakeSprite("glow", go.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);
-            glowSr.transform.localScale = Vector3.one * (kind == PickupKind.Weapon ? 0.9f : 0.55f);
+            glowSr.transform.localScale = Vector3.one * (gun ? 0.9f : 0.55f);
             glowSr.color = GlowColor(kind) * new Color(1, 1, 1, 0.35f);
             var rb = go.AddComponent<Rigidbody2D>();
             rb.bodyType = RigidbodyType2D.Kinematic;
@@ -450,15 +521,9 @@ namespace DeadZone
             bool big = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
             if (big)
             {
-                p.sr.transform.localScale = Vector3.one * 1.5f;
                 glowSr.transform.localScale = Vector3.one * 1.1f;
+                shadow.transform.localScale = new Vector3(0.65f, 0.32f, 1f);
                 c.radius = 0.6f;
-                // label jumlah (sprite senjata kecil di atas kotak amunisi)
-                if (kind == PickupKind.Supply)
-                {
-                    var g = Art.MakeSprite("gun", go.transform, Art.Image("v2/gun_" + Balance.Weapons[(int)weapon].key, 64f, new Vector2(0.5f, 0.5f)), Order.Pickup + 1, Art.Unlit);
-                    g.transform.localPosition = new Vector3(0, 0.55f, 0);
-                }
             }
             if (kind == PickupKind.RedKey || kind == PickupKind.BlueKey || kind == PickupKind.Weapon || big)
             {
@@ -474,11 +539,11 @@ namespace DeadZone
             switch (k)
             {
                 case PickupKind.Health: case PickupKind.BigHealth: return new Color(1f, 0.35f, 0.35f);
-                case PickupKind.Armor: return new Color(0.4f, 0.6f, 1f);
+                case PickupKind.Armor: return new Color(0.6f, 0.95f, 0.5f);
                 case PickupKind.RedKey: return new Color(1f, 0.3f, 0.3f);
                 case PickupKind.BlueKey: return new Color(0.3f, 0.5f, 1f);
                 case PickupKind.Weapon: case PickupKind.Supply: return new Color(1f, 0.8f, 0.35f);
-                case PickupKind.ArmorMax: return new Color(0.4f, 0.6f, 1f);
+                case PickupKind.ArmorMax: return new Color(0.6f, 0.95f, 0.5f);
                 default: return new Color(1f, 0.85f, 0.5f);
             }
         }
@@ -493,9 +558,7 @@ namespace DeadZone
                 transform.position = p;
                 return;
             }
-            sr.transform.localPosition = new Vector3(0, Mathf.Sin(t * 3f) * 0.06f, 0);
-            float blink = 0.75f + 0.25f * Mathf.Sin(t * 5f);
-            sr.color = new Color(blink + 0.25f, blink + 0.25f, blink + 0.25f, 1f);
+            sr.transform.localPosition = View.Upright * new Vector3(0, 0.1f + Mathf.Sin(t * 3f) * 0.05f, 0);
         }
 
         void OnTriggerEnter2D(Collider2D other) => OnTriggerStay2D(other);
@@ -728,6 +791,7 @@ namespace DeadZone
     // ------------------------------------------------------------------ granat
     public class Grenade : MonoBehaviour
     {
+        float spin;
         Vector2 from, to;
         float t;
         SpriteRenderer sr, shadow;
@@ -757,8 +821,10 @@ namespace DeadZone
             float f = Mathf.Clamp01(t / Balance.GrenadeFlight);
             Vector2 p = Vector2.Lerp(from, to, 1f - (1f - f) * (1f - f));
             transform.position = p;
-            sr.transform.localPosition = new Vector3(0, Mathf.Sin(f * Mathf.PI) * 0.9f, 0);
-            sr.transform.Rotate(0, 0, -720f * Time.deltaTime * (1f - f));
+            // melambung ke atas dan menghadap kamera (tidak gepeng di kamera miring)
+            spin -= 720f * Time.deltaTime * (1f - f);
+            sr.transform.localPosition = View.Upright * new Vector3(0, 0.16f + (1f - f) * 0.95f + Mathf.Sin(f * Mathf.PI) * 0.9f, 0);
+            sr.transform.localRotation = View.Upright * Quaternion.Euler(0, 0, spin);
             beep -= Time.deltaTime;
             float left = Balance.GrenadeFuse - t;
             if (beep <= 0)

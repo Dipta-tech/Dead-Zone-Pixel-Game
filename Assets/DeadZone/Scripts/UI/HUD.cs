@@ -109,7 +109,7 @@ namespace DeadZone
             reload = UIKit.MakeBar(bl, 6, 175, 50, 2, UIKit.Amber, false);
             reloadLabel = UIKit.Text(bl, "RELOAD", 60, 171, 40, 8, UIKit.Amber);
             UIKit.Fill(bl, 84, 124, 1, 22, new Color(1, 1, 1, 0.12f));
-            grenadeIcon = UIKit.Img(bl, Art.Icon("v2/item_grenade"), 90, 124, 16, 16);
+            grenadeIcon = UIKit.Img(bl, Art.Icon("v3/city/drop_grenade"), 91, 123, 13, 17);
             grenadeCount = UIKit.Text(bl, "", 88, 141, 30, 8, UIKit.White, 1, TextAnchor.UpperCenter);
             UIKit.Text(bl, "[G]", 88, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
 
