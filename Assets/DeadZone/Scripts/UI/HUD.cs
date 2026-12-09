@@ -8,6 +8,7 @@ namespace DeadZone
     public class HUD : MonoBehaviour
     {
         public static HUD I;
+        internal static void ResetStatics() { I = null; }
         RectTransform rt;
         UIKit.Bar hp, ar, boss, reload;
         PixelText hpText, objective, credits, kills, weaponName, ammo, grenades, banner, hint, roomText, prompt, bossName, reloadLabel;
@@ -17,6 +18,16 @@ namespace DeadZone
         readonly List<(PixelText t, float life)> toasts = new List<(PixelText, float)>();
         float hurtT, bannerT, hintT, roomT, ammoFlashT, objFlashT;
         int shownCredits, shownKills;
+        PixelText arText, evacLabel, evacTimer, grenadeCount;
+        PixelText objHeader;
+        readonly PixelText[] objLines = new PixelText[8]; // font sama dengan teks HUD lain (mis. [TAB] INVENTORY)
+        readonly Image[] objMarks = new Image[8];
+        const float ObjStep = 9f;
+        float objOutlineScale = -1;
+        Image objBg, grenadeIcon;
+        RectTransform blRoot;
+        readonly List<(PixelText t, float life, Vector2 start)> pops = new List<(PixelText, float, Vector2)>();
+        public float EvacTime = -1f; // detik tersisa sampai helikopter tiba (-1 = sembunyi)
         float creditAcc;
 
         public static HUD Create(Transform parent)
@@ -45,41 +56,69 @@ namespace DeadZone
             vignette.color = new Color(1, 0.1f, 0.1f, 0);
             vignette.raycastTarget = false;
 
-            // kiri atas: health/armor
+            // kiri atas: health/armor (ukuran sedang) + daftar objektif bernomor
             var tl = Corner("TopLeft", new Vector2(0, 1));
-            UIKit.Text(tl, "HP", 4, 4, 12, 8, UIKit.Red);
-            hp = UIKit.MakeBar(tl, 16, 5, 64, 5, UIKit.Red);
-            ar = UIKit.MakeBar(tl, 16, 12, 64, 3, UIKit.Blue);
-            hpText = UIKit.Text(tl, "100", 84, 4, 40, 8, UIKit.White);
+            UIKit.Fill(tl, 2, 2, 150, 21, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            UIKit.Text(tl, "HP", 5, 4, 14, 8, UIKit.Red);
+            hp = UIKit.MakeBar(tl, 20, 5, 92, 7, UIKit.Red);
+            hpText = UIKit.Text(tl, "100", 116, 4, 40, 8, UIKit.White);
+            UIKit.Text(tl, "AR", 5, 14, 14, 8, UIKit.Blue);
+            ar = UIKit.MakeBar(tl, 20, 15, 92, 5, UIKit.Blue);
+            arText = UIKit.Text(tl, "0", 116, 14, 40, 8, UIKit.Blue);
+            objBg = UIKit.Fill(tl, 2, 25, 150, 20, new Color(0.02f, 0.03f, 0.05f, 0.72f));
+            objHeader = UIKit.Text(tl, "OBJEKTIF", 5, 27, 200, 8, UIKit.Amber);
+            for (int i = 0; i < objLines.Length; i++)
+            {
+                float y = 36 + i * ObjStep;
+                objMarks[i] = UIKit.Fill(tl, 6, y + 2.5f, 4, 4, UIKit.Grey);
+                objLines[i] = UIKit.Text(tl, "", 13, y + 2, 400, 8, UIKit.Grey);
+            }
 
             // tengah atas: objektif + boss
             var tc = Corner("TopCenter", new Vector2(0.5f, 1));
             objective = UIKit.Text(tc, "", 76, 4, 168, 8, UIKit.White, 1, TextAnchor.UpperCenter);
-            roomText = UIKit.Text(tc, "", 76, 36, 168, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
-            bossRoot = UIKit.TL(tc, "Boss", 0, 0, 320, 40);
-            bossName = UIKit.Text(bossRoot, "MUTANT", 80, 14, 160, 8, UIKit.Magenta, 1, TextAnchor.UpperCenter);
-            boss = UIKit.MakeBar(bossRoot, 80, 24, 160, 5, UIKit.Magenta);
-            UIKit.Fill(bossRoot, 80 + 160 * 0.66f, 23, 1, 7, UIKit.White);
-            UIKit.Fill(bossRoot, 80 + 160 * 0.33f, 23, 1, 7, UIKit.White);
+            objective.gameObject.SetActive(false); // diganti daftar objektif di kiri atas
+            roomText = UIKit.Text(tc, "", 156, 4, 160, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
+            // bar boss di tengah bawah layar (kiri atas dipakai daftar objektif)
+            var bossCorner = Corner("BossBar", new Vector2(0.5f, 0));
+            bossRoot = UIKit.TL(bossCorner, "Boss", 0, 0, 320, 180);
+            UIKit.Fill(bossRoot, 85, 157, 150, 21, new Color(0.04f, 0.0f, 0.06f, 0.6f));
+            bossName = UIKit.Text(bossRoot, "BOSS ZOMBIE", 85, 159, 150, 8, new Color(0.85f, 0.45f, 1f), 1, TextAnchor.UpperCenter);
+            boss = UIKit.MakeBar(bossRoot, 89, 169, 142, 6, new Color(0.7f, 0.25f, 0.95f));
+            UIKit.Fill(bossRoot, 89 + 142 * 0.66f, 168, 1, 8, UIKit.White);
+            UIKit.Fill(bossRoot, 89 + 142 * 0.33f, 168, 1, 8, UIKit.White);
             bossRoot.gameObject.SetActive(false);
+            evacLabel = UIKit.Text(tc, "HELIKOPTER TIBA DALAM", 0, 40, 320, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
+            evacTimer = UIKit.Text(tc, "", 0, 50, 320, 24, UIKit.White, 3, TextAnchor.UpperCenter);
+            evacLabel.gameObject.SetActive(false); evacTimer.gameObject.SetActive(false);
 
             // kanan atas: credit / kills
             var tr = Corner("TopRight", new Vector2(1, 1));
             credits = UIKit.Text(tr, "", 196, 4, 120, 8, UIKit.Amber, 1, TextAnchor.UpperRight);
             kills = UIKit.Text(tr, "", 196, 13, 120, 8, UIKit.White, 1, TextAnchor.UpperRight);
 
-            // kiri bawah: senjata / ammo
+            // kiri bawah: panel senjata / amunisi / granat (+N / -N melayang saat bertambah/berkurang)
             var bl = Corner("BottomLeft", new Vector2(0, 0));
-            weaponIcon = UIKit.Img(bl, Art.Frame("weapon_icons", 0), 2, 146, 32, 32);
-            weaponName = UIKit.Text(bl, "", 36, 150, 80, 8, UIKit.Grey);
-            ammo = UIKit.Text(bl, "", 36, 159, 120, 16, UIKit.White, 2);
-            reload = UIKit.MakeBar(bl, 36, 176, 50, 2, UIKit.Amber, false);
-            reloadLabel = UIKit.Text(bl, "RELOAD", 90, 172, 40, 8, UIKit.Amber);
+            blRoot = bl;
+            UIKit.Fill(bl, 2, 120, 118, 58, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            // ikon senjata v2 digambar seukuran piksel aslinya (tajam), di atas nama & amunisi
+            weaponIcon = UIKit.Img(bl, null, 4, 124, 66, 24);
+            weaponIcon.enabled = false; // aktif setelah sprite senjata diisi (Image tanpa sprite = kotak putih)
+            weaponName = UIKit.Text(bl, "", 6, 149, 80, 8, UIKit.Grey);
+            ammo = UIKit.Text(bl, "", 6, 158, 80, 16, UIKit.White, 2);
+            reload = UIKit.MakeBar(bl, 6, 175, 50, 2, UIKit.Amber, false);
+            reloadLabel = UIKit.Text(bl, "RELOAD", 60, 171, 40, 8, UIKit.Amber);
+            UIKit.Fill(bl, 84, 124, 1, 22, new Color(1, 1, 1, 0.12f));
+            grenadeIcon = UIKit.Img(bl, Art.Icon("v2/item_grenade"), 90, 124, 16, 16);
+            grenadeCount = UIKit.Text(bl, "", 88, 141, 30, 8, UIKit.White, 1, TextAnchor.UpperCenter);
+            UIKit.Text(bl, "[G]", 88, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
 
-            // kanan bawah: granat / kartu
+            // kanan bawah: kartu akses
             var br = Corner("BottomRight", new Vector2(1, 0));
+            UIKit.Text(br, "[TAB] INVENTORY", 196, 146, 120, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperRight);
             grenades = UIKit.Text(br, "", 196, 156, 120, 8, UIKit.White, 1, TextAnchor.UpperRight);
-            UIKit.Text(br, "KARTU", 248, 168, 30, 8, UIKit.Grey);
+            grenades.gameObject.SetActive(false);
+            UIKit.Text(br, "AKSES", 238, 168, 40, 8, UIKit.Grey);
             cardR = UIKit.Img(br, Art.Frame("pickups", 4), 280, 164, 16, 16);
             cardB = UIKit.Img(br, Art.Frame("pickups", 5), 298, 164, 16, 16);
 
@@ -102,6 +141,8 @@ namespace DeadZone
             crossImg.raycastTarget = false;
             crossReloadBg = UIKit.Fill(crosshair, 1, 18, 14, 2, new Color(0, 0, 0, 0.7f));
             crossReloadFill = UIKit.Fill(crosshair, 1, 18, 14, 2, UIKit.Amber);
+
+            MapUI.Create(rt); // minimap kanan atas + peta penuh [M]
         }
 
         static Sprite MakeVignette()
@@ -133,6 +174,16 @@ namespace DeadZone
         public void Hint(string s) { hint.Text = s; hintT = 9f; }
         public void RoomName(string s) { roomText.Text = s; roomT = 2.2f; }
         public void Hurt() { hurtT = 0.15f; }
+
+        // Angka melayang di panel kiri bawah: ammo = di samping angka amunisi, grenade = di bawah ikon granat.
+        public void AmmoPop(string text, bool good, bool grenade = false)
+        {
+            if (!blRoot) return;
+            var start = grenade ? new Vector2(100, 132) : new Vector2(60, 150);
+            var t = UIKit.Text(blRoot, text, start.x, start.y, 60, 8, good ? new Color(0.45f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f), 1);
+            pops.Add((t, 1.2f, start));
+            if (pops.Count > 6) { if (pops[0].t) Destroy(pops[0].t.gameObject); pops.RemoveAt(0); }
+        }
         public void FlashAmmo() { ammoFlashT = 0.5f; }
         public void ObjectiveChanged() { objFlashT = 0.6f; }
 
@@ -149,13 +200,23 @@ namespace DeadZone
             {
                 hp.Set(pl.hp / pl.maxHp, dt);
                 ar.Set(pl.armor / Mathf.Max(1, pl.armorCap), dt);
-                hpText.Text = Mathf.CeilToInt(pl.hp) + (pl.armor > 0 ? "  +" + Mathf.CeilToInt(pl.armor) : "");
+                hpText.Text = Mathf.CeilToInt(pl.hp) + "/" + Mathf.CeilToInt(pl.maxHp);
+                arText.Text = Mathf.CeilToInt(pl.armor) + "/" + Mathf.CeilToInt(pl.armorCap);
                 bool low = pl.hp < pl.maxHp * 0.25f && !pl.Dead;
                 hp.fill.color = low && Mathf.Repeat(Time.unscaledTime * 3f, 1f) < 0.5f ? UIKit.White : UIKit.Red;
 
                 var w = pl.Def;
-                weaponIcon.sprite = Art.Frame("weapon_icons", (int)w.id);
-                weaponName.Text = w.name;
+                var gs = Art.Gun(w);
+                if (weaponIcon.sprite != gs && gs)
+                {
+                    weaponIcon.sprite = gs;
+                    weaponIcon.enabled = true;
+                    var irt = weaponIcon.rectTransform;
+                    var gsz = Art.Size(gs);
+                    irt.sizeDelta = gsz;
+                    irt.anchoredPosition = new Vector2(Mathf.Round(4 + Mathf.Max(0, (78 - gsz.x) / 2f)), -(147 - gsz.y));
+                }
+                weaponName.Text = "[" + ((int)w.id + 1) + "] " + w.name;
                 int m = pl.mag[(int)w.id], r = pl.reserve[(int)w.id];
                 ammo.Text = m + " / " + (r < 0 ? "INF" : r.ToString());
                 bool lowAmmo = m <= w.mag / 4;
@@ -164,7 +225,8 @@ namespace DeadZone
                 reload.bg.gameObject.SetActive(pl.Reloading); reload.fill.gameObject.SetActive(pl.Reloading);
                 reloadLabel.gameObject.SetActive(pl.Reloading);
                 if (pl.Reloading) reload.Set(pl.ReloadProgress, dt);
-                grenades.Text = "GRANAT X" + g.run.grenades;
+                grenadeCount.Text = "X" + g.run.grenades;
+                grenadeCount.color = g.run.grenades == 0 ? UIKit.Red : UIKit.White;
                 if (ms)
                 {
                     cardR.color = ms.redKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f);
@@ -197,7 +259,7 @@ namespace DeadZone
             {
                 objective.Text = ms.ObjectiveText;
                 objFlashT -= dt;
-                objective.color = objFlashT > 0 && Mathf.Repeat(Time.unscaledTime * 6f, 1f) < 0.5f ? UIKit.Amber : UIKit.White;
+                UpdateObjectives(ms);
                 UpdateArrow(ms.Target(), playing);
             }
 
@@ -216,6 +278,26 @@ namespace DeadZone
             bool showBoss = bs && bs.Awake && !bs.IsDead;
             bossRoot.gameObject.SetActive(showBoss);
             if (showBoss) boss.Set(bs.hp / bs.MaxHP, dt);
+
+            bool evac = EvacTime >= 0f && playing;
+            evacLabel.gameObject.SetActive(evac); evacTimer.gameObject.SetActive(evac);
+            if (evac)
+            {
+                int sec = Mathf.CeilToInt(EvacTime);
+                evacTimer.Text = (sec / 60) + ":" + (sec % 60).ToString("00");
+                evacTimer.color = sec <= 10 && Mathf.Repeat(Time.unscaledTime * 2f, 1f) < 0.5f ? UIKit.Red : UIKit.White;
+                evacLabel.Text = sec > 0 ? "HELIKOPTER TIBA DALAM" : "HELIKOPTER MENDARAT!";
+            }
+
+            for (int i = pops.Count - 1; i >= 0; i--)
+            {
+                var (t, life, st) = pops[i];
+                life -= dt;
+                if (life <= 0 || !t) { if (t) Destroy(t.gameObject); pops.RemoveAt(i); continue; }
+                pops[i] = (t, life, st);
+                ((RectTransform)t.transform).anchoredPosition = new Vector2(st.x, -(st.y - (1.2f - life) * 12f));
+                var c = t.color; c.a = Mathf.Clamp01(life / 0.4f); t.color = c;
+            }
 
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
@@ -236,6 +318,92 @@ namespace DeadZone
             roomText.color = new Color(UIKit.Grey.r, UIKit.Grey.g, UIKit.Grey.b, Mathf.Clamp01(roomT / 0.5f));
         }
 
+        // Font piksel diperkecil ke ukuran lama (~0,72x) tetapi dibulatkan supaya tiap piksel huruf
+        // jatuh tepat di piksel layar (skala pecahan biasa membuat huruf piksel terlihat blur/tidak rata).
+        float objUnit = 1f, objHeadUnit = 1f;
+        void SyncObjectiveScale()
+        {
+            var cv = GetComponentInParent<Canvas>();
+            float sf = cv ? Mathf.Max(1f, cv.scaleFactor) : 1f;
+            if (Mathf.Approximately(sf, objOutlineScale)) return;
+            objOutlineScale = sf;
+            objUnit = Mathf.Max(1f, Mathf.Round(0.72f * sf)) / sf;
+            objHeadUnit = Mathf.Max(1f, Mathf.Round(0.85f * sf)) / sf;
+            foreach (var t in objLines) t.rectTransform.localScale = new Vector3(objUnit, objUnit, 1f);
+            objHeader.rectTransform.localScale = new Vector3(objHeadUnit, objHeadUnit, 1f);
+        }
+
+        // Objektif muncul satu per satu: hanya objektif aktif yang tampil. Saat selesai, baris lama
+        // berubah hijau lalu memudar, dan objektif berikutnya masuk dengan efek geser + kedip.
+        int objShown = -1, objDoneIdx = -1;
+        float objDoneT, objNewT;
+        const float ObjDoneTime = 1.8f;
+
+        void UpdateObjectives(Mission ms)
+        {
+            SyncObjectiveScale();
+            var objs = ms.Objectives;
+            int n = objs != null ? objs.Length : 0;
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < objLines.Length; i++) { objLines[i].gameObject.SetActive(false); objMarks[i].gameObject.SetActive(false); }
+            if (n == 0) { objHeader.Text = "OBJEKTIF"; objBg.rectTransform.sizeDelta = new Vector2(150, 16); return; }
+
+            int cur = Mathf.Clamp(ms.objIndex, 0, n - 1);
+            if (objShown < 0) { objShown = cur; objNewT = 1f; }          // awal misi: langsung tampil
+            else if (cur != objShown)
+            {
+                objDoneIdx = cur > objShown ? objShown : -1;
+                objDoneT = objDoneIdx >= 0 ? ObjDoneTime : 0f;
+                objShown = cur; objNewT = 0f;
+            }
+            objDoneT -= dt; objNewT += dt;
+            bool blink = Mathf.Repeat(Time.unscaledTime * 2.5f, 1f) < 0.6f;
+            int row = 0;
+
+            // baris objektif yang baru selesai (hijau, memudar)
+            if (objDoneT > 0 && objDoneIdx >= 0 && objDoneIdx < n && !ms.done)
+            {
+                float a = Mathf.Clamp01(objDoneT / 0.6f);
+                SetObjRow(row++, (objDoneIdx + 1) + ". " + objs[objDoneIdx].text + "  - SELESAI",
+                    new Color(0.55f, 0.92f, 0.5f, a), new Color(0.4f, 0.85f, 0.35f, a), 0f);
+            }
+
+            if (ms.done)
+                SetObjRow(row++, "SEMUA OBJEKTIF SELESAI", new Color(0.55f, 0.92f, 0.5f), new Color(0.4f, 0.85f, 0.35f), 0f);
+            else
+            {
+                // objektif aktif: masuk dengan geser + memudar masuk, kedip sebentar
+                string txt = objs[cur].text;
+                if (!string.IsNullOrEmpty(ms.objectiveOverride)) txt = ms.objectiveOverride;
+                float k = Mathf.Clamp01(objNewT / 0.35f);
+                bool flash = objNewT < 1.4f || objFlashT > 0;
+                Color tc = flash ? (blink ? UIKit.White : UIKit.Amber) : new Color(1f, 0.88f, 0.55f);
+                tc.a = k;
+                Color mc = blink ? UIKit.Amber : new Color(0.55f, 0.4f, 0.1f, 0.9f);
+                mc.a *= k;
+                SetObjRow(row++, (cur + 1) + ". " + txt, tc, mc, (1f - k) * 10f);
+            }
+
+            objHeader.Text = ms.done ? "OBJEKTIF  " + n + "/" + n : "OBJEKTIF  " + (cur + 1) + "/" + n;
+            objBg.rectTransform.sizeDelta = new Vector2(Mathf.Max(120, 13 + Longest(row) + 8), 16 + row * ObjStep);
+        }
+
+        void SetObjRow(int i, string text, Color textCol, Color markCol, float slide)
+        {
+            var t = objLines[i]; var mk = objMarks[i];
+            t.gameObject.SetActive(true); mk.gameObject.SetActive(true);
+            t.Text = text; t.color = textCol; mk.color = markCol;
+            var p = t.rectTransform.anchoredPosition;
+            t.rectTransform.anchoredPosition = new Vector2(13f + Mathf.Round(slide * objOutlineScale) / Mathf.Max(1f, objOutlineScale), p.y);
+        }
+
+        int Longest(int n)
+        {
+            float m = 0;
+            for (int i = 0; i < n; i++) m = Mathf.Max(m, objLines[i].Width * objUnit);
+            return Mathf.CeilToInt(m);
+        }
+
         Vector2 WorldToHud(Vector2 world)
         {
             var cam = CameraRig.I.cam;
@@ -249,11 +417,13 @@ namespace DeadZone
             if (!target.HasValue || !playing) { arrow.gameObject.SetActive(false); return; }
             var cam = CameraRig.I.cam;
             Vector3 vp = cam.WorldToViewportPoint(target.Value);
-            bool inside = vp.x > 0.03f && vp.x < 0.97f && vp.y > 0.05f && vp.y < 0.95f;
+            bool behind = vp.z < 0; // kamera 3D: target jauh di belakang bidang kamera -> koordinat terbalik
+            bool inside = !behind && vp.x > 0.03f && vp.x < 0.97f && vp.y > 0.05f && vp.y < 0.95f;
             arrow.gameObject.SetActive(!inside);
             if (inside) return;
             var size = rt.rect.size;
             Vector2 dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
+            if (behind) dir = -dir;
             dir = new Vector2(dir.x * size.x, dir.y * size.y);
             float halfW = size.x / 2f - 24f, halfH = size.y / 2f - 34f;
             float k = Mathf.Min(halfW / Mathf.Max(0.001f, Mathf.Abs(dir.x)), halfH / Mathf.Max(0.001f, Mathf.Abs(dir.y)));

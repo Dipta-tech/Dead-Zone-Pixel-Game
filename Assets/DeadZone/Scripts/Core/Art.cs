@@ -11,12 +11,45 @@ namespace DeadZone
     {
         static readonly Dictionary<string, Sprite[]> cache = new Dictionary<string, Sprite[]>();
         static Material lit, unlit, flash, additive;
+        internal static void ResetStatics() { cache.Clear(); hdSprites.Clear(); lit = unlit = flash = additive = null; }
+
+        // Versi HD (Tools/art/make_chars_hd.ps1) di Resources/Art/hd/<nama> dipakai bila ada.
+        static readonly Dictionary<Sprite, float> hdSprites = new Dictionary<Sprite, float>(); // sprite HD -> faktor skala
+        static Texture2D LoadTex(string name, out bool hd)
+        {
+            var t = Resources.Load<Texture2D>("Art/hd/" + name);
+            if (t) { hd = true; return t; }
+            hd = IsHd(name);
+            return Resources.Load<Texture2D>("Art/" + name);
+        }
+        // Ukuran sprite dalam "piksel lama" (sprite HD dibagi HdScale) - untuk tata letak UI.
+        public static Vector2 Size(Sprite s) => !s ? Vector2.zero : hdSprites.TryGetValue(s, out float k) ? s.rect.size / k : s.rect.size;
 
         public static Sprite[] Frames(string name)
         {
             if (cache.TryGetValue(name, out var c)) return c;
             var all = Resources.LoadAll<Sprite>("Art/" + name);
             var tex = Resources.Load<Texture2D>("Art/" + name);
+            var hdTex = name == "pixel" ? null : Resources.Load<Texture2D>("Art/hd/" + name);
+            if (hdTex && tex)
+            {
+                // versi HD: frame persegi + gutter HdGutter; PPU & pivot disesuaikan dengan sprite aslinya
+                int oc = tex.height, cell = hdTex.height, sz = cell - 2 * HdGutter, cnt = Mathf.Max(1, hdTex.width / cell);
+                float k = sz / (float)oc;
+                var orig = all != null && all.Length > 0 ? all.OrderBy(o => Index(o.name)).ToArray() : null;
+                var hres = new Sprite[cnt];
+                for (int i = 0; i < cnt; i++)
+                {
+                    var os = orig != null && i < orig.Length ? orig[i] : null;
+                    float ppu = os ? os.pixelsPerUnit : 16f;
+                    var piv = os ? new Vector2(os.pivot.x / os.rect.width, os.pivot.y / os.rect.height) : new Vector2(0.5f, 0.5f);
+                    hres[i] = Sprite.Create(hdTex, new Rect(i * cell + HdGutter, HdGutter, sz, sz), piv, ppu * k, 0, SpriteMeshType.FullRect);
+                    hres[i].name = name + "_" + i;
+                    hdSprites[hres[i]] = k;
+                }
+                cache[name] = hres;
+                return hres;
+            }
             int expected = tex ? Mathf.Max(1, tex.width / Mathf.Max(1, tex.height)) : 0;
             Sprite[] res;
             if (all != null && all.Length == expected && expected > 0)
@@ -56,6 +89,20 @@ namespace DeadZone
         {
             if (cache.TryGetValue(name, out var c)) return c.Length > 0 ? c[0] : null;
             var s = Resources.Load<Sprite>("Art/" + name);
+            var hdTex = Resources.Load<Texture2D>("Art/hd/" + name);
+            if (hdTex && (!s || s.border == Vector4.zero))
+            {
+                var otex = s ? null : Resources.Load<Texture2D>("Art/" + name);
+                float ow = s ? s.rect.width : otex ? otex.width : 0;
+                if (ow > 0)
+                {
+                    float k = (hdTex.width - 2 * HdGutter) / ow;
+                    var piv = s ? new Vector2(s.pivot.x / s.rect.width, s.pivot.y / s.rect.height) : new Vector2(0.5f, 0.5f);
+                    var hs = Sprite.Create(hdTex, new Rect(HdGutter, HdGutter, hdTex.width - 2 * HdGutter, hdTex.height - 2 * HdGutter),
+                        piv, (s ? s.pixelsPerUnit : 16f) * k, 0, SpriteMeshType.FullRect);
+                    hs.name = name; hdSprites[hs] = k; s = hs;
+                }
+            }
             if (!s)
             {
                 var tex = Resources.Load<Texture2D>("Art/" + name);
@@ -64,6 +111,74 @@ namespace DeadZone
             cache[name] = s ? new[] { s } : new Sprite[0];
             return s;
         }
+
+        // ---------------------------------------------------------- aset v2
+        // Strip frame persegi (tinggi = sisi frame) dengan PPU sendiri; pivot di tengah bawah,
+        // footPx piksel dari dasar frame (posisi telapak kaki). Dibuat oleh Tools/art/import_v2.ps1.
+        // Latar kota HD (Tools/art/CityHD.cs): gambar 4x lebih detail + gutter HdGutter px di tiap sisi frame,
+        // difilter halus (trilinear + mipmap). PPU & footPx tetap ditulis dalam "piksel lama" (32 per unit).
+        public const int HdScale = 4, HdGutter = 8;
+        public static bool IsHd(string name) => name.StartsWith("v3/city/");
+
+        public static Sprite[] Strip(string name, float ppu, int footPx)
+        {
+            string key = name + "#" + ppu + "#" + footPx;
+            if (cache.TryGetValue(key, out var c)) return c;
+            var tex = LoadTex(name, out bool hd);
+            Sprite[] res;
+            if (!tex) { Debug.LogError("[DeadZone] Sprite v2 tidak ditemukan: " + name); res = new Sprite[0]; }
+            else
+            {
+                int g = hd ? HdGutter : 0;
+                if (hd) { ppu *= HdScale; footPx *= HdScale; }
+                else tex.filterMode = FilterMode.Point;
+                int cell = tex.height, s = cell - 2 * g, n = Mathf.Max(1, tex.width / cell);
+                res = new Sprite[n];
+                var pivot = new Vector2(0.5f, footPx / (float)s);
+                for (int i = 0; i < n; i++)
+                {
+                    res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, s, s), pivot, ppu, 0, SpriteMeshType.FullRect);
+                    res[i].name = name + "_" + i;
+                    if (hd) hdSprites[res[i]] = HdScale;
+                }
+            }
+            cache[key] = res;
+            return res;
+        }
+
+        // Potongan frame [from, from+count) dari Strip (di-cache agar SpriteAnim tidak restart tiap frame).
+        public static Sprite[] Sub(Sprite[] src, int from, int count)
+        {
+            string key = (src.Length > 0 ? src[0].name : "?") + "@" + from + "+" + count;
+            if (cache.TryGetValue(key, out var c)) return c;
+            var res = src.Skip(from).Take(count).ToArray();
+            cache[key] = res;
+            return res;
+        }
+
+        // Satu gambar utuh dengan PPU & pivot sendiri (senjata, ikon item).
+        public static Sprite Image(string name, float ppu, Vector2 pivot)
+        {
+            string key = name + "#" + ppu + "#" + pivot.x + "," + pivot.y;
+            if (cache.TryGetValue(key, out var c)) return c.Length > 0 ? c[0] : null;
+            var tex = LoadTex(name, out bool hd);
+            Sprite s = null;
+            if (tex)
+            {
+                int g = hd ? HdGutter : 0;
+                if (hd) ppu *= HdScale; else tex.filterMode = FilterMode.Point;
+                s = Sprite.Create(tex, new Rect(g, g, tex.width - 2 * g, tex.height - 2 * g), pivot, ppu, 0, SpriteMeshType.FullRect);
+                s.name = name;
+                if (hd) hdSprites[s] = HdScale;
+            }
+            else Debug.LogError("[DeadZone] Gambar v2 tidak ditemukan: " + name);
+            cache[key] = s ? new[] { s } : new Sprite[0];
+            return s;
+        }
+
+        public static Sprite Icon(string name) => Image(name, 32f, new Vector2(0.5f, 0.5f));
+
+        public static Sprite Gun(WeaponDef w) => Image("v2/gun_" + w.key, Balance.GunPPU, w.gripPivot);
 
         public static Material Lit
         {
@@ -102,6 +217,30 @@ namespace DeadZone
             sr.sortingOrder = order;
             sr.sharedMaterial = mat ? mat : Lit;
             return sr;
+        }
+    }
+
+    // Urutan gambar karakter berdiri (gaya 3/4): makin bawah di layar makin depan.
+    // Rentang sortingOrder 1..43, di bawah tracer (45) dan efek (50), di atas pickup/prop.
+    public class DepthSort : MonoBehaviour
+    {
+        public SpriteRenderer[] renderers;
+        public int[] offsets;
+        public Transform feet;
+
+        public static int OrderFor(float y)
+        {
+            float cy = CameraRig.I ? CameraRig.I.Focus.y : 0f;
+            int k = Mathf.Clamp(Mathf.RoundToInt((y - cy) * 2f), -10, 10);
+            return 22 - 2 * k;
+        }
+
+        void LateUpdate()
+        {
+            if (renderers == null) return;
+            int o = OrderFor((feet ? feet : transform).position.y);
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i]) renderers[i].sortingOrder = o + (offsets != null && i < offsets.Length ? offsets[i] : 0);
         }
     }
 
@@ -156,6 +295,7 @@ namespace DeadZone
     public static class LightKit
     {
         static UnityEngine.Rendering.Universal.Light2D template;
+        internal static void ResetStatics() { template = null; }
 
         public static void Capture()
         {

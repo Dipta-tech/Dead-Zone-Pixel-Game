@@ -1,0 +1,671 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.Tilemaps;
+
+namespace DeadZone
+{
+    // Tema "Retro City Hancur": denah ASCII yang sama dibangun ulang sebagai kota.
+    //   '#' / ' '  -> gedung: fasad toko & jendela di sisi yang menghadap jalan, atap dengan pagar & AC
+    //   lantai     -> trotoar (menempel gedung, lengkap dengan kerb) atau aspal (retak, lubang, manhole)
+    //   ruangan    -> ruas jalan dengan marka (putus-putus, kuning ganda, zebra cross, garis parkir)
+    //   D / R / B  -> gerbang pagar kawat / gerbang baja merah / biru (butuh kartu)
+    //   '%'        -> barrier beton
+    // Ditambah mobil rusak & terbakar, bus, helikopter jatuh yang terbakar, lampu jalan, neon, lampu lalu lintas.
+    public static partial class CityBuilder
+    {
+        const int M = 8; // margin gedung di luar peta (supaya tepi layar tetap kota)
+        static Level lv;
+        static int W, H;
+        static bool[,] side;          // trotoar
+        static int[,] facRow;         // baris fasad (0 = lantai dasar), -1 = bukan fasad
+        static bool[,] facTop;
+        static int[,] facFrame, facPal;
+        static readonly List<Vector2Int> special = new List<Vector2Int>();
+        internal static void ResetStatics() { lv = null; special.Clear(); policeLights = 0; floorLen.Clear(); Has3D = false; }
+
+        public static readonly Color[] NeonCol = {
+            new Color(1f, 0.24f, 0.67f), new Color(0.24f, 0.9f, 1f), new Color(1f, 0.82f, 0.24f), new Color(1f, 0.27f, 0.2f),
+            new Color(0.35f, 1f, 0.47f), new Color(0.75f, 0.35f, 1f), new Color(1f, 0.55f, 0.16f), new Color(0.31f, 0.55f, 1f) };
+
+        static int Hs(int x, int y, int s)
+        {
+            unchecked { uint h = (uint)(x * 374761393 + y * 668265263 + s * 1442695041); h = (h ^ (h >> 13)) * 1274126177; return (int)((h ^ (h >> 16)) & 0x7FFFFFFF); }
+        }
+        static float Hf(int x, int y, int s) => (Hs(x, y, s) & 0xFFFF) / 65536f;
+
+        static bool Bld(int x, int y) { char c = lv.At(x, y); return c == '#' || c == ' '; }
+        static bool InG(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
+        static bool Floor(int x, int y) => InG(x, y) && !Bld(x, y);
+        static bool IsDoor(char c) => c == 'D' || c == 'R' || c == 'B';
+        static bool Side(int x, int y) => InG(x, y) && side[x, y];
+        static bool Road(int x, int y) => Floor(x, y) && !side[x, y] && lv.At(x, y) != '%';
+        static int FR(int x, int y) => facRow[x + M, y + M];
+
+        static Tile[] Tiles(string name, bool collide)
+        {
+            var s = Art.Strip(name, 32f, 16);
+            return Array.ConvertAll(s, sp => Level.T(sp, collide));
+        }
+
+        // ============================================================ TILE
+        public static void BuildTiles(Level level, Transform gridT)
+        {
+            lv = level; W = lv.W; H = lv.H;
+            int seed = lv.data.id * 7919;
+            side = new bool[W, H];
+            facRow = new int[W + 2 * M, H + 2 * M];
+            facTop = new bool[W + 2 * M, H + 2 * M];
+            facFrame = new int[W + 2 * M, H + 2 * M];
+            facPal = new int[W + 2 * M, H + 2 * M];
+            for (int x = 0; x < W + 2 * M; x++) for (int y = 0; y < H + 2 * M; y++) facRow[x, y] = -1;
+
+            var floorTM = Level.NewTilemap(gridT, "Street", Order.Floor, false);
+            var markTM = Level.NewTilemap(gridT, "RoadMarks", Order.Floor + 1, false);
+            var trackTM = Level.NewTilemap(gridT, "GateTracks", Order.Track, false);
+            var shadowTM = Level.NewTilemap(gridT, "Shadow", Order.Shadow, false);
+            var decorTM = Level.NewTilemap(gridT, "Decor", Order.FloorDecor, false);
+            var wallTM = Level.NewTilemap(gridT, "Buildings", Order.Wall, true);
+            var roofTM = Level.NewTilemap(gridT, "Rooftops", Order.Wall, false);
+            var topTM = Level.NewTilemap(gridT, "Cornice", Order.Wall + 1, false);
+            var rpropTM = Level.NewTilemap(gridT, "RoofProps", Order.Wall + 1, false);
+            var glowTM = Level.NewTilemap(gridT, "WindowGlow", Order.Wall + 2, false);
+            glowTM.GetComponent<TilemapRenderer>().sharedMaterial = Art.Unlit;
+            var coverTM = Level.NewTilemap(gridT, "Barriers", Order.Cover, true);
+
+            var road = Tiles("v3/city/road", false);
+            var sideT = new[] { Tiles("v3/city/side0", false), Tiles("v3/city/side1", false), Tiles("v3/city/side2", false) };
+            var marks = Tiles("v3/city/marks", false);
+            var roofW = Tiles("v3/city/roof", true);
+            var roofN = Tiles("v3/city/roof", false);
+            var rprops = Tiles("v3/city/roofprops", false);
+            var facW = new Tile[5][]; var facN = new Tile[5][]; var glow = new Tile[5][];
+            for (int p = 0; p < 5; p++) { facW[p] = Tiles("v3/city/facade" + p, true); facN[p] = Tiles("v3/city/facade" + p, false); glow[p] = Tiles("v3/city/glow" + p, false); }
+            var cornice = Tiles("v3/city/cornice", false)[0];
+            var gate = Tiles("v3/city/gate", false);
+            var barrier = Tiles("v3/city/barrier", true);
+            var decor = Tiles("v3/city/decor", false);
+            var shadows = Array.ConvertAll(Art.Frames("shadow"), s => Level.T(s, false));
+
+            // ---- trotoar = lantai yang bersebelahan (8 arah) dengan gedung
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    if (Bld(x, y) || IsDoor(lv.At(x, y))) continue;
+                    bool s = false;
+                    for (int dx = -1; dx <= 1 && !s; dx++) for (int dy = -1; dy <= 1 && !s; dy++) if (Bld(x + dx, y + dy) && !IsDoor(lv.At(x + dx, y + dy))) s = true;
+                    side[x, y] = s;
+                }
+
+            // ---- fasad: gedung yang di bawahnya (selatan) ada lantai
+            for (int x = -M; x < W + M; x++)
+                for (int y = -M + 1; y < H + M; y++)
+                {
+                    if (!Bld(x, y) || !Floor(x, y - 1)) continue;
+                    int k = 0;
+                    while (k < 12 && y + k < H + M && Bld(x, y + k)) k++;
+                    int hf = k <= 2 ? 1 : k == 3 ? 2 : (Hs(x / 5, y, seed) % 3 == 0 ? 2 : 3);
+                    int seg = (x + Hs(y, 3, seed) % 7) / (5 + Hs(y, 9, seed) % 4);
+                    int pal = Hs(seg, y, seed + 11) % 5;
+                    for (int r = 0; r < hf; r++)
+                    {
+                        int cx = x + M, cy = y + r + M;
+                        facRow[cx, cy] = r; facTop[cx, cy] = r == hf - 1; facPal[cx, cy] = pal;
+                        float h = Hf(x, y + r, seed + 21);
+                        int f;
+                        if (r == 0) f = h < 0.28f ? 0 : h < 0.46f ? 1 : h < 0.6f ? 2 : h < 0.74f ? 3 : h < 0.84f ? 4 : 5;
+                        else f = 6 + (h < 0.34f ? 0 : h < 0.5f ? 1 : h < 0.7f ? 2 : h < 0.82f ? 3 : h < 0.92f ? 4 : 5);
+                        facFrame[cx, cy] = f;
+                    }
+                }
+
+            var rnd = new System.Random(seed);
+            for (int x = -M; x < W + M; x++)
+                for (int y = -M; y < H + M; y++)
+                {
+                    var p = new Vector3Int(x, y, 0);
+                    if (Bld(x, y))
+                    {
+                        bool solid = InG(x, y) && lv.At(x, y) == '#';
+                        int fr = FR(x, y);
+                        if (fr >= 0)
+                        {
+                            int pal = facPal[x + M, y + M], f = facFrame[x + M, y + M];
+                            (solid ? wallTM : roofTM).SetTile(p, (solid ? facW : facN)[pal][f]);
+                            if (f == 4 || f == 7) glowTM.SetTile(p, glow[pal][f]);
+                            if (facTop[x + M, y + M]) topTM.SetTile(p, cornice);
+                        }
+                        else
+                        {
+                            int m = 0;
+                            if (Bld(x, y + 1)) m |= 1;
+                            if (Bld(x + 1, y)) m |= 2;
+                            if (Bld(x, y - 1)) m |= 4;
+                            if (Bld(x - 1, y)) m |= 8;
+                            int v = Hs(x / 7, y / 6, seed + 5) % 2;
+                            (solid ? wallTM : roofTM).SetTile(p, (solid ? roofW : roofN)[v * 16 + m]);
+                            if (m == 15 && Hf(x, y, seed + 6) < 0.06f) rpropTM.SetTile(p, rprops[Hs(x, y, seed + 7) % rprops.Length]);
+                        }
+                        continue;
+                    }
+                    if (!InG(x, y)) continue;
+                    char c = lv.At(x, y);
+                    if (side[x, y])
+                    {
+                        int m = 0;
+                        if (Road(x, y + 1) || IsDoor(lv.At(x, y + 1))) m |= 1;
+                        if (Road(x + 1, y) || IsDoor(lv.At(x + 1, y))) m |= 2;
+                        if (Road(x, y - 1) || IsDoor(lv.At(x, y - 1))) m |= 4;
+                        if (Road(x - 1, y) || IsDoor(lv.At(x - 1, y))) m |= 8;
+                        float hv = Hf(x, y, seed + 30);
+                        floorTM.SetTile(p, sideT[hv < 0.72f ? 0 : hv < 0.86f ? 1 : 2][m]);
+                    }
+                    else
+                    {
+                        int h = rnd.Next(100);
+                        floorTM.SetTile(p, road[h < 78 ? 0 : 1 + rnd.Next(road.Length - 1)]);
+                    }
+                    if (c == '%') { int m = 0; if (lv.At(x, y + 1) == '%') m |= 1; if (lv.At(x + 1, y) == '%') m |= 2; if (lv.At(x, y - 1) == '%') m |= 4; if (lv.At(x - 1, y) == '%') m |= 8; coverTM.SetTile(p, barrier[m]); continue; }
+                    if (IsDoor(c))
+                    {
+                        trackTM.SetTile(p, gate[0]);
+                        bool vertical = lv.At(x, y + 1) == c || lv.At(x, y - 1) == c;
+                        if (vertical) trackTM.SetTransformMatrix(p, Matrix4x4.Rotate(Quaternion.Euler(0, 0, 90)));
+                        continue;
+                    }
+                    bool n = Bld(x, y + 1) || lv.At(x, y + 1) == '%';
+                    bool w = Bld(x - 1, y) || lv.At(x - 1, y) == '%';
+                    if (n || w) shadowTM.SetTile(p, shadows[n && w ? 2 : n ? 0 : 1]);
+                    float dh = Hf(x, y, seed + 40);
+                    if (side[x, y] && dh < 0.07f)
+                    {
+                        int[] pool = { 3, 3, 4, 8, 1, 8, 3, 10 };
+                        decorTM.SetTile(p, decor[pool[Hs(x, y, seed + 41) % pool.Length]]);
+                    }
+                    else if (!side[x, y] && dh < 0.045f)
+                    {
+                        int[] pool = { 0, 0, 1, 2, 5, 6, 7, 9, 11, 2 };
+                        decorTM.SetTile(p, decor[pool[Hs(x, y, seed + 42) % pool.Length]]);
+                        decorTM.SetTransformMatrix(p, Matrix4x4.Rotate(Quaternion.Euler(0, 0, 90 * (Hs(x, y, seed + 43) % 4))));
+                    }
+                }
+
+            Markings(markTM, marks);
+            Stack3D.StackTilemap(coverTM, 0.42f, 7); // barrier beton bertinggi
+            BuildingShadows(gridT.parent);
+            Build3D(gridT.parent, seed, new Renderer[] { wallTM.GetComponent<TilemapRenderer>(), roofTM.GetComponent<TilemapRenderer>(), topTM.GetComponent<TilemapRenderer>(), rpropTM.GetComponent<TilemapRenderer>(), glowTM.GetComponent<TilemapRenderer>() });
+        }
+
+        // --------------------------------------------------------- marka jalan
+        static bool NearDoor(int x, int y, int r)
+        {
+            for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) if (IsDoor(lv.At(x + dx, y + dy))) return true;
+            return false;
+        }
+
+        static void Mark(Tilemap tm, Tile t, int x, int y, float rot = 0)
+        {
+            if (!Road(x, y) || !Free(lv.At(x, y))) return;
+            var p = new Vector3Int(x, y, 0);
+            tm.SetTile(p, t);
+            if (rot != 0) tm.SetTransformMatrix(p, Matrix4x4.Rotate(Quaternion.Euler(0, 0, rot)));
+        }
+        static bool Free(char c) => c != '%' && !IsDoor(c);
+
+        static void Markings(Tilemap tm, Tile[] mk)
+        {
+            foreach (var r in lv.rooms)
+            {
+                int x0 = (int)r.interior.x, y0 = (int)r.interior.y, w = (int)r.interior.width, h = (int)r.interior.height;
+                bool horiz = w >= h;
+                if (horiz)
+                {
+                    int cx = x0 + w / 2, ry0 = int.MaxValue, ry1 = int.MinValue;
+                    for (int y = y0; y < y0 + h; y++) if (Road(cx, y) || Road(cx - 2, y) || Road(cx + 2, y)) { ry0 = Mathf.Min(ry0, y); ry1 = Mathf.Max(ry1, y); }
+                    if (ry0 == int.MaxValue || ry1 - ry0 < 2) continue;
+                    int width = ry1 - ry0 + 1, yc = (ry0 + ry1) / 2;
+                    for (int x = x0; x < x0 + w; x++)
+                    {
+                        if (NearDoor(x, yc, 3)) continue;
+                        bool faded = Hf(x, yc, 77) < 0.18f;
+                        if (width >= 8)
+                        {
+                            Mark(tm, mk[2], x, yc);
+                            if ((x & 1) == 0) { Mark(tm, mk[faded ? 10 : 0], x, yc - 2); Mark(tm, mk[faded ? 10 : 0], x, yc + 2); }
+                            if (x % 3 == 0) { Mark(tm, mk[9], x, ry1); Mark(tm, mk[9], x, ry0, 180); }
+                        }
+                        else if ((x & 1) == 0) Mark(tm, mk[faded ? 10 : 0], x, yc);
+                    }
+                }
+                else
+                {
+                    int cy = y0 + h / 2, rx0 = int.MaxValue, rx1 = int.MinValue;
+                    for (int x = x0; x < x0 + w; x++) if (Road(x, cy) || Road(x, cy - 2) || Road(x, cy + 2)) { rx0 = Mathf.Min(rx0, x); rx1 = Mathf.Max(rx1, x); }
+                    if (rx0 == int.MaxValue || rx1 - rx0 < 2) continue;
+                    int width = rx1 - rx0 + 1, xc = (rx0 + rx1) / 2;
+                    for (int y = y0; y < y0 + h; y++)
+                    {
+                        if (NearDoor(xc, y, 3)) continue;
+                        bool faded = Hf(xc, y, 78) < 0.18f;
+                        if (width >= 8)
+                        {
+                            Mark(tm, mk[3], xc, y);
+                            if ((y & 1) == 0) { Mark(tm, mk[faded ? 11 : 1], xc - 2, y); Mark(tm, mk[faded ? 11 : 1], xc + 2, y); }
+                            if (y % 3 == 0) { Mark(tm, mk[9], rx1, y, -90); Mark(tm, mk[9], rx0, y, 90); }
+                        }
+                        else if ((y & 1) == 0) Mark(tm, mk[faded ? 11 : 1], xc, y);
+                    }
+                }
+            }
+            // zebra cross di depan setiap gerbang + garis henti
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    char c = lv.At(x, y);
+                    if (!IsDoor(c)) continue;
+                    bool vertical = lv.At(x, y + 1) == c || lv.At(x, y - 1) == c;
+                    if (vertical)
+                        foreach (int s in new[] { -1, 1 }) { for (int d = 2; d <= 3; d++) Mark(tm, mk[4], x + s * d, y); Mark(tm, mk[7], x + s * 4, y); }
+                    else
+                        foreach (int s in new[] { -1, 1 }) { for (int d = 2; d <= 3; d++) Mark(tm, mk[5], x, y + s * d); Mark(tm, mk[6], x, y + s * 4); }
+                }
+        }
+
+        // --------------------------------------------- bayangan dari gedung
+        // Fasad tidak menghalangi cahaya (supaya etalase & jendela tetap tersorot senter);
+        // yang menghalangi adalah garis atap di atas fasad dan dinding sisi lainnya.
+        static void BuildingShadows(Transform parent)
+        {
+            var root = new GameObject("BuildingShadows").transform;
+            root.SetParent(parent, false);
+            root.gameObject.AddComponent<CompositeShadowCaster2D>();
+            for (int y = 0; y < H; y++)
+            {
+                int runX = -1; float runY = 0, runH = 0;
+                for (int x = 0; x <= W; x++)
+                {
+                    bool has = false; float yy = 0, hh = 0;
+                    if (x < W && Bld(x, y) && (Floor(x + 1, y) || Floor(x - 1, y) || Floor(x, y + 1) || Floor(x, y - 1)))
+                    {
+                        int fr = FR(x, y);
+                        if (fr < 0) { has = true; yy = y; hh = 1; }
+                        else if (facTop[x + M, y + M]) { has = true; yy = y + 0.62f; hh = 0.38f; }
+                    }
+                    if (runX >= 0 && (!has || yy != runY || hh != runH))
+                    {
+                        ShadowKit.Rect(root, new Rect(runX, runY, x - runX, runH));
+                        runX = -1;
+                    }
+                    if (has && runX < 0) { runX = x; runY = yy; runH = hh; }
+                }
+            }
+        }
+
+        // ============================================================ PROPS
+        static int BFS(Vector2Int s)
+        {
+            if (!InG(s.x, s.y)) return 0;
+            var seen = new bool[W, H];
+            var q = new Queue<Vector2Int>();
+            q.Enqueue(s); seen[s.x, s.y] = true;
+            int n = 0;
+            while (q.Count > 0)
+            {
+                var c = q.Dequeue(); n++;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = c.x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = c.y + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                    if (!InG(nx, ny) || seen[nx, ny]) continue;
+                    char ch = lv.grid[nx, ny];
+                    if (Level.IsSolidChar(ch) && !IsDoor(ch)) continue;
+                    seen[nx, ny] = true; q.Enqueue(new Vector2Int(nx, ny));
+                }
+            }
+            return n;
+        }
+
+        static bool Fits(int x, int y, int w, int h, bool allowSide)
+        {
+            for (int i = x - 1; i < x + w + 1; i++)
+                for (int j = y - 1; j < y + h + 1; j++)
+                {
+                    if (!InG(i, j) || lv.grid[i, j] != '.') return false;
+                    bool fp = i >= x && i < x + w && j >= y && j < y + h;
+                    if (fp && !allowSide && side[i, j]) return false;
+                }
+            foreach (var s in special)
+            {
+                int dx = Mathf.Max(x - s.x, 0, s.x - (x + w - 1)), dy = Mathf.Max(y - s.y, 0, s.y - (y + h - 1));
+                if (Mathf.Max(dx, dy) < 3) return false;
+            }
+            return true;
+        }
+
+        // tandai sel sebagai rintangan ('c'); batalkan kalau memutus jalur dari titik awal
+        static bool Claim(int x, int y, int w, int h, Vector2Int start, ref int reach)
+        {
+            for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) lv.grid[i, j] = 'c';
+            int n = BFS(start);
+            if (n < reach - w * h)
+            {
+                for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) lv.grid[i, j] = '.';
+                return false;
+            }
+            reach = n;
+            return true;
+        }
+
+        static GameObject Prop(Transform parent, string name, Sprite s, Vector2 pos, float rot, Vector2 col, bool shadow, int order = Order.Prop, float height = 0f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(0, 0, rot);
+            go.layer = Layers.Wall;
+            var sr = Art.MakeSprite("sprite", go.transform, s, order);
+            if (shadow) ShadowKit.ForSprite(sr.gameObject);
+            if (height > 0f) Stack3D.Add(sr, height); // badan 3D (sprite stacking)
+            if (col != Vector2.zero)
+            {
+                var bc = go.AddComponent<BoxCollider2D>();
+                bc.size = col;
+                var rb = go.AddComponent<Rigidbody2D>();
+                rb.bodyType = RigidbodyType2D.Static;
+            }
+            return go;
+        }
+
+        public static void PlaceProps(Level level, Transform parent)
+        {
+            lv = level;
+            var root = new GameObject("CityProps").transform;
+            root.SetParent(parent, false);
+            special.Clear();
+            policeLights = 0;
+            Vector2Int start = Vector2Int.zero;
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    char c = lv.grid[x, y];
+                    if (c == '.' || c == '#' || c == ' ' || c == '%') continue;
+                    special.Add(new Vector2Int(x, y));
+                    if (c == 'P') start = new Vector2Int(x, y);
+                    if (IsDoor(c)) for (int d = -2; d <= 2; d++) { special.Add(new Vector2Int(x + d, y)); special.Add(new Vector2Int(x, y + d)); }
+                }
+            int reach = BFS(start);
+            var rnd = new System.Random(lv.data.id * 104729 + Environment.TickCount);
+            var rooms = new List<Room>(lv.rooms);
+            rooms.Sort((a, b) => (b.interior.width * b.interior.height).CompareTo(a.interior.width * a.interior.height));
+            string bossRoom = lv.data.hasBoss ? lv.data.bossRoom : null;
+
+            // ---- helikopter jatuh di ruas jalan terbesar (bukan titik awal / arena boss)
+            foreach (var r in rooms)
+            {
+                if (r.id == bossRoom || r.interior.Contains(new Vector2(start.x + 0.5f, start.y + 0.5f))) continue;
+                bool placed = false;
+                for (int t = 0; t < 60 && !placed; t++)
+                {
+                    int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 5)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 3));
+                    if (!Fits(x, y, 5, 3, false) || !Claim(x, y, 5, 3, start, ref reach)) continue;
+                    Heli(root, new Vector2(x + 2.5f, y + 1.5f), rnd);
+                    placed = true;
+                }
+                if (placed) break;
+            }
+
+            // ---- tank militer rusak (1-3 per misi), satu terbakar hebat
+            int tanks = 0, tankMax = 1 + rnd.Next(3);
+            foreach (var r in rooms)
+            {
+                if (tanks >= tankMax) break;
+                if (r.id == bossRoom || r.interior.Contains(new Vector2(start.x + 0.5f, start.y + 0.5f))) continue;
+                if (r.interior.width < 9 || r.interior.height < 7) continue;
+                for (int t = 0; t < 50; t++)
+                {
+                    int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 4)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 2));
+                    if (!Fits(x, y, 4, 2, false) || !Claim(x, y, 4, 2, start, ref reach)) continue;
+                    bool burnt = tanks == 0 || rnd.NextDouble() < 0.5;
+                    float rot = (rnd.NextDouble() < 0.5 ? 0 : 180) + (float)(rnd.NextDouble() - 0.5) * 30f;
+                    var pos = new Vector2(x + 2f, y + 1f);
+                    Prop(root, "MilitaryTank", Art.Image("v3/city/miltank" + (burnt ? 1 : 0), 32f, new Vector2(0.5f, 0.5f)), pos, rot, new Vector2(2.9f, 1.6f), true, Order.Prop, 0.9f);
+                    float a = rot * Mathf.Deg2Rad;
+                    var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    Ground(root, Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f)) ?? Art.Frame("scorch", 0), pos, (float)rnd.NextDouble() * 360f, 1.6f);
+                    if (burnt) { Fire.Create(root, pos - fwd * 0.9f, 1.3f); Fire.Create(root, pos + fwd * 0.3f, 0.7f); }
+                    else Fire.Create(root, pos - fwd * 1.1f, 0.35f, true, false); // mesin berasap
+                    tanks++;
+                    break;
+                }
+            }
+
+            // ---- bus (sekali per misi, di ruas lebar)
+            foreach (var r in rooms)
+            {
+                bool horiz = r.interior.width >= r.interior.height;
+                if (Mathf.Max(r.interior.width, r.interior.height) < 12 || rnd.NextDouble() < 0.3) continue;
+                bool ok = false;
+                for (int t = 0; t < 40 && !ok; t++)
+                {
+                    int w = horiz ? 5 : 2, h = horiz ? 2 : 5;
+                    int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - w)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - h));
+                    if (!Fits(x, y, w, h, false) || !Claim(x, y, w, h, start, ref reach)) continue;
+                    float rot = (horiz ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 10f;
+                    Prop(root, "Bus", Art.Image("v3/city/bus", 32f, new Vector2(0.5f, 0.5f)), new Vector2(x + w * 0.5f, y + h * 0.5f), rot, new Vector2(4.6f, 1.25f), true, Order.Prop, 1.3f);
+                    ok = true;
+                }
+                if (ok) break;
+            }
+
+            // ---- mobil per ruas jalan
+            foreach (var r in rooms)
+            {
+                float area = r.interior.width * r.interior.height;
+                int count = Mathf.Clamp(Mathf.RoundToInt(area / 55f), 1, 14);
+                bool horiz = r.interior.width >= r.interior.height;
+                int placed = 0;
+                for (int t = 0; t < 200 && placed < count; t++)
+                {
+                    int kind = rnd.NextDouble() < 0.3 ? 4 : rnd.Next(10); // mobil polisi di mana-mana
+                    bool van = kind == 5 || kind == 7;
+                    bool along = rnd.NextDouble() < 0.75 ? horiz : !horiz;
+                    int len = van ? 3 : 2, w = along == horiz ? (horiz ? len : 1) : (horiz ? 1 : len), h = along == horiz ? (horiz ? 1 : len) : (horiz ? len : 1);
+                    if (!horiz && along) { w = 1; h = len; }
+                    if (horiz && along) { w = len; h = 1; }
+                    if (horiz && !along) { w = 1; h = len; }
+                    if (!horiz && !along) { w = len; h = 1; }
+                    int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - w)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - h));
+                    if (!Fits(x, y, w, h, false) || !Claim(x, y, w, h, start, ref reach)) continue;
+                    bool hor = w > h;
+                    float rot = (hor ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 22f;
+                    var pos = new Vector2(x + w * 0.5f, y + h * 0.5f);
+                    var car = Prop(root, "Car", Art.Image("v3/city/car" + kind, 32f, new Vector2(0.5f, 0.5f)), pos, rot, new Vector2(van ? 2.6f : 2.0f, 0.95f), true, Order.Prop, van ? 0.95f : 0.72f);
+                    bool burnt = kind == 6 || kind == 7;
+                    float a = rot * Mathf.Deg2Rad;
+                    var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    if (burnt)
+                    {
+                        if (rnd.NextDouble() < 0.6) Fire.Create(root, pos + fwd * 0.5f, 0.8f + (float)rnd.NextDouble() * 0.4f);
+                        else Fire.Create(root, pos + fwd * 0.4f, 0.35f, true, false);
+                        Ground(root, Art.Frame("scorch", 0), pos, (float)rnd.NextDouble() * 360f, 2.2f);
+                    }
+                    else if (rnd.NextDouble() < 0.12) Fire.Create(root, pos + fwd * 0.7f, 0.55f);
+                    if (kind == 4) PoliceLights(car.transform, pos - fwd * 0.05f, fwd); // sirine masih menyala
+                    placed++;
+                }
+            }
+
+            // ---- tumpukan puing & kontainer sampah
+            foreach (var r in rooms)
+            {
+                if (rnd.NextDouble() < 0.55)
+                    for (int t = 0; t < 30; t++)
+                    {
+                        int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 2)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 2));
+                        if (!Fits(x, y, 2, 2, true) || !Claim(x, y, 2, 2, start, ref reach)) continue;
+                        Prop(root, "Rubble", Art.Image("v3/city/rubble", 32f, new Vector2(0.5f, 0.45f)), new Vector2(x + 1f, y + 1f), (float)(rnd.NextDouble() - 0.5) * 30f, new Vector2(1.6f, 1.2f), true, Order.Prop, 0.38f);
+                        if (rnd.NextDouble() < 0.45) Fire.Create(root, new Vector2(x + 1f, y + 1.1f), 0.35f, true, false); // puing berasap
+                        break;
+                    }
+                if (rnd.NextDouble() < 0.45)
+                    for (int t = 0; t < 30; t++)
+                    {
+                        int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 2)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 1));
+                        if (!Fits(x, y, 2, 1, true) || !Claim(x, y, 2, 1, start, ref reach)) continue;
+                        Prop(root, "Dumpster", Art.Image("v3/city/dumpster", 32f, new Vector2(0.5f, 0.5f)), new Vector2(x + 1f, y + 0.5f), rnd.NextDouble() < 0.5 ? 0 : 180, new Vector2(1.4f, 0.85f), true, Order.Prop, 0.8f);
+                        break;
+                    }
+            }
+        }
+
+        static void Ground(Transform root, Sprite s, Vector2 pos, float rot, float scale)
+        {
+            var g = Art.MakeSprite("Scorch", root, s, Order.Scorch);
+            g.transform.position = pos; g.transform.rotation = Quaternion.Euler(0, 0, rot); g.transform.localScale = Vector3.one * scale;
+        }
+
+        static int policeLights;
+        static void PoliceLights(Transform car, Vector2 pos, Vector2 fwd)
+        {
+            var side = new Vector2(-fwd.y, fwd.x) * 0.2f;
+            // lampu bar sirine (sprite) selalu berkedip; cahaya Light2D dibatasi demi performa
+            var glowSpr = Art.Frame("glow", 0);
+            var br = Art.MakeSprite("SirenBulbR", car, glowSpr, Order.Prop + 3, Art.Unlit);
+            br.transform.position = pos + side * 0.6f; br.transform.localScale = Vector3.one * 0.22f; br.color = new Color(1f, 0.2f, 0.15f, 0.9f);
+            var bb = Art.MakeSprite("SirenBulbB", car, glowSpr, Order.Prop + 3, Art.Unlit);
+            bb.transform.position = pos - side * 0.6f; bb.transform.localScale = Vector3.one * 0.22f; bb.color = new Color(0.25f, 0.4f, 1f, 0.9f);
+            var st = car.GetComponentInChildren<Stack3D>();
+            if (st) { st.Attach(br); st.Attach(bb); }
+            if (++policeLights > 26) { var blink = car.gameObject.AddComponent<SirenBlink>(); blink.r = br; blink.b = bb; return; }
+            var a = LightKit.Make("SirenRed", car, Light2D.LightType.Point);
+            a.transform.position = pos + side; a.color = new Color(1f, 0.15f, 0.12f); a.pointLightOuterRadius = 3.6f; a.falloffIntensity = 0.6f;
+            var b = LightKit.Make("SirenBlue", car, Light2D.LightType.Point);
+            b.transform.position = pos - side; b.color = new Color(0.2f, 0.35f, 1f); b.pointLightOuterRadius = 3.6f; b.falloffIntensity = 0.6f;
+            var fx = car.gameObject.AddComponent<LampFX>();
+            fx.mode = LampFX.Mode.Police; fx.a = a; fx.b = b; fx.baseA = 1.1f; fx.baseB = 1.2f;
+            var bl = car.gameObject.AddComponent<SirenBlink>(); bl.r = br; bl.b = bb;
+        }
+
+        static void Heli(Transform root, Vector2 c, System.Random rnd)
+        {
+            Ground(root, Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f)), c + new Vector2(0.3f, -0.2f), (float)rnd.NextDouble() * 360f, 1.5f);
+            var h = Prop(root, "CrashedHeli", Art.Image("v3/city/heli", 32f, new Vector2(0.5f, 0.5f)), c, (float)(rnd.NextDouble() - 0.5) * 16f, new Vector2(4.4f, 2.1f), true, Order.Prop, 0.8f);
+            var blade = Art.Image("v3/city/blade", 32f, new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < 2; i++)
+            {
+                var b = Art.MakeSprite("RotorBlade", root, blade, Order.FloorDecor + 1);
+                b.transform.position = c + new Vector2(i == 0 ? -3.6f : 3.2f, i == 0 ? 1.8f : -2.0f);
+                b.transform.rotation = Quaternion.Euler(0, 0, (float)rnd.NextDouble() * 360f);
+            }
+            Fire.Create(root, c + new Vector2(0.1f, 0.2f), 1.6f);
+            Fire.Create(root, c + new Vector2(-1.4f, -0.1f), 0.9f);
+            Fire.Create(root, c + new Vector2(2.0f, -0.6f), 0.75f, true, false);
+            // lampu suar merah di ekor masih berkedip
+            var beacon = LightKit.Make("Beacon", h.transform, Light2D.LightType.Point);
+            beacon.transform.localPosition = new Vector3(2.4f, -0.9f, 0);
+            beacon.color = new Color(1f, 0.1f, 0.08f); beacon.pointLightOuterRadius = 2.4f;
+            var bulb = Art.MakeSprite("BeaconBulb", beacon.transform, Art.Frame("glow", 0), Order.Fx, Art.Unlit);
+            bulb.color = new Color(1f, 0.2f, 0.15f); bulb.transform.localScale = Vector3.one * 0.35f;
+            var fx = h.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Beacon; fx.a = beacon; fx.baseA = 1.4f; fx.bulb = bulb;
+        }
+
+        // ============================================================ LAMPU
+        public static void BuildLights(Level level, Transform parent)
+        {
+            lv = level;
+            var root = new GameObject("CityLights").transform;
+            root.SetParent(parent, false);
+            int seed = lv.data.id * 31;
+            var lampSpr = Art.Image("v3/city/lamp", 32f, new Vector2(0.5f, 0.5f));
+            var tlSpr = Art.Image("v3/city/tlight", 32f, new Vector2(0.5f, 0.5f));
+            var glowSpr = Art.Frame("glow", 0);
+            var used = new HashSet<Vector2Int>();
+
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    if (!side[x, y] || lv.grid[x, y] != '.' || NearDoor(x, y, 2)) continue;
+                    // ---- lampu jalan: lengan menjulur dari sisi gedung ke arah jalan
+                    float rot = float.NaN;
+                    if (Bld(x, y + 1) && Road(x, y - 1) && (x + Hs(y, 1, seed) % 7) % 7 == 0) rot = 180f;
+                    else if (Bld(x, y - 1) && Road(x, y + 1) && (x + Hs(y, 2, seed) % 8) % 8 == 0) rot = 0f;
+                    else if (Bld(x - 1, y) && Road(x + 1, y) && (y + Hs(x, 3, seed) % 7) % 7 == 0) rot = -90f;
+                    else if (Bld(x + 1, y) && Road(x - 1, y) && (y + Hs(x, 4, seed) % 7) % 7 == 0) rot = 90f;
+                    if (!float.IsNaN(rot))
+                    {
+                        bool nearUsed = false;
+                        foreach (var u in used) if (Mathf.Abs(u.x - x) + Mathf.Abs(u.y - y) < 5) { nearUsed = true; break; }
+                        if (nearUsed) continue;
+                        used.Add(new Vector2Int(x, y));
+                        StreetLamp(root, new Vector2(x + 0.5f, y + 0.5f), rot, lampSpr, glowSpr, Hf(x, y, seed + 9));
+                        continue;
+                    }
+                    // ---- lampu lalu lintas di sudut trotoar, kuning berkedip
+                    int curbs = (Road(x, y + 1) ? 1 : 0) + (Road(x + 1, y) ? 1 : 0) + (Road(x, y - 1) ? 1 : 0) + (Road(x - 1, y) ? 1 : 0);
+                    if (curbs >= 2 && Hf(x, y, seed + 12) < 0.3f)
+                    {
+                        var t = Art.MakeSprite("TrafficLight", root, tlSpr, Order.Overhead);
+                        t.transform.position = new Vector2(x + 0.5f, y + 0.6f);
+                        var l = LightKit.Make("Signal", t.transform, Light2D.LightType.Point);
+                        l.transform.localPosition = new Vector3(0, 0.3f, 0);
+                        bool red = Hf(x, y, seed + 13) < 0.4f;
+                        l.color = red ? new Color(1f, 0.18f, 0.12f) : new Color(1f, 0.7f, 0.15f);
+                        l.pointLightOuterRadius = 1.8f;
+                        var b = Art.MakeSprite("SignalBulb", l.transform, glowSpr, Order.Overhead + 1, Art.Unlit);
+                        b.color = l.color; b.transform.localScale = Vector3.one * 0.25f;
+                        var fx = t.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Blink; fx.a = l; fx.baseA = 0.9f; fx.bulb = b;
+                    }
+                }
+
+            // ---- papan neon di atas toko (lantai dasar fasad)
+            for (int y = 1; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    if (FR(x, y) != 0 || !Floor(x, y - 1) || Hf(x, y, seed + 20) > 0.12f) continue;
+                    int f = facFrame[x + M, y + M];
+                    if (f == 3) continue; // toko ditutup papan
+                    int i = Hs(x, y, seed + 21) % NeonCol.Length;
+                    var s = Art.MakeSprite("Neon", root, Art.Image("v3/city/neon" + i, 32f, new Vector2(0.5f, 0.5f)), Order.Wall + 3, Art.Unlit);
+                    s.transform.position = new Vector2(x + 0.5f, y + 0.84f);
+                    FacadeMount.Attach(s.transform, new Vector2(x + 0.5f, y), 0.84f);
+                    var l = LightKit.Make("NeonLight", s.transform, Light2D.LightType.Point);
+                    l.transform.localPosition = new Vector3(0, -0.4f, 0);
+                    l.color = NeonCol[i]; l.pointLightOuterRadius = 2.8f; l.pointLightInnerRadius = 0.3f; l.falloffIntensity = 0.55f;
+                    var fx = s.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.95f;
+                    x += 3;
+                }
+        }
+
+        static void StreetLamp(Transform root, Vector2 pos, float rot, Sprite spr, Sprite glowSpr, float roll)
+        {
+            var s = Art.MakeSprite("StreetLamp", root, spr, Order.Overhead);
+            s.transform.position = pos;
+            s.transform.rotation = Quaternion.Euler(0, 0, rot);
+            var head = s.transform.TransformPoint(new Vector3(0, 0.56f, 0));
+            if (roll > 0.88f) { s.color = new Color(0.55f, 0.55f, 0.6f); return; } // lampu mati
+            var l = LightKit.Make("StreetLight", root, Light2D.LightType.Point);
+            l.transform.position = head;
+            l.color = new Color(1f, 0.72f, 0.4f);
+            l.pointLightOuterRadius = 4.6f; l.pointLightInnerRadius = 0.5f; l.falloffIntensity = 0.72f;
+            var b = Art.MakeSprite("LampGlare", l.transform, glowSpr, Order.Overhead + 1, Art.Unlit);
+            b.color = new Color(1f, 0.8f, 0.5f, 0.55f); b.transform.localScale = Vector3.one * 0.55f;
+            var fx = l.gameObject.AddComponent<LampFX>();
+            fx.mode = roll > 0.4f ? LampFX.Mode.Horror : LampFX.Mode.Hum; // hampir separuh lampu sekarat (horor)
+            fx.a = l; fx.baseA = 0.9f; fx.bulb = b;
+        }
+    }
+    // kedip bergantian merah/biru untuk lampu bar sirine mobil polisi
+    public class SirenBlink : MonoBehaviour
+    {
+        public SpriteRenderer r, b;
+        float ph;
+        void Awake() { ph = UnityEngine.Random.value * 2f; }
+        void Update()
+        {
+            float t = Mathf.Repeat(Time.time * 2.6f + ph, 1f);
+            bool red = t < 0.5f, flash = Mathf.Repeat(t * 2f, 1f) < 0.55f;
+            if (r) r.color = new Color(1f, 0.2f, 0.15f, red && flash ? 1f : 0.12f);
+            if (b) b.color = new Color(0.25f, 0.4f, 1f, !red && flash ? 1f : 0.12f);
+        }
+    }
+}

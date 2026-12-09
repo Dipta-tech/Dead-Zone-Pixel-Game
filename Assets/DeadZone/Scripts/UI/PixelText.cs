@@ -18,6 +18,7 @@ namespace DeadZone
 
         static Sprite[] glyphs;
         static Dictionary<char, int> index;
+        internal static void ResetStatics() { glyphs = null; index = null; }
 
         public static Sprite[] Glyphs
         {
@@ -34,6 +35,8 @@ namespace DeadZone
         }
 
         public override Texture mainTexture => Glyphs.Length > 0 ? Glyphs[0].texture : s_WhiteTexture;
+
+        public int Width => Measure(text, scale);
 
         public string Text
         {

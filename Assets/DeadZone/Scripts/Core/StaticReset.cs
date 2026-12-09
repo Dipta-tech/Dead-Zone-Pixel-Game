@@ -1,0 +1,21 @@
+using UnityEngine;
+
+namespace DeadZone
+{
+    // Project memakai "Enter Play Mode Options" tanpa Reload Domain (Play lebih cepat), jadi field static
+    // tidak otomatis kosong di antara sesi Play. Semua cache/singleton dikosongkan di sini sebelum game boot,
+    // supaya sesi Play kedua dst. tidak memakai objek yang sudah dihancurkan.
+    static class StaticReset
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetAll()
+        {
+            Game.ResetStatics(); AudioManager.ResetStatics(); CameraRig.ResetStatics(); View.ResetStatics();
+            Mission.ResetStatics(); Settings.ResetStatics(); HUD.ResetStatics(); UIRoot.ResetStatics();
+            PixelText.ResetStatics(); Art.ResetStatics(); LightKit.ResetStatics();
+            Player.ResetStatics(); PlayerBar.ResetStatics(); Enemy.ResetStatics(); Boss.ResetStatics(); Survivor.ResetStatics();
+            Level.ResetStatics(); CityBuilder.ResetStatics(); Fire.ResetStatics(); RescueHeli.ResetStatics();
+            FX.ResetStatics(); Pickup.ResetStatics(); PostFX.ResetStatics();
+        }
+    }
+}

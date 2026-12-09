@@ -9,6 +9,7 @@ namespace DeadZone
     public class FX : MonoBehaviour
     {
         public static FX I;
+        internal static void ResetStatics() { I = null; }
         Transform root;
 
         class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector2 vel; public float drag; }
@@ -119,6 +120,7 @@ namespace DeadZone
             else sr = Art.MakeSprite("decal", root, null, order);
             sr.sprite = s;
             sr.sortingOrder = order;
+            sr.flipX = false;
             sr.color = color ?? Color.white;
             sr.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 0, angle));
             sr.transform.localScale = Vector3.one * scale;

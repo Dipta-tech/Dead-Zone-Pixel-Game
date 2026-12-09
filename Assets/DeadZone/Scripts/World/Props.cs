@@ -79,7 +79,9 @@ namespace DeadZone
             go.transform.position = d.Bounds.center;
             d.col = go.AddComponent<BoxCollider2D>();
             d.col.size = vertical ? new Vector2(0.6f, d.Bounds.height) : new Vector2(d.Bounds.width, 0.6f);
-            var spr = Art.Frame("door", kind == DoorKind.Auto ? 1 : kind == DoorKind.Red ? 2 : 3);
+            var spr = Level.City
+                ? Art.Strip("v3/city/gate", 32f, 16)[kind == DoorKind.Auto ? 1 : kind == DoorKind.Red ? 2 : 3] // pagar kawat / gerbang baja merah / biru
+                : Art.Frame("door", kind == DoorKind.Auto ? 1 : kind == DoorKind.Red ? 2 : 3);
             foreach (var c in cells)
             {
                 var sr = Art.MakeSprite("slab", go.transform, spr, Order.Door);
@@ -111,10 +113,13 @@ namespace DeadZone
             return false;
         }
 
+        static readonly Collider2D[] occBuf = new Collider2D[1];
         bool Occupied()
         {
             var size = vertical ? new Vector2(0.9f, Bounds.height) : new Vector2(Bounds.width, 0.9f);
-            return Physics2D.OverlapBox(Bounds.center, size, 0, (1 << Layers.Player) | (1 << Layers.Enemy));
+            // hanya collider badan (bukan hurtbox trigger) yang dihitung menghalangi pintu
+            var filter = new ContactFilter2D { useLayerMask = true, layerMask = (1 << Layers.Player) | (1 << Layers.Enemy), useTriggers = false };
+            return Physics2D.OverlapBox(Bounds.center, size, 0, filter, occBuf) > 0;
         }
 
         public void ForceUnlock() { unlockedByKey = true; Level.I.MarkFlowDirty(); }
@@ -145,14 +150,15 @@ namespace DeadZone
                         {
                             lockedMsgCooldown = 3f;
                             AudioManager.I.Play("sfx_door_locked", 0.8f);
-                            HUD.I?.Toast(red ? "BUTUH KARTU MERAH" : "BUTUH KARTU BIRU", red ? UIKit.Red : UIKit.Blue);
+                            HUD.I?.Toast(red ? "BUTUH KARTU AKSES LV 1" : "BUTUH KARTU AKSES LV 2", red ? UIKit.Red : UIKit.Blue);
                         }
                     }
                     want = unlockedByKey && (Near(pp, Bounds, 2.5f) || EnemyNear(1.6f));
                 }
             }
             if (want) closeTimer = 1f; else closeTimer -= Time.deltaTime;
-            bool target = !locked && (want || closeTimer > 0 || Occupied());
+            bool passable = kind == DoorKind.Auto || unlockedByKey; // pintu kartu tetap tertutup sebelum kartunya didapat
+            bool target = !locked && passable && (want || closeTimer > 0 || Occupied());
             if (locked && open && Occupied()) target = true; // jangan menjepit
             if (target != open)
             {
@@ -175,11 +181,14 @@ namespace DeadZone
     }
 
     // ------------------------------------------------------------ barel peledak
+    // Drum minyak merah HD (Tools/art/PropsHD.cs) yang "berdiri" menghadap kamera seperti karakter,
+    // dengan bayangan di tanah dan urutan gambar mengikuti posisi Y. Rusak (penyok, bocor) saat ditembak.
     public class Barrel : MonoBehaviour, IDamageable
     {
         float hp = Balance.BarrelHP;
         bool dead;
         SpriteRenderer sr;
+        static Sprite Drum(int i) => Art.Image("v3/city/oildrum" + i, 30f, new Vector2(0.5f, 24f / 128f)) ?? Art.Frame("barrel", i);
 
         public static Barrel Create(Transform parent, Vector2 pos)
         {
@@ -188,7 +197,13 @@ namespace DeadZone
             go.transform.position = pos;
             go.layer = Layers.Prop;
             var b = go.AddComponent<Barrel>();
-            b.sr = Art.MakeSprite("sprite", go.transform, Art.Frame("barrel", 0), Order.Prop);
+            var sh = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            sh.color = new Color(0, 0, 0, 0.6f);
+            sh.transform.localScale = new Vector3(0.8f, 0.42f, 1f);
+            b.sr = Art.MakeSprite("sprite", go.transform, Drum(0), Order.Prop);
+            go.AddComponent<Billboard>().target = b.sr.transform;
+            var ds = go.AddComponent<DepthSort>();
+            ds.renderers = new[] { b.sr }; ds.feet = go.transform;
             var c = go.AddComponent<CircleCollider2D>();
             c.radius = 0.42f;
             return b;
@@ -198,7 +213,7 @@ namespace DeadZone
         {
             if (dead) return;
             hp -= d.amount;
-            sr.sprite = Art.Frame("barrel", 1);
+            sr.sprite = Drum(1);
             if (!d.explosion) AudioManager.I.Play("sfx_barrel_hit", 0.6f, 0.1f, transform.position);
             if (hp <= 0)
             {
@@ -225,6 +240,7 @@ namespace DeadZone
             go.layer = Layers.Prop;
             var c = go.AddComponent<Crate>();
             c.sr = Art.MakeSprite("sprite", go.transform, Art.Frame("crate", 0), Order.Prop);
+            Stack3D.Add(c.sr, 0.5f);
             var bc = go.AddComponent<BoxCollider2D>();
             bc.size = new Vector2(0.9f, 0.9f);
             return c;
@@ -238,54 +254,160 @@ namespace DeadZone
             AudioManager.I.Play("sfx_crate_open");
             Vector2 p = transform.position;
             var dir = (towards - p).normalized;
-            int n = Random.Range(1, 3);
+            int n = Random.Range(2, 4);
+            bool weaponGiven = false;
             for (int i = 0; i < n; i++)
             {
                 var spot = p + dir * 1.0f + new Vector2(-dir.y, dir.x) * (i - (n - 1) * 0.5f) * 0.7f;
-                int k = Random.Range(0, 3);
-                if (k == 0) Pickup.Create(transform.parent, spot, PickupKind.Health, 0, true, p);
-                else if (k == 1) Pickup.Create(transform.parent, spot, PickupKind.Ammo, 0, true, p);
-                else Pickup.Create(transform.parent, spot, PickupKind.Credit, Random.Range(30, 61), true, p);
+                // 35% peti berisi senjata (utamakan yang belum dimiliki)
+                if (!weaponGiven && Random.value < 0.35f && Pickup.RandomWeapon(out var wid))
+                {
+                    weaponGiven = true;
+                    Pickup.CreateWeapon(transform.parent, spot, wid, true, p);
+                    continue;
+                }
+                var k = Pickup.RandomDrop();
+                Pickup.Create(transform.parent, spot, k, k == PickupKind.Credit ? Random.Range(30, 61) : 0, true, p);
             }
         }
     }
 
     // ------------------------------------------------------------------ pickup
-    public enum PickupKind { Health, Armor, Ammo, Credit, RedKey, BlueKey }
+    public enum PickupKind { Health, Armor, Ammo, Credit, RedKey, BlueKey, BigHealth, Grenade, Weapon, Supply, ArmorMax }
 
     public class Pickup : MonoBehaviour
     {
         public PickupKind kind;
         public int amount;
+        public WeaponId weapon;
         SpriteRenderer sr;
         Vector2 home, popFrom;
         float t, pop = 1f;
         bool taken;
 
-        public static Pickup Create(Transform parent, Vector2 pos, PickupKind kind, int amount, bool popOut, Vector2? from = null)
+        // Drop acak dari zombie/peti: amunisi 34%, medkit 24%, medkit besar 8%, armor 10%, granat 10%, credit 14%.
+        public static PickupKind RandomDrop()
+        {
+            float r = Random.value;
+            if (r < 0.50f) return PickupKind.Ammo;
+            if (r < 0.68f) return PickupKind.Health;
+            if (r < 0.74f) return PickupKind.BigHealth;
+            if (r < 0.83f) return PickupKind.Armor;
+            if (r < 0.92f) return PickupKind.Grenade;
+            return PickupKind.Credit;
+        }
+
+        // Senjata acak: utamakan yang belum dimiliki; kalau semua sudah punya, senjata apa saja
+        // (diambil = isi ulang amunisi senjata itu 2x lipat).
+        public static bool RandomWeapon(out WeaponId w)
+        {
+            if (RandomMissingWeapon(out w)) return true;
+            w = (WeaponId)Random.Range(1, Balance.Weapons.Length);
+            return true;
+        }
+
+        // Senjata acak yang belum dimiliki pemain dan belum tergeletak di peta.
+        public static bool RandomMissingWeapon(out WeaponId w)
+        {
+            var run = Game.I.run;
+            var opts = new List<WeaponId>();
+            for (int i = 1; i < Balance.Weapons.Length; i++)
+            {
+                var id = (WeaponId)i;
+                if (run.Owns(id)) continue;
+                bool onMap = false;
+                foreach (var p in Active)
+                    if (p && Level.I && p.transform.IsChildOf(Level.I.transform) && p.kind == PickupKind.Weapon && p.weapon == id) onMap = true;
+                if (!onMap) opts.Add(id);
+            }
+            w = WeaponId.Pistol;
+            if (opts.Count == 0) return false;
+            w = opts[Random.Range(0, opts.Count)];
+            return true;
+        }
+
+        public static readonly List<Pickup> Active = new List<Pickup>();
+        internal static void ResetStatics() { Active.Clear(); }
+        void OnEnable() => Active.Add(this);
+        void OnDisable() => Active.Remove(this);
+
+        static Sprite SpriteFor(PickupKind kind, WeaponId w)
+        {
+            switch (kind)
+            {
+                case PickupKind.Health: return Art.Icon("v2/item_medkit");
+                case PickupKind.BigHealth: return Art.Icon("v2/item_medkit_big");
+                case PickupKind.Armor: return Art.Icon("v3/city/item_armor");
+                case PickupKind.Ammo: return Art.Icon("v3/city/item_ammo");
+                case PickupKind.Grenade: return Art.Icon("v2/item_grenade");
+                case PickupKind.Weapon: return Art.Image("v2/gun_" + Balance.Weapons[(int)w].key, 48f, new Vector2(0.5f, 0.5f));
+                case PickupKind.Supply: return Art.Icon("v3/city/item_ammo");
+                case PickupKind.ArmorMax: return Art.Icon("v3/city/item_armor");
+                case PickupKind.Credit: return Art.Frame("pickups", 3);
+                case PickupKind.RedKey: return Art.Frame("pickups", 4);
+                default: return Art.Frame("pickups", 5);
+            }
+        }
+
+        public static Pickup CreateWeapon(Transform parent, Vector2 pos, WeaponId w, bool popOut, Vector2? from = null)
+        {
+            var p = Create(parent, pos, PickupKind.Weapon, 0, popOut, from, w);
+            return p;
+        }
+
+        public static Pickup Create(Transform parent, Vector2 pos, PickupKind kind, int amount, bool popOut, Vector2? from = null, WeaponId weapon = WeaponId.Pistol)
         {
             var go = new GameObject("Pickup " + kind);
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.layer = Layers.Trigger;
             var p = go.AddComponent<Pickup>();
-            p.kind = kind; p.amount = amount; p.home = pos;
+            p.kind = kind; p.amount = amount; p.home = pos; p.weapon = weapon;
             p.popFrom = from ?? pos;
             p.pop = popOut ? 0f : 1f;
             p.t = Random.value * 3f;
-            int frame = kind == PickupKind.Health ? 0 : kind == PickupKind.Armor ? 1 : kind == PickupKind.Ammo ? 2 : kind == PickupKind.Credit ? 3 : kind == PickupKind.RedKey ? 4 : 5;
-            p.sr = Art.MakeSprite("sprite", go.transform, Art.Frame("pickups", frame), Order.Pickup, Art.Unlit);
+            p.sr = Art.MakeSprite("sprite", go.transform, SpriteFor(kind, weapon), Order.Pickup, Art.Unlit);
+            var glowSr = Art.MakeSprite("glow", go.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);
+            glowSr.transform.localScale = Vector3.one * (kind == PickupKind.Weapon ? 0.9f : 0.55f);
+            glowSr.color = GlowColor(kind) * new Color(1, 1, 1, 0.35f);
             var rb = go.AddComponent<Rigidbody2D>();
             rb.bodyType = RigidbodyType2D.Kinematic;
             var c = go.AddComponent<CircleCollider2D>();
-            c.isTrigger = true; c.radius = 0.3f;
-            if (kind == PickupKind.RedKey || kind == PickupKind.BlueKey)
+            c.isTrigger = true; c.radius = kind == PickupKind.Weapon ? 0.5f : 0.35f;
+            bool big = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
+            if (big)
+            {
+                p.sr.transform.localScale = Vector3.one * 1.5f;
+                glowSr.transform.localScale = Vector3.one * 1.1f;
+                c.radius = 0.6f;
+                // label jumlah (sprite senjata kecil di atas kotak amunisi)
+                if (kind == PickupKind.Supply)
+                {
+                    var g = Art.MakeSprite("gun", go.transform, Art.Image("v2/gun_" + Balance.Weapons[(int)weapon].key, 64f, new Vector2(0.5f, 0.5f)), Order.Pickup + 1, Art.Unlit);
+                    g.transform.localPosition = new Vector3(0, 0.55f, 0);
+                }
+            }
+            if (kind == PickupKind.RedKey || kind == PickupKind.BlueKey || kind == PickupKind.Weapon || big)
             {
                 var l = LightKit.Make("KeyLight", go.transform, Light2D.LightType.Point);
-                l.color = kind == PickupKind.RedKey ? new Color(1f, 0.3f, 0.3f) : new Color(0.3f, 0.5f, 1f);
-                l.pointLightOuterRadius = 2.5f; l.intensity = 0.9f;
+                l.color = GlowColor(kind);
+                l.pointLightOuterRadius = kind == PickupKind.Weapon ? 2f : 2.5f; l.intensity = 0.9f;
             }
             return p;
+        }
+
+        static Color GlowColor(PickupKind k)
+        {
+            switch (k)
+            {
+                case PickupKind.Health: case PickupKind.BigHealth: return new Color(1f, 0.35f, 0.35f);
+                case PickupKind.Armor: return new Color(0.4f, 0.6f, 1f);
+                case PickupKind.RedKey: return new Color(1f, 0.3f, 0.3f);
+                case PickupKind.BlueKey: return new Color(0.3f, 0.5f, 1f);
+                case PickupKind.Weapon: case PickupKind.Supply: return new Color(1f, 0.8f, 0.35f);
+                case PickupKind.ArmorMax: return new Color(0.4f, 0.6f, 1f);
+                default: return new Color(1f, 0.85f, 0.5f);
+            }
         }
 
         void Update()
@@ -323,7 +445,35 @@ namespace DeadZone
             {
                 case PickupKind.Health:
                     if (!pl.Heal(Balance.PickupHealth)) return false;
-                    AudioManager.I.Play("sfx_pickup_health"); HUD.I?.Toast("+" + (int)Balance.PickupHealth + " HP", UIKit.Red); return true;
+                    AudioManager.I.Play("sfx_pickup_health"); HUD.I?.Toast("MEDKIT +" + (int)Balance.PickupHealth + " HP", UIKit.Red); return true;
+                case PickupKind.BigHealth:
+                    if (!pl.Heal(Balance.PickupBigHealth)) return false;
+                    AudioManager.I.Play("sfx_pickup_health"); HUD.I?.Toast("MEDKIT BESAR +" + (int)Balance.PickupBigHealth + " HP", UIKit.Green); return true;
+                case PickupKind.Grenade:
+                    {
+                        var run = Game.I.run;
+                        if (run.grenades >= Balance.MaxGrenades) return false;
+                        int add = Mathf.Min(amount > 0 ? amount : Balance.GrenadePickup, Balance.MaxGrenades - run.grenades);
+                        run.grenades += add;
+                        HUD.I?.AmmoPop("+" + add, true, true);
+                        AudioManager.I.Play("sfx_pickup_ammo"); HUD.I?.Toast("+" + add + " GRANAT", UIKit.Amber); return true;
+                    }
+                case PickupKind.Weapon:
+                    {
+                        var r = pl.PickUpWeapon(weapon);
+                        if (r == null) return false;
+                        var name = Balance.Weapons[(int)weapon].name;
+                        AudioManager.I.Play(r == "new" ? "sfx_keycard_pickup" : "sfx_pickup_ammo");
+                        if (r == "new") HUD.I?.Banner(name + " DIDAPAT!", UIKit.Amber);
+                        HUD.I?.Toast(r == "new" ? "[" + ((int)weapon + 1) + "] " + name + " - TAB UNTUK INVENTORY" : r, UIKit.Amber);
+                        return true;
+                    }
+                case PickupKind.Supply:
+                    pl.AddSupply(weapon, amount);
+                    AudioManager.I.Play("sfx_pickup_ammo"); HUD.I?.Toast("+" + amount + " PELURU " + Balance.Weapons[(int)weapon].name, UIKit.Amber); return true;
+                case PickupKind.ArmorMax:
+                    pl.FillArmor();
+                    AudioManager.I.Play("sfx_pickup_armor"); HUD.I?.Toast("ARMOR MAKSIMAL!", UIKit.Blue); return true;
                 case PickupKind.Armor:
                     if (!pl.AddArmor(Balance.PickupArmor)) return false;
                     AudioManager.I.Play("sfx_pickup_armor"); HUD.I?.Toast("+" + (int)Balance.PickupArmor + " ARMOR", UIKit.Blue); return true;
@@ -373,49 +523,7 @@ namespace DeadZone
     }
 
     // --------------------------------------------------------------- extraction
-    public class Extraction : MonoBehaviour
-    {
-        public bool active;
-        SpriteRenderer sr;
-        Light2D glow;
-
-        public static Extraction Create(Transform parent, Vector2 center)
-        {
-            var go = new GameObject("ExtractionZone");
-            go.transform.SetParent(parent, false);
-            go.transform.position = center;
-            var e = go.AddComponent<Extraction>();
-            e.sr = Art.MakeSprite("pad", go.transform, Art.Frame("extraction", 0), Order.Extraction, Art.Unlit);
-            e.sr.color = new Color(0.6f, 0.6f, 0.65f);
-            e.glow = LightKit.Make("ExtractLight", go.transform, Light2D.LightType.Point);
-            e.glow.color = new Color(0.47f, 0.69f, 0.29f);
-            e.glow.pointLightOuterRadius = 4.5f;
-            e.glow.intensity = 0f;
-            return e;
-        }
-
-        public void Activate()
-        {
-            if (active) return;
-            active = true;
-            sr.sprite = Art.Frame("extraction", 1);
-            AudioManager.I.Play("sfx_extraction_ready");
-        }
-
-        void Update()
-        {
-            if (!active) return;
-            float p = 0.75f + 0.25f * Mathf.Sin(Time.time * 4f);
-            sr.color = new Color(p, p, p, 1);
-            glow.intensity = 0.8f + 0.4f * Mathf.Sin(Time.time * 4f);
-            var pl = Player.I;
-            if (pl && !pl.Dead && Game.I.State == GameState.Playing)
-            {
-                Vector2 d = (Vector2)pl.transform.position - (Vector2)transform.position;
-                if (Mathf.Abs(d.x) < 1.8f && Mathf.Abs(d.y) < 1.8f) Mission.I.Extract();
-            }
-        }
-    }
+    // Extraction (helipad + evakuasi helikopter) ada di Evac.cs
 
     // ------------------------------------------------------------------ ambush
     public class AmbushZone : MonoBehaviour
@@ -449,7 +557,7 @@ namespace DeadZone
             AudioManager.I.SetCombat(true);
             HUD.I?.Banner("AMBUSH!", UIKit.Red);
             CameraRig.I?.Shake(0.08f, 0.3f);
-            for (int i = 0; i < data.walkers; i++) queue.Add(Balance.Walker);
+            for (int i = 0; i < data.walkers; i++) queue.Add(i % 4 == 1 ? Balance.Crawler : i % 6 == 3 ? Balance.Bloater : Balance.Walker);
             for (int i = 0; i < data.runners; i++) queue.Add(Balance.Runner);
             // acak, tetapi Tank selalu di sepertiga akhir
             for (int i = queue.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (queue[i], queue[j]) = (queue[j], queue[i]); }

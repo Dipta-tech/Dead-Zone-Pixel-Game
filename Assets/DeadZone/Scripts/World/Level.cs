@@ -31,6 +31,7 @@ namespace DeadZone
     public class Level : MonoBehaviour
     {
         public static Level I;
+        internal static void ResetStatics() { I = null; }
         public LevelJson data;
         public int W, H;
         public char[,] grid;
@@ -67,25 +68,57 @@ namespace DeadZone
         void Load(int mission)
         {
             Enemy.ResetAll(transform);
+            Survivor.ResetAll();
             var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}");
             var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}_meta");
             data = JsonUtility.FromJson<LevelJson>(js.text);
-            W = data.width; H = data.height;
-            var lines = txt.text.Replace("\r", "").Split('\n');
-            grid = new char[W, H];
-            for (int gy = 0; gy < H; gy++)
-                for (int x = 0; x < W; x++)
+            if (City && data.ambush != null)
+                foreach (var a in data.ambush)
                 {
-                    int row = H - 1 - gy;
+                    a.walkers = Mathf.CeilToInt(a.walkers * Balance.AmbushMul);
+                    a.runners = Mathf.CeilToInt(a.runners * Balance.AmbushMul);
+                }
+            // Peta ASCII diperbesar MapScale kali: tiap petak jadi SxS (dinding/void/cover/X penuh,
+            // pintu satu lapis, objek di sub-petak kiri-bawah, sisanya lantai).
+            int S = Mathf.Max(1, Balance.MapScale);
+            int rw = data.width, rh = data.height;
+            var lines = txt.text.Replace("\r", "").Split('\n');
+            var raw = new char[rw, rh];
+            for (int gy = 0; gy < rh; gy++)
+                for (int x = 0; x < rw; x++)
+                {
+                    int row = rh - 1 - gy;
                     string line = row < lines.Length ? lines[row] : "";
-                    grid[x, gy] = x < line.Length ? line[x] : ' ';
+                    raw[x, gy] = x < line.Length ? line[x] : ' ';
+                }
+            System.Func<int, int, char> rawAt = (x, y) => x < 0 || y < 0 || x >= rw || y >= rh ? ' ' : raw[x, y];
+            W = rw * S; H = rh * S;
+            grid = new char[W, H];
+            for (int ry = 0; ry < rh; ry++)
+                for (int rx = 0; rx < rw; rx++)
+                {
+                    char c = raw[rx, ry];
+                    bool full = c == '#' || c == ' ' || c == '%' || c == 'X';
+                    bool door = c == 'D' || c == 'R' || c == 'B';
+                    bool vert = door && (rawAt(rx, ry + 1) == c || rawAt(rx, ry - 1) == c
+                                || (rawAt(rx, ry + 1) == '#' && rawAt(rx, ry - 1) == '#'));
+                    for (int sx = 0; sx < S; sx++)
+                        for (int sy = 0; sy < S; sy++)
+                        {
+                            char o;
+                            if (full) o = c;
+                            else if (door) o = (vert ? sx == 0 : sy == 0) ? c : '.';
+                            else o = sx == 0 && sy == 0 ? c : '.';
+                            grid[rx * S + sx, ry * S + sy] = o;
+                        }
                 }
             foreach (var r in data.rooms)
             {
-                var rect = new Rect(r.x, H - (r.y + r.h), r.w, r.h);
-                rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2) });
+                var rect = new Rect(r.x * S, H - (r.y + r.h) * S, r.w * S, r.h * S);
+                rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
             BuildTiles();
+            if (City) CityBuilder.PlaceProps(this, transform);
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
@@ -107,7 +140,10 @@ namespace DeadZone
             }
         }
 
-        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C';
+        // Semua misi memakai tema kota hancur (aset v3). Set false untuk kembali ke tema fasilitas lama.
+        public static readonly bool City = true;
+
+        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C' || c == 'c'; // 'c' = mobil/puing kota
         public char At(int x, int y) => x < 0 || y < 0 || x >= W || y >= H ? ' ' : grid[x, y];
         public static Vector2 Center(int x, int y) => new Vector2(x + 0.5f, y + 0.5f);
         public static Vector2Int Cell(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
@@ -121,7 +157,7 @@ namespace DeadZone
         public Room RoomById(string id) => rooms.Find(r => r.id == id);
 
         // ------------------------------------------------------------------ tiles
-        Tilemap NewTilemap(Transform grid, string n, int order, bool collide)
+        public static Tilemap NewTilemap(Transform grid, string n, int order, bool collide)
         {
             var go = new GameObject(n);
             go.transform.SetParent(grid, false);
@@ -142,7 +178,7 @@ namespace DeadZone
             return tm;
         }
 
-        static Tile T(Sprite s, bool collide)
+        public static Tile T(Sprite s, bool collide)
         {
             var t = ScriptableObject.CreateInstance<Tile>();
             t.sprite = s;
@@ -156,6 +192,7 @@ namespace DeadZone
             var gridGo = new GameObject("Grid");
             gridGo.transform.SetParent(transform, false);
             gridGo.AddComponent<Grid>();
+            if (City) { CityBuilder.BuildTiles(this, gridGo.transform); return; }
             floorTM = NewTilemap(gridGo.transform, "Floor", Order.Floor, false);
             trackTM = NewTilemap(gridGo.transform, "DoorTracks", Order.Track, false);
             shadowTM = NewTilemap(gridGo.transform, "Shadow", Order.Shadow, false);
@@ -214,8 +251,8 @@ namespace DeadZone
         void BuildLights()
         {
             globalLight = LightKit.Make("Global Light", transform, Light2D.LightType.Global);
-            globalLight.intensity = 0.22f;
-            globalLight.color = new Color32(0x8A, 0xA0, 0xC8, 255);
+            globalLight.intensity = City ? 0.16f : 0.22f;
+            globalLight.color = City ? new Color(0.52f, 0.6f, 0.86f) : (Color)new Color32(0x8A, 0xA0, 0xC8, 255);
             Color roomCol = data.theme == "lab" ? new Color(0.75f, 0.85f, 1f) : data.theme == "reactor" ? new Color(1f, 0.55f, 0.35f) : new Color(0.7f, 0.8f, 1f);
             foreach (var r in rooms)
             {
@@ -223,14 +260,17 @@ namespace DeadZone
                 l.transform.position = r.interior.center;
                 l.pointLightOuterRadius = Mathf.Max(r.interior.width, r.interior.height) * 0.55f;
                 l.pointLightInnerRadius = l.pointLightOuterRadius * 0.15f;
-                l.intensity = 0.34f;
+                l.intensity = City ? 0.12f : 0.34f;
                 l.falloffIntensity = 0.6f;
-                l.color = roomCol;
+                l.color = City ? new Color(0.55f, 0.65f, 1f) : roomCol; // cahaya bulan tipis
                 r.light = l;
             }
+            if (City) CityBuilder.BuildLights(this, transform);
         }
 
         // ----------------------------------------------------------------- objek
+        readonly List<Vector2> survivorSpots = new List<Vector2>();
+
         void BuildEntities()
         {
             var ents = new GameObject("Entities").transform;
@@ -255,10 +295,11 @@ namespace DeadZone
                         case '+': Pickup.Create(ents, pos, PickupKind.Health, 0, false); break;
                         case 'a': Pickup.Create(ents, pos, PickupKind.Ammo, 0, false); break;
                         case 'v': Pickup.Create(ents, pos, PickupKind.Armor, 0, false); break;
-                        case 'w': Enemy.Spawn(Balance.Walker, pos, false); break;
+                        case 'w': Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
                         case 'q': Enemy.Spawn(Balance.Runner, pos, false); break;
                         case 'T': Enemy.Spawn(Balance.Tank, pos, false); break;
                         case 'M': bossPos = pos; break;
+                        case 'H': survivorSpots.Add(pos); break;
                         case 'D':
                         case 'R':
                         case 'B':
@@ -266,7 +307,7 @@ namespace DeadZone
                             break;
                     }
                 }
-            if (xMin.HasValue) extraction = Extraction.Create(ents, new Vector2(xMin.Value.x + 2f, xMin.Value.y + 2f));
+            if (xMin.HasValue) extraction = Extraction.Create(ents, new Vector2(xMin.Value.x + 2f * Balance.MapScale, xMin.Value.y + 2f * Balance.MapScale));
 
             foreach (var d in doors)
                 foreach (var r in rooms)
@@ -296,7 +337,106 @@ namespace DeadZone
                 bossTrigger = BossTrigger.Create(ents, zone, room, boss, vs);
             }
 
+            ScatterLoot(ents);
+            if (City) SpawnHorde();
             player = Player.Create(transform, start);
+            for (int i = 0; i < survivorSpots.Count; i++) Survivor.Create(ents, survivorSpots[i], i);
+        }
+
+        // Item acak di lantai ruangan (berbeda tiap main): medkit, amunisi, armor, granat,
+        // plus senjata yang belum dimiliki di tempat yang jauh dari titik awal.
+        void ScatterLoot(Transform ents)
+        {
+            var cells = new List<Vector2>();
+            for (int x = 1; x < W - 1; x++)
+                for (int y = 1; y < H - 1; y++)
+                {
+                    if (grid[x, y] != '.') continue;
+                    bool open = true;
+                    for (int dx = -1; dx <= 1 && open; dx++)
+                        for (int dy = -1; dy <= 1 && open; dy++)
+                            if (grid[x + dx, y + dy] != '.') open = false;
+                    var c = Center(x, y);
+                    if (!open || RoomAt(c) == null || Vector2.Distance(c, start) < Balance.LootMinDistStart) continue;
+                    cells.Add(c);
+                }
+            if (cells.Count == 0) return;
+            var used = new List<Vector2>();
+            foreach (var p in Pickup.Active) if (p && p.transform.IsChildOf(transform)) used.Add(p.transform.position);
+            foreach (var c in crates) used.Add(c.transform.position);
+
+            Vector2? Pick(float minFromStart)
+            {
+                for (int tries = 0; tries < 60; tries++)
+                {
+                    var c = cells[UnityEngine.Random.Range(0, cells.Count)];
+                    if (Vector2.Distance(c, start) < minFromStart) continue;
+                    bool ok = true;
+                    foreach (var u in used) if (Vector2.Distance(u, c) < Balance.LootSpacing) { ok = false; break; }
+                    if (!ok) continue;
+                    used.Add(c);
+                    return c;
+                }
+                return null;
+            }
+
+            int mission = data.id > 0 ? data.id : 1;
+            int n = Balance.LootBase + Balance.LootPerMission * (mission - 1);
+            for (int i = 0; i < n; i++)
+            {
+                var c = Pick(Balance.LootMinDistStart);
+                if (!c.HasValue) break;
+                float r = UnityEngine.Random.value;
+                var k = r < 0.45f ? PickupKind.Ammo : r < 0.66f ? PickupKind.Health : r < 0.72f ? PickupKind.BigHealth : r < 0.86f ? PickupKind.Armor : PickupKind.Grenade;
+                Pickup.Create(ents, c.Value, k, 0, false);
+            }
+            // senjata: 3 + nomor misi (utamakan yang belum dimiliki, sisanya jadi isi ulang amunisi)
+            int guns = 3 + mission;
+            for (int i = 0; i < guns; i++)
+            {
+                if (!Pickup.RandomWeapon(out var w)) break;
+                var c = (i == 0 ? Pick(8f) : Pick(16f)) ?? Pick(Balance.LootMinDistStart);
+                if (!c.HasValue) break;
+                Pickup.CreateWeapon(ents, c.Value, w, false);
+            }
+        }
+
+        // Zombie tambahan yang "tidur" di jalanan kota (bangun saat melihat/mendengar pemain).
+        void SpawnHorde()
+        {
+            int mission = data.id > 0 ? data.id : 1;
+            int n = Balance.HordeBase + Balance.HordePerMission * (mission - 1);
+            var bossR = data.hasBoss ? RoomById(data.bossRoom) : null;
+            var cells = new List<Vector2>();
+            for (int x = 1; x < W - 1; x++)
+                for (int y = 1; y < H - 1; y++)
+                {
+                    if (grid[x, y] != '.') continue;
+                    var c = Center(x, y);
+                    var r = RoomAt(c);
+                    if (r == null || r == bossR || Vector2.Distance(c, start) < 16f) continue;
+                    cells.Add(c);
+                }
+            var used = new List<Vector2>();
+            for (int i = 0, tries = 0; i < n && tries < n * 30 && cells.Count > 0; tries++)
+            {
+                var c = cells[UnityEngine.Random.Range(0, cells.Count)];
+                bool ok = true;
+                foreach (var u in used) if (Vector2.Distance(u, c) < 3.5f) { ok = false; break; }
+                if (!ok) continue;
+                used.Add(c);
+                float r = UnityEngine.Random.value;
+                var def = mission >= 2 && r < 0.06f ? Balance.Tank : r < 0.15f ? Balance.Bloater : r < 0.3f ? Balance.Crawler : r < 0.5f ? Balance.Runner : Balance.Walker;
+                Enemy.Spawn(def, c, false);
+                // kadang bergerombol 2-3 ekor
+                var c2 = c + UnityEngine.Random.insideUnitCircle.normalized * 0.9f;
+                var cc = Cell(c2);
+                if (UnityEngine.Random.value < 0.45f && At(cc.x, cc.y) == '.') Enemy.Spawn(Balance.Walker, c2, false);
+                var c3 = c - UnityEngine.Random.insideUnitCircle.normalized * 0.9f;
+                var c3c = Cell(c3);
+                if (UnityEngine.Random.value < 0.2f && At(c3c.x, c3c.y) == '.') Enemy.Spawn(UnityEngine.Random.value < 0.5f ? Balance.Runner : Balance.Walker, c3, false);
+                i++;
+            }
         }
 
         Door MakeDoor(Transform parent, int x, int y, char c, bool[,] done)

@@ -49,7 +49,7 @@ namespace DeadZone
         public static string GoMission(string n)
         {
             var g = Game.I;
-            g.run = new RunState { nextMission = int.Parse(n), hasShotgun = true, hasRifle = true, shotgunReserve = 60, rifleReserve = 300, grenades = 9, credits = 500 };
+            g.run = new RunState { nextMission = int.Parse(n), hasShotgun = true, hasRifle = true, hasSmg = true, hasSniper = true, shotgunReserve = 60, rifleReserve = 300, smgReserve = 280, sniperReserve = 40, grenades = 9, credits = 500 };
             g.StartMission();
             g.BeginPlay();
             return Status();

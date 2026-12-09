@@ -75,18 +75,18 @@
   {
    "type": "key",
    "param": "red",
-   "text": "TEMUKAN KARTU MERAH",
+   "text": "CARI KARTU AKSES LV1",
    "target": ""
   },
   {
    "type": "key",
    "param": "blue",
-   "text": "TEMUKAN KARTU BIRU",
+   "text": "CARI KARTU AKSES LV2",
    "target": ""
   },
   {
    "type": "extract",
-   "text": "MENUJU BARAK",
+   "text": "KE HELIPAD, SURVIVE 60 SECOND",
    "param": "",
    "target": ""
   }

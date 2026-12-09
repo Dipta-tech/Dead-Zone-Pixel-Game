@@ -13,6 +13,7 @@ namespace DeadZone
     public class Mission : MonoBehaviour
     {
         public static Mission I;
+        internal static void ResetStatics() { I = null; }
         public int number;
         public Level level;
         public bool redKey, blueKey;
@@ -26,7 +27,8 @@ namespace DeadZone
 
         ObjectiveJson[] Objs => level.data.objectives;
         public ObjectiveJson Current => objIndex < Objs.Length ? Objs[objIndex] : null;
-        public string ObjectiveText => Current != null ? Current.text : "";
+        public string objectiveOverride; // diisi selama evakuasi helikopter (hitung mundur)
+        public string ObjectiveText => !string.IsNullOrEmpty(objectiveOverride) ? objectiveOverride : Current != null ? Current.text : "";
 
         public void Init(int n, Level lv)
         {
@@ -44,14 +46,14 @@ namespace DeadZone
         {
             if (red) redKey = true; else blueKey = true;
             AudioManager.I.Play("sfx_keycard_pickup");
-            HUD.I?.Banner(red ? "KARTU MERAH DIDAPAT" : "KARTU BIRU DIDAPAT", red ? UIKit.Red : UIKit.Blue);
+            HUD.I?.Banner(red ? "KARTU AKSES LV 1 DIDAPAT" : "KARTU AKSES LV 2 DIDAPAT", red ? UIKit.Red : UIKit.Blue);
             Evaluate(true);
         }
 
         public void OnDoorUnlocked(Door d)
         {
             AudioManager.I.Play("sfx_door_open");
-            HUD.I?.Toast(d.kind == DoorKind.Red ? "PINTU MERAH TERBUKA" : "PINTU BIRU TERBUKA", d.kind == DoorKind.Red ? UIKit.Red : UIKit.Blue);
+            HUD.I?.Toast(d.kind == DoorKind.Red ? "PINTU AKSES LV 1 TERBUKA" : "PINTU AKSES LV 2 TERBUKA", d.kind == DoorKind.Red ? UIKit.Red : UIKit.Blue);
         }
 
         public void AddCredits(int amount, bool fromKill)
@@ -65,7 +67,17 @@ namespace DeadZone
             kills++;
             Game.I.run.kills++;
             AddCredits(e.def.credit, true);
+            // Tiap 10 kill dalam satu misi muncul pesan dan bonus credit kecil.
+            if (kills % 10 == 0)
+            {
+                AddCredits(25, true);
+                HUD.I?.Toast(kills + " KILL! MANTAP  +25 CREDIT", UIKit.Green);
+                AudioManager.I.Play("sfx_keycard_pickup", 0.5f);
+            }
         }
+
+        public void OnSurvivorsRescued() => Evaluate(true);
+        public ObjectiveJson[] Objectives => Objs;
 
         public void OnBossTriggered() { bossTriggered = true; Evaluate(true); }
 
@@ -75,7 +87,7 @@ namespace DeadZone
             kills++;
             Game.I.run.kills++;
             AddCredits(Balance.BossCredit, true);
-            Game.I.Delay(2.5f, () => { HUD.I?.Banner("EXTRACTION AKTIF", UIKit.Green); Evaluate(true); });
+            Game.I.Delay(2.5f, () => { HUD.I?.Banner("MENUJU LANDASAN HELIKOPTER!", UIKit.Green); Evaluate(true); });
         }
 
         public void OnAmbushStarted(AmbushZone z) => ambushActive++;
@@ -91,8 +103,9 @@ namespace DeadZone
                         var r = level.RoomById(o.param);
                         return r != null && Player.I && r.interior.Contains(Player.I.transform.position);
                     }
-                case "bossroom": return bossTriggered;
+                case "bossroom": return bossTriggered || bossDead;
                 case "boss": return bossDead;
+                case "rescue": return Survivor.Rescued;
                 default: return false; // extract: selesai lewat Extract()
             }
         }
@@ -128,7 +141,19 @@ namespace DeadZone
                         if (d) return d.Center;
                     }
                     return level.RoomById(o.param)?.interior.center;
-                case "bossroom": return level.bossTrigger ? (Vector2?)level.bossTrigger.zone.center : null;
+                case "rescue":
+                    {
+                        var d = level.doors.Find(x => x.kind == DoorKind.Red);
+                        if (d && !d.unlockedByKey) return d.Center;
+                        if (Survivor.All.Count > 0 && Survivor.All[0]) return Survivor.All[0].transform.position;
+                        return level.RoomById(o.param)?.interior.center;
+                    }
+                case "bossroom":
+                    {
+                        var d = level.doors.Find(x => x.kind == DoorKind.Blue);
+                        if (d && !d.unlockedByKey && !string.IsNullOrEmpty(o.target)) return d.Center;
+                        return level.bossTrigger ? (Vector2?)level.bossTrigger.zone.center : null;
+                    }
                 case "boss": return level.boss ? (Vector2?)level.boss.transform.position : null;
                 case "extract": return level.extraction ? (Vector2?)level.extraction.transform.position : null;
             }

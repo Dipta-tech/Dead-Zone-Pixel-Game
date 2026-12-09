@@ -52,6 +52,36 @@ namespace DeadZone
             return t;
         }
 
+        // Teks halus (font sistem, bukan piksel) + outline gelap agar terbaca di atas latar ramai.
+        static Font smoothFont;
+        public static Font SmoothFont
+        {
+            get
+            {
+                if (smoothFont) return smoothFont;
+                foreach (var n in new[] { "LegacyRuntime.ttf", "Arial.ttf" })
+                {
+                    try { smoothFont = Resources.GetBuiltinResource<Font>(n); } catch { smoothFont = null; }
+                    if (smoothFont) break;
+                }
+                if (!smoothFont) smoothFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Arial", "Helvetica" }, 16);
+                return smoothFont;
+            }
+        }
+        public static Text SmoothText(Transform parent, string s, float x, float y, float w, float h, Color c, int size, bool bold = false)
+        {
+            var rt = TL(parent, "SmoothText", x, y, w, h);
+            var t = rt.gameObject.AddComponent<Text>();
+            t.font = SmoothFont; t.fontSize = size; t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            t.alignment = TextAnchor.MiddleLeft;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false; t.supportRichText = false; t.alignByGeometry = true;
+            t.color = c; t.text = s;
+            var o = rt.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.85f); o.effectDistance = new Vector2(0.34f, -0.34f);
+            return t;
+        }
+
         public static Image Img(Transform parent, Sprite s, float x, float y, float w, float h, Color? c = null, bool sliced = false)
         {
             var rt = TL(parent, "Image", x, y, w, h);

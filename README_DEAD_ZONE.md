@@ -20,6 +20,8 @@ Tip: atur Game view ke **1920x1080** atau **Full HD** agar skala pixel-perfect p
 | E | Buka peti perbekalan |
 | Shift | Sprint |
 | 1 / 2 / 3, scroll | Ganti senjata |
+| F | Senter |
+| V | Kamera 3D miring <-> 2D atas (tersimpan) |
 | Esc | Pause / kembali |
 
 ## Isi game
@@ -68,3 +70,137 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 - Folder `ClaudeBridge/` dan `Assets/DeadZone/Editor/Bridge` adalah alat uji yang dipakai Claude
   (baca hasil compile, Play, screenshot). Hanya aktif di Editor dan tidak ikut ke build. Boleh dihapus.
 - `Scripts/Core/DevCommands.cs` berisi perintah uji (lompat misi, god mode). Tidak dipakai di gameplay normal.
+
+## Aset v2 (zombie kartun, senjata, item)
+
+- Sumber: `2D Zombie Free Sprite` (craftpix), `free-guns-pixel-art` (arlantr, bebas dipakai),
+  `2D Health & Ammo Pickups` (fightswithbears). Hasil konversi ada di `Resources/Art/v2`.
+- Konversi ulang: `powershell -ExecutionPolicy Bypass -File Tools/art/import_v2.ps1 -Src "<folder ekstrak Asset unity.zip>"`.
+  Skrip ini juga menggambar karakter pemain (`hero_*`) dan menulis `.meta` (filter Point, tanpa kompresi).
+- Karakter tampil berdiri (gaya 3/4) dan menghadap kiri/kanan; senjata dipegang dan berputar ke kursor.
+- Senjata: Pistol, Shotgun, Rifle (beli di Armory), SMG dan Sniper (hanya ditemukan di peta/peti/drop Tank).
+- TAB membuka inventory (game dijeda). Tombol 1-5 ganti senjata.
+- Item acak di peta setiap misi: medkit, medkit besar, armor, amunisi, granat, dan 1-2 senjata.
+
+## Aset v3: tema "Retro City Hancur"
+
+- Sumber karakter/zombie: `Post_Apocalyptic_Survivor_Zombies_pack` (KB Games/Assets) dan `MiniZombiePack` (ODDBLOT),
+  keduanya boleh dipakai di game komersial.
+  Konversi: `powershell -ExecutionPolicy Bypass -File Tools/art/import_v3.ps1 -Src "<folder ekstrak Asset unity v2.zip>"`
+  (zip di dalamnya juga harus diekstrak). Hasil: `Resources/Art/v3`.
+  - Pemain: ranger kamuflase (`hero_*`, PPU 48).
+  - 23 skin zombie (`zs_walker_*`, `zs_runner_*`, `zs_tank_*`). 70% zombie memakai skin ini dengan animasi prosedural
+    (langkah, ancang-ancang, terjang, roboh). Sisanya sprite v2 beranimasi. Ada juga zombie tambahan yang berkeliaran di jalan.
+- Seluruh grafis kota digambar prosedural oleh `Tools/art/make_city.ps1` (+ `CityArt.cs`) ke `Resources/Art/v3/city`:
+  aspal, trotoar berkerb, marka jalan, fasad toko 5 warna, atap, gerbang, barrier, 10 mobil, bus, helikopter, api, asap, neon.
+  Latar menu: `Tools/art/make_menu_bg.ps1`.
+- Denah misi tetap sama, dibangun ulang oleh `World/CityBuilder.cs`:
+  - Dinding menjadi gedung. Ruangan menjadi ruas jalan, koridor menjadi gang.
+  - Pintu menjadi gerbang pagar kawat. Pintu merah/biru menjadi gerbang baja yang butuh kartu.
+  - Rintangan '%' menjadi barrier beton.
+  - Ditambah mobil rusak/terbakar, bus, helikopter jatuh yang terbakar, dan puing. Penempatannya acak tiap main
+    dan selalu dicek supaya jalur tidak terputus.
+- Cahaya: malam kebiruan + bulan tipis, lampu jalan sodium (sebagian berkedip/mati), papan neon berdengung,
+  jendela toko menyala, lampu lalu lintas berkedip, sirine mobil polisi, dan suar merah helikopter.
+  Api punya cahaya berkedip yang memunculkan bayangan, asap, dan bara.
+- Senter (tombol F) terdiri dari tiga lapis cahaya:
+  - Sorot utama yang memunculkan bayangan dari gedung/mobil, dengan kabut volumetrik.
+  - Pendar samping yang lebar.
+  - Aura di sekitar badan.
+
+  Senter sedikit tertinggal dari bidikan, bergoyang saat berjalan, sesekali berkedip seperti baterai lemah,
+  dan debu di udara terlihat di dalam sorotannya.
+- Kembali ke tema fasilitas lama: `Level.City = false`.
+
+## Update: map 2x, evakuasi helikopter, bar darah
+- **Map 2x lebih luas**: file `Resources/Levels/MissionNN.txt` tetap sama, tapi saat dimuat tiap petak
+  diperbesar jadi 2x2 (`Balance.MapScale`). Set ke 1 untuk ukuran lama.
+- **Lebih banyak zombie**: horde jalanan 22 (+6 per misi), penyergapan x1.6, tiap `w` di peta bisa jadi 2 zombie.
+  8 skin zombie tentara baru (`v3/zs_walker_10..17`, dibuat dari pose survivor Character 1 & 2 di aset v2).
+- **Lebih banyak senjata**: 3 + nomor misi senjata tersebar di peta, peti 35% berisi senjata, zombie biasa
+  kadang menjatuhkan senjata (tank 40%). Kalau semua senjata sudah dimiliki, senjata yang jatuh = isi ulang amunisi.
+- **Evakuasi** (`World/Evac.cs`): saat objektif terakhir aktif, berdiri di helipad (tanda H) -> bertahan
+  60 detik (`Balance.EvacHold`) dari gelombang zombie -> helikopter terbang masuk, lampu sorot, debu rotor,
+  lalu mendarat -> naik ke heli -> heli lepas landas dan terbang pergi -> misi selesai.
+- **Bar darah survivor** di atas kepala (hijau/kuning/merah + armor biru), bergetar dan menyisakan jejak putih saat kena hit,
+  darah lebih banyak saat terluka dan menetes saat darah kritis. Bar HP kiri atas diperbesar (angka HP/MAX).
+- **Ikon item**: armor = rompi biru berperisai, amunisi = kotak amunisi hijau (`v3/city/item_armor`, `item_ammo`).
+
+## Update: lorong, survivor, Alien Induk, audio baru, kamera 3D
+- **Misi 1 diperluas** (cadangan peta lama di `Tools/levels_original/`): CORRIDOR A (timur) berisi kartu akses LV1 (merah) ->
+  membuka CORRIDOR SURVIVOR (pintu merah) -> 4 survivor ikut -> kartu LV2 (biru) di CORRIDOR B -> pintu biru ke
+  CORRIDOR TERAKHIR (boss) -> landasan helikopter. Karakter peta baru: `H` = survivor.
+- **Objektif bernomor** di kiri atas di bawah bar HP/armor: selesai = hijau (V), aktif = kuning berkedip (>), berikutnya = abu-abu.
+- **4 survivor** (`Actors/Survivor.cs`) tidak bisa mati, ikut formasi, menembak sendiri: RAKA pistol, DIMAS shotgun,
+  YOGA AR, BAYU sniper (tembus 4 zombie).
+- **ALIEN INDUK** (`Actors/Boss.cs`): alien ungu raksasa, 6 kaki tentakel beranimasi (`AlienLegs`), HP 3200, bar boss di atas.
+  Mati -> menjatuhkan 500 peluru AR, 150 shotgun, 90 sniper, armor penuh, 20 granat, 3 kotak darah.
+- **Zombie baru**: crawler (perempuan rambut panjang merangkak, cepat & rendah) dan bloater (gendut, meledak saat mati -
+  melukai pemain & zombie di sekitarnya).
+- **HUD amunisi** kiri bawah dirapikan + angka melayang (+30 amunisi, +3 granat, -1 granat saat lempar).
+- **Evakuasi**: timer besar 60 detik di tengah atas (merah berkedip <= 10 dtk), zombie datang terus sampai naik heli.
+- **Kota lebih ramai**: 30% mobil = mobil polisi dengan sirene merah/biru menyala, 1-3 tank militer hancur, asap tebal dari api.
+- **Jalan**: kaki melangkah (6 frame), badan tidak bergoyang.
+- **Kamera 3D miring** (`Core/CameraRig.cs`, `View`): kamera perspektif 34 derajat, karakter/zombie/boss "berdiri" (Billboard).
+  Tekan V untuk kembali ke kamera 2D atas.
+- **Audio baru** (`Tools/audio/Synth.cs` + `make_audio.ps1`, semua prosedural; asli dicadangkan di `Tools/audio_original/`):
+  erangan & jeritan mati zombie, desis crawler, ledakan bloater, teriakan pemain saat digigit & saat mati, suara tembakan
+  beda untuk pistol / AR / SMG / shotgun / sniper, ledakan granat lebih menggelegar, roar Alien Induk,
+  musik boss (150 BPM) dan musik tegang saat menunggu helikopter (`mus_evac`).
+  Generate ulang: `powershell -ExecutionPolicy Bypass -File Tools/audio/make_audio.ps1`.
+
+## Update: latar HD, amunisi terbatas, objektif rapi
+- **Latar kota HD** (`Tools/art/CityHD.cs`): aspal, trotoar + kerb, atap, dan marka jalan digambar ulang 4x lebih detail
+  (kerikil, retakan, genangan, manhole besi, nat lempeng beton, parapet atap). Mobil, fasad, tank, dan props di-upscale halus
+  plus relief cahaya & tekstur. Filter trilinear + mipmap (tidak kotak-kotak lagi di kamera 3D).
+  Format: tiap frame 4x + gutter 8 px; `Art.IsHd()` menangani semua gambar `v3/city/`. Versi piksel lama: `Tools/city_pixel_original/`.
+  Generate ulang: `make_city.ps1` lalu `make_monsters.ps1`.
+- **Amunisi terbatas**: pistol tidak lagi tak terbatas - mulai 200 peluru (minimal 200 tiap awal misi, maks 400).
+  Kotak amunisi lebih banyak & lebih besar (pistol +40, shotgun +14, AR +60, SMG +70, sniper +10), drop zombie lebih sering.
+- **Bar darah di atas kepala dihapus** (HP cukup di HUD kiri atas).
+- **Objektif** lebih kecil dan rapi: kotak status (hijau = selesai, kuning berkedip = aktif, abu = berikutnya). "Lorong" -> "Corridor".
+
+## Update: tampilan semi-3D
+
+Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
+
+- **Gedung 3D** (`World/CityBuilder3D.cs`, shader `Resources/Shaders/DZBuilding3D.shader`):
+  - Setiap blok gedung jadi mesh berisi fasad, atap, dan dinding samping (ada perspektif saat kamera bergeser).
+  - Gedung menulis depth, jadi zombie atau karakter di belakang gedung ikut tertutup.
+  - Gedung yang menghalangi pemain dilubangi dengan pola dither supaya pemain tetap terlihat.
+  - Papan neon ikut menempel di fasad. Collider tetap pakai tilemap lama.
+- **Kendaraan & props 3D** (`World/Stack3D.cs`):
+  - Mobil, bus, tank, heli jatuh, kontainer, puing, tong, peti, dan barrier beton punya badan bertinggi (sprite stacking).
+  - Urutan gambarnya ikut posisi Y seperti karakter.
+- **Karakter & senjata HD**:
+  - `Tools/art/make_chars_hd.ps1` membuat versi 4x yang halus, dengan relief cahaya, untuk hero, survivor, zombie, monster, senjata, dan item.
+  - Hasilnya ada di `Resources/Art/hd/`. File asli tidak diubah; hapus folder `hd/` kalau mau kembali ke pixel art.
+- **Post-processing** (`Core/PostFX.cs`): bloom, tonemapping, kontras, vignette, film grain, dan sedikit chromatic aberration.
+
+## Update: peta, boss lebih sulit, eskalasi evakuasi
+
+- **Peta** (`UI/MapUI.cs`):
+  - Minimap di kanan atas mengikuti pemain. Tekan **M** untuk membuka peta penuh.
+  - Penanda: pemain (panah cyan), zombie (merah), boss (ungu), survivor (biru muda, hijau saat mengikuti), target objektif (kuning), dan helipad (hijau).
+- **Boss Zombie**:
+  - HP 8000 (sebelumnya 3200), lebih cepat, jeda serangan lebih pendek, damage naik, dan pingsan lebih singkat.
+  - Saat ganti fase, banner "BOSS ZOMBIE MEMANGGIL PASUKAN!" muncul dan jumlah pasukannya x1,6.
+  - Di fase 2 dan 3, boss juga memanggil pasukan secara berkala (tiap 14 dtk, lalu 9 dtk). Atur di `Core/Balance.cs`.
+- **Survive 60 second**:
+  - Saat timer tersisa 40 dtk, banner "ZOMBIE SEMAKIN BANYAK!" muncul dan gelombang zombie makin rapat.
+  - Saat tersisa 30 dtk sampai helikopter tiba, banner "HORDE DATANG!" muncul dan gelombang jauh lebih padat, dengan lebih banyak runner dan tank.
+- **Sprite HD lebih tajam**: `make_chars_hd.ps1` sekarang memakai `HD.UpSharp`. Siluetnya tegas dan anti-alias, warnanya halus, plus shading volume (cahaya kiri-atas, rim light, AO) dan mip bias -0,6.
+
+## Update: HD tambahan & drum minyak
+
+- **Drum minyak** (`Tools/art/PropsHD.cs`):
+  - Barel peledak sekarang drum minyak merah HD yang berdiri: ada label api, ring, karat, dan kilap cat.
+  - Saat ditembak, gambarnya ganti ke versi rusak (penyok, lubang peluru, bocor, gosong).
+  - Gambar: `Resources/Art/v3/city/oildrum0/1.png`.
+- **Granat**: digambar ulang langsung dalam HD (frame normal dan frame lampu bip).
+- **Font HD**:
+  - Huruf font piksel di-upscale 8x jadi halus membulat. Bentuk dan ukuran tetap sama.
+  - Logo juga dibuat HD.
+- **Efek & item lama** (ledakan, muzzle flash, darah, selongsong, telegraph, debu, peti, kartu akses) sekarang punya versi HD di `Resources/Art/hd/`.
+- **Kendaraan, helikopter, tank, dan props kota** dibuat ulang dengan upscaler tajam (`HD.UpSharp`). Versi sebelumnya disimpan di `Tools/city_hd_prev/`.
+- Semua dibuat ulang lewat `Tools/art/make_chars_hd.ps1` dan `Tools/art/make_city.ps1`.

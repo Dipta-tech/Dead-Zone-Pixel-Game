@@ -75,13 +75,13 @@
   {
    "type": "key",
    "param": "red",
-   "text": "TEMUKAN KARTU MERAH",
+   "text": "CARI KARTU AKSES LV1",
    "target": ""
   },
   {
    "type": "key",
    "param": "blue",
-   "text": "TEMUKAN KARTU BIRU",
+   "text": "CARI KARTU AKSES LV2",
    "target": ""
   },
   {
@@ -92,13 +92,13 @@
   },
   {
    "type": "boss",
-   "text": "KALAHKAN MUTANT",
+   "text": "KALAHKAN BOSS ZOMBIE",
    "param": "",
    "target": ""
   },
   {
    "type": "extract",
-   "text": "NAIK LIFT EVAKUASI",
+   "text": "KE HELIPAD, SURVIVE 60 SECOND",
    "param": "",
    "target": ""
   }

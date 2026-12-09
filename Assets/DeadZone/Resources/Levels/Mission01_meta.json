@@ -2,8 +2,8 @@
  "id": 1,
  "name": "GERBANG KARANTINA",
  "theme": "facility",
- "briefing": "GERBANG KARANTINA DIKUNCI DARI DALAM. KARTU AKSES MERAH ADA DI GUDANG LOGISTIK. AMBIL KARTUNYA, BUKA GERBANG UTARA, LALU MENUJU LANDASAN EVAKUASI.",
- "width": 80,
+ "briefing": "KOTA JATUH. CARI KARTU AKSES LV 1 DI CORRIDOR A, SELAMATKAN 4 SURVIVOR BERSENJATA, AMBIL KARTU AKSES LV 2 DI CORRIDOR B, KALAHKAN BOSS ZOMBIE DI CORRIDOR C, LALU SURVIVE 60 SECOND SAMPAI HELIKOPTER MENJEMPUT.",
+ "width": 104,
  "height": 48,
  "rooms": [
   {
@@ -16,7 +16,7 @@
   },
   {
    "id": "R2",
-   "name": "RUANG DEKONTAMINASI",
+   "name": "PERSIMPANGAN",
    "x": 26,
    "y": 28,
    "w": 22,
@@ -24,7 +24,7 @@
   },
   {
    "id": "R3",
-   "name": "GUDANG LOGISTIK",
+   "name": "CORRIDOR B - GUDANG LOGISTIK",
    "x": 54,
    "y": 2,
    "w": 24,
@@ -40,7 +40,7 @@
   },
   {
    "id": "R5",
-   "name": "GERBANG UTARA",
+   "name": "CORRIDOR C",
    "x": 26,
    "y": 2,
    "w": 22,
@@ -48,11 +48,27 @@
   },
   {
    "id": "R6",
-   "name": "LANDASAN EVAKUASI",
+   "name": "LANDASAN HELIKOPTER",
    "x": 2,
    "y": 4,
    "w": 18,
    "h": 16
+  },
+  {
+   "id": "R7",
+   "name": "CORRIDOR A - GUDANG SENJATA",
+   "x": 84,
+   "y": 28,
+   "w": 18,
+   "h": 18
+  },
+  {
+   "id": "R8",
+   "name": "CORRIDOR SURVIVOR",
+   "x": 84,
+   "y": 2,
+   "w": 18,
+   "h": 20
   }
  ],
  "ambush": [
@@ -61,6 +77,13 @@
    "room": "R3",
    "walkers": 8,
    "runners": 4,
+   "tanks": 1
+  },
+  {
+   "id": "A2",
+   "room": "R7",
+   "walkers": 6,
+   "runners": 3,
    "tanks": 0
   }
  ],
@@ -68,30 +91,48 @@
   {
    "type": "key",
    "param": "red",
-   "text": "TEMUKAN KARTU MERAH",
+   "text": "CARI KARTU AKSES LV1 DI CORRIDOR A",
    "target": ""
   },
   {
-   "type": "room",
-   "param": "R5",
-   "text": "BUKA GERBANG UTARA",
+   "type": "rescue",
+   "param": "R8",
+   "text": "SELAMATKAN 4 SURVIVOR",
    "target": "door:R"
   },
   {
-   "type": "extract",
-   "text": "MENUJU LANDASAN EVAKUASI",
+   "type": "key",
+   "param": "blue",
+   "text": "AMBIL KARTU AKSES LV2 DI CORRIDOR B",
+   "target": ""
+  },
+  {
+   "type": "bossroom",
+   "param": "R5",
+   "text": "MASUK CORRIDOR C",
+   "target": "door:B"
+  },
+  {
+   "type": "boss",
    "param": "",
+   "text": "KALAHKAN BOSS ZOMBIE",
+   "target": ""
+  },
+  {
+   "type": "extract",
+   "param": "",
+   "text": "KE HELIPAD, SURVIVE 60 SECOND",
    "target": ""
   }
  ],
- "hasBoss": false,
- "bossRoom": "",
+ "hasBoss": true,
+ "bossRoom": "R5",
  "summon66": [
-  0,
-  0
+  6,
+  3
  ],
  "summon33": [
-  0,
-  0
+  8,
+  5
  ]
 }

@@ -1,0 +1,269 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace DeadZone
+{
+    // Survivor yang diselamatkan (Mission 1, karakter 'H' di peta). Tidak bisa mati, mengikuti pemain
+    // dalam formasi, dan menembak zombie/boss terdekat yang terlihat.
+    // 0 = pistol, 1 = shotgun, 2 = AR (rifle), 3 = sniper.
+    public class Survivor : MonoBehaviour
+    {
+        public static readonly List<Survivor> All = new List<Survivor>();
+        public static bool Rescued;
+        internal static void ResetStatics() { All.Clear(); Rescued = false; hitBuf.Clear(); }
+        public static void ResetAll() { All.Clear(); Rescued = false; }
+
+        public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU" };
+        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Sniper };
+        // damage, tembakan/detik, jangkauan, pellet, sebaran (derajat), tembus
+        static readonly float[] Dmg = { 16f, 9f, 11f, 90f };
+        static readonly float[] Rate = { 2.6f, 1.1f, 7.5f, 0.65f };
+        static readonly float[] Range = { 12f, 7.5f, 15f, 22f };
+        static readonly int[] Pellets = { 1, 7, 1, 1 };
+        static readonly float[] Spread = { 3f, 22f, 4f, 0.5f };
+        static readonly int[] Pierce = { 1, 1, 1, 4 };
+        static readonly Vector2[] Slots = { new Vector2(-1.3f, -0.9f), new Vector2(1.3f, -0.9f), new Vector2(-1.9f, 0.7f), new Vector2(1.9f, 0.7f) };
+
+        public int kind;
+        public bool following;
+        Rigidbody2D rb;
+        Transform visual;
+        SpriteRenderer sr, shadow, mark;
+        SpriteAnim anim;
+        Sprite[] idle, walk;
+        float cd, scanT, helpT, stuckT;
+        Vector2 aimDir = Vector2.right, lastPos;
+        IDamageable target;
+        Vector2 targetPos;
+        const float Feet = -0.45f;
+        static readonly List<RaycastHit2D> hitBuf = new List<RaycastHit2D>();
+
+        public WeaponDef Gun => Balance.Weapons[(int)Guns[kind]];
+
+        public static Survivor Create(Transform parent, Vector2 pos, int kind)
+        {
+            var go = new GameObject("Survivor " + Names[kind % 4]);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.layer = Layers.Player;
+            var s = go.AddComponent<Survivor>();
+            s.kind = kind % 4;
+            s.rb = go.AddComponent<Rigidbody2D>();
+            s.rb.gravityScale = 0; s.rb.freezeRotation = true; s.rb.mass = 2f;
+            s.rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            var col = go.AddComponent<CircleCollider2D>();
+            col.radius = 0.32f;
+            if (Player.I) foreach (var pc in Player.I.GetComponents<Collider2D>()) Physics2D.IgnoreCollision(col, pc);
+            foreach (var o in All) if (o) Physics2D.IgnoreCollision(col, o.GetComponent<Collider2D>());
+
+            s.shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            s.shadow.color = new Color(0, 0, 0, 0.55f);
+            s.shadow.transform.localPosition = new Vector3(0, Feet, 0);
+            s.shadow.transform.localScale = new Vector3(0.7f, 0.32f, 1f);
+            s.visual = new GameObject("Visual").transform;
+            s.visual.SetParent(go.transform, false);
+            s.visual.localPosition = new Vector3(0, Feet, 0);
+            // sprite survivor sedikit lebih besar dari hero di sumbernya -> PPU 54 agar tinggi badan sama
+            s.idle = Art.Strip("v3/survivor_" + s.kind, 54f, 3);
+            s.walk = Art.Strip("v3/survivor_walk_" + s.kind, 54f, 3);
+            s.sr = Art.MakeSprite("sprite", s.visual, s.idle.Length > 0 ? s.idle[0] : null, Order.Player);
+            s.anim = s.sr.gameObject.AddComponent<SpriteAnim>();
+            s.anim.target = s.sr;
+            s.gameObject.AddComponent<Billboard>().target = s.sr.transform;
+            var ds = go.AddComponent<DepthSort>();
+            ds.renderers = new[] { s.sr };
+            ds.offsets = new[] { 0 };
+            ds.feet = s.visual;
+            // tanda "!" kuning di atas kepala sebelum diselamatkan
+            s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);
+            s.mark.transform.localPosition = new Vector3(0, 1.25f, 0);
+            s.mark.transform.localScale = Vector3.one * 0.32f;
+            s.mark.color = new Color(1f, 0.85f, 0.2f, 0.9f);
+            var l = LightKit.Make("SurvivorGlow", go.transform, Light2D.LightType.Point);
+            l.color = new Color(1f, 0.85f, 0.55f); l.pointLightOuterRadius = 1.6f; l.intensity = 0.35f; l.falloffIntensity = 0.7f;
+            s.cd = Random.value;
+            s.lastPos = pos;
+            All.Add(s);
+            return s;
+        }
+
+        static void RescueAll()
+        {
+            if (Rescued) return;
+            Rescued = true;
+            foreach (var s in All) if (s) { s.following = true; s.mark.enabled = false; }
+            AudioManager.I.Play("sfx_area_clear");
+            HUD.I?.Banner("4 SURVIVOR DISELAMATKAN!", UIKit.Green);
+            HUD.I?.Toast("RAKA (PISTOL) - DIMAS (SHOTGUN) - YOGA (AR) - BAYU (SNIPER) IKUT BERTEMPUR", UIKit.Green);
+            Mission.I?.OnSurvivorsRescued();
+        }
+
+        void Update()
+        {
+            var pl = Player.I;
+            if (!pl || Game.I.State != GameState.Playing) { anim.Play(idle, 3f); return; }
+            if (pl.Evacuated) { gameObject.SetActive(false); return; } // ikut naik helikopter
+            float dt = Time.deltaTime;
+            Vector2 pos = rb.position, pp = pl.transform.position;
+
+            if (!following)
+            {
+                mark.transform.localPosition = new Vector3(0, 1.25f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0);
+                if (!pl.Dead && Vector2.Distance(pos, pp) < 4.2f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) RescueAll();
+                else if (!pl.Dead && Vector2.Distance(pos, pp) < 12f)
+                {
+                    helpT -= dt;
+                    if (helpT <= 0 && kind == 0) { helpT = 6f; HUD.I?.Toast("SURVIVOR: \"TOLONG! KAMI DI SINI!\"", UIKit.Amber); }
+                }
+                anim.Play(idle, 3f);
+                return;
+            }
+
+            // cari target tiap 0.15 dtk
+            scanT -= dt;
+            if (scanT <= 0) { scanT = 0.15f; Acquire(pos); }
+            if (target != null && !Valid(target)) target = null;
+            cd -= dt;
+            if (target != null)
+            {
+                Vector2 tp = TargetPos(target);
+                var d = tp - pos;
+                if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
+                if (cd <= 0) { Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.9f, 1.15f); }
+            }
+            else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;
+
+            if (Mathf.Abs(aimDir.x) > 0.1f) sr.flipX = aimDir.x < 0;
+            bool moving = rb.linearVelocity.sqrMagnitude > 0.3f;
+            if (moving) { anim.Play(walk.Length > 0 ? walk : idle, 10f); anim.speed = Mathf.Clamp(rb.linearVelocity.magnitude / Balance.WalkSpeed, 0.5f, 1.6f); }
+            else { anim.Play(idle, 3f); anim.speed = 1f; }
+        }
+
+        void FixedUpdate()
+        {
+            var pl = Player.I;
+            if (!following || !pl || pl.Dead || Game.I.State != GameState.Playing) { rb.linearVelocity = Vector2.zero; return; }
+            Vector2 pos = rb.position, pp = pl.transform.position;
+            float distP = Vector2.Distance(pos, pp);
+            // tertinggal jauh (terhalang pintu terkunci dll.) -> menyusul ke dekat pemain
+            if (distP > 20f) { TeleportNear(pp); return; }
+            Vector2 slot = pp + Slots[kind];
+            var c = Level.Cell(slot);
+            if (Level.IsSolidChar(Level.I.At(c.x, c.y)) || Physics2D.Linecast(pp, slot, Layers.WallMask)) slot = pp;
+            float d = Vector2.Distance(pos, slot);
+            Vector2 vel = Vector2.zero;
+            if (d > 0.5f && distP > 1.1f)
+            {
+                Vector2 dir = !Physics2D.CircleCast(pos, 0.28f, (slot - pos).normalized, d, Layers.WallMask) ? (slot - pos).normalized : Level.I.flow.Dir(pos);
+                if (dir == Vector2.zero) dir = (slot - pos).normalized;
+                float sp = Mathf.Clamp(d * 2.2f, 2.5f, Balance.SprintSpeed * 1.1f);
+                vel = dir * sp;
+            }
+            rb.linearVelocity = vel;
+            stuckT -= Time.fixedDeltaTime;
+            if (stuckT <= 0)
+            {
+                if (d > 3f && Vector2.Distance(pos, lastPos) < 0.15f && distP > 8f) TeleportNear(pp);
+                lastPos = pos; stuckT = 2.5f;
+            }
+        }
+
+        void TeleportNear(Vector2 pp)
+        {
+            for (int i = 0; i < 24; i++)
+            {
+                Vector2 p = pp + Random.insideUnitCircle * 2.2f;
+                var c = Level.Cell(p);
+                if (Level.I.At(c.x, c.y) != '.' || Physics2D.Linecast(pp, p, Layers.WallMask)) continue;
+                rb.position = p; transform.position = p; lastPos = p;
+                FX.I.Dust(p);
+                return;
+            }
+        }
+
+        static bool Valid(IDamageable t)
+        {
+            if (t is Enemy e) return e && e.Active;
+            if (t is Boss b) return b && b.Awake && !b.IsDead;
+            return false;
+        }
+
+        static Vector2 TargetPos(IDamageable t) => ((MonoBehaviour)t).transform.position + new Vector3(0, 0.3f, 0);
+
+        void Acquire(Vector2 pos)
+        {
+            float best = Range[kind];
+            IDamageable bestT = null;
+            var bs = Boss.I;
+            if (bs && bs.Awake && !bs.IsDead)
+            {
+                float d = Vector2.Distance(bs.transform.position, pos);
+                if (d < best + 2f && !Physics2D.Linecast(pos, bs.transform.position, Layers.WallMask)) { best = d * 0.7f; bestT = bs; }
+            }
+            foreach (var e in Enemy.Alive)
+            {
+                if (!e.Active) continue;
+                float d = Vector2.Distance(e.transform.position, pos);
+                if (d >= best) continue;
+                if (Physics2D.Linecast(pos, e.transform.position, Layers.WallMask)) continue;
+                best = d; bestT = e;
+            }
+            target = bestT;
+        }
+
+        void Fire(Vector2 pos)
+        {
+            var w = Gun;
+            Vector2 muzzle = pos + new Vector2(aimDir.x * 0.45f, 0.35f + aimDir.y * 0.25f);
+            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask)) muzzle = pos;
+            float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
+            int n = Pellets[kind];
+            for (int p = 0; p < n; p++)
+            {
+                float a = n > 1 ? baseAng + Mathf.Lerp(-Spread[kind] / 2f, Spread[kind] / 2f, p / (float)(n - 1)) + Random.Range(-2f, 2f)
+                                : baseAng + Random.Range(-Spread[kind], Spread[kind]);
+                var dir = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
+                hitBuf.Clear();
+                Physics2D.Raycast(muzzle, dir, filter, hitBuf, Range[kind]);
+                hitBuf.Sort((x, y) => x.distance.CompareTo(y.distance));
+                Vector2 end = muzzle + dir * Range[kind];
+                int pierced = 0;
+                var done = new HashSet<IDamageable>();
+                foreach (var hit in hitBuf)
+                {
+                    var dmg = hit.collider.GetComponentInParent<IDamageable>();
+                    if (dmg is Player) continue;
+                    if (dmg is Enemy || dmg is Boss)
+                    {
+                        if (!done.Add(dmg)) continue;
+                        dmg.TakeDamage(new DamageInfo { amount = Dmg[kind], from = pos, dir = dir, knock = w.knock });
+                        if (++pierced >= Pierce[kind]) { end = hit.point; break; }
+                        continue;
+                    }
+                    if (hit.collider.isTrigger) continue;
+                    end = hit.point;
+                    if (dmg != null) dmg.TakeDamage(new DamageInfo { amount = Dmg[kind], from = pos, dir = dir, knock = w.knock });
+                    else FX.I.Dust(hit.point - dir * 0.05f);
+                    break;
+                }
+                FX.I.Line(muzzle, end, w.tracer, n > 1 ? 0.6f / 16f : (kind == 3 ? 1.6f : 1f) / 16f, n > 1 ? 0.05f : (kind == 3 ? 0.12f : 0.06f));
+            }
+            FX.I.Anim("muzzle_" + w.Fx, muzzle, baseAng, 40f, Order.Fx + 3, Art.Additive, w.muzzleSize * 0.85f);
+            FX.I.LightFlash(muzzle, new Color(1f, 0.85f, 0.5f), 2.6f, 1.2f, w.lightTime);
+            AudioManager.I.Play(AudioManager.I.Clip("sfx_" + w.key + "_fire") ? "sfx_" + w.key + "_fire" : "sfx_" + w.Fx + "_fire", 0.5f, 0.08f, muzzle);
+        }
+    }
+
+    // Membuat sprite karakter "berdiri" menghadap kamera saat kamera 3D miring (View.Tilt).
+    public class Billboard : MonoBehaviour
+    {
+        public Transform target;
+        void LateUpdate()
+        {
+            if (!target) return;
+            target.localRotation = View.Upright;
+        }
+    }
+}

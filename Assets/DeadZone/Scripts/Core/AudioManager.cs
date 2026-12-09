@@ -7,6 +7,7 @@ namespace DeadZone
     public class AudioManager : MonoBehaviour
     {
         public static AudioManager I;
+        internal static void ResetStatics() { I = null; }
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly Dictionary<string, int> variants = new Dictionary<string, int>();
         AudioSource[] pool;
@@ -82,12 +83,14 @@ namespace DeadZone
         static string GroupOf(string key)
         {
             if (key.Contains("groan") || key.Contains("screech") || key.Contains("roar")) return "voice";
+            if (key.Contains("_lamp_")) return "lamp";
+            if (key.Contains("enemy_death") || key.Contains("crawler_death")) return "scream";
             if (key.Contains("hit_")) return "hit";
             if (key.Contains("_fire")) return "fire";
             return "";
         }
 
-        static int LimitOf(string g) => g == "voice" ? 4 : g == "hit" ? 6 : g == "fire" ? 8 : 99;
+        static int LimitOf(string g) => g == "voice" ? 4 : g == "hit" ? 6 : g == "fire" ? 8 : g == "scream" ? 4 : g == "lamp" ? 2 : 99;
 
         // pos: sumber di dunia (volume turun menurut jarak: penuh <= 6, hening >= 16)
         public void Play(string key, float vol = 1f, float pitchVar = 0.06f, Vector2? pos = null, float pitch = 1f)

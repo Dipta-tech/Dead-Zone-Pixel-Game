@@ -12,8 +12,9 @@ namespace DeadZone
         public int nextMission = 1;
         public int credits;
         public int creditsEarnedTotal;
-        public bool hasShotgun, hasRifle;
-        public int shotgunReserve, rifleReserve;
+        public bool hasShotgun, hasRifle, hasSmg, hasSniper;
+        public int shotgunReserve, rifleReserve, smgReserve, sniperReserve;
+        public int pistolReserve = 200; // pistol tidak lagi tak terbatas
         public int grenades = Balance.StartGrenades;
         public int upArmor, upDamage, upFireRate, upMaxHealth, upReload, upMove;
         public int kills;
@@ -29,14 +30,54 @@ namespace DeadZone
         public float ReloadDiv => 1f + 0.12f * upReload;
         public float MoveMul => 1f + 0.06f * upMove;
 
-        public bool Owns(WeaponId w) => w == WeaponId.Pistol || (w == WeaponId.Shotgun && hasShotgun) || (w == WeaponId.Rifle && hasRifle);
+        public bool Owns(WeaponId w)
+        {
+            switch (w)
+            {
+                case WeaponId.Pistol: return true;
+                case WeaponId.Shotgun: return hasShotgun;
+                case WeaponId.Rifle: return hasRifle;
+                case WeaponId.Smg: return hasSmg;
+                case WeaponId.Sniper: return hasSniper;
+            }
+            return false;
+        }
 
-        public int Reserve(WeaponId w) => w == WeaponId.Shotgun ? shotgunReserve : w == WeaponId.Rifle ? rifleReserve : -1;
+        public void Give(WeaponId w)
+        {
+            switch (w)
+            {
+                case WeaponId.Shotgun: hasShotgun = true; break;
+                case WeaponId.Rifle: hasRifle = true; break;
+                case WeaponId.Smg: hasSmg = true; break;
+                case WeaponId.Sniper: hasSniper = true; break;
+            }
+        }
+
+        public int Reserve(WeaponId w)
+        {
+            switch (w)
+            {
+                case WeaponId.Shotgun: return shotgunReserve;
+                case WeaponId.Rifle: return rifleReserve;
+                case WeaponId.Smg: return smgReserve;
+                case WeaponId.Sniper: return sniperReserve;
+                case WeaponId.Pistol: return pistolReserve;
+            }
+            return 0;
+        }
 
         public void SetReserve(WeaponId w, int v)
         {
-            if (w == WeaponId.Shotgun) shotgunReserve = Mathf.Clamp(v, 0, Balance.Weapons[1].maxReserve);
-            else if (w == WeaponId.Rifle) rifleReserve = Mathf.Clamp(v, 0, Balance.Weapons[2].maxReserve);
+            int c = Mathf.Clamp(v, 0, Mathf.Max(0, Balance.Weapons[(int)w].maxReserve));
+            switch (w)
+            {
+                case WeaponId.Shotgun: shotgunReserve = c; break;
+                case WeaponId.Rifle: rifleReserve = c; break;
+                case WeaponId.Smg: smgReserve = c; break;
+                case WeaponId.Sniper: sniperReserve = c; break;
+                case WeaponId.Pistol: pistolReserve = c; break;
+            }
         }
 
         public int Level(string id)
@@ -126,6 +167,7 @@ namespace DeadZone
         }
 
         public static event Action OnChanged;
+        internal static void ResetStatics() { OnChanged = null; }
         static void Changed() { PlayerPrefs.Save(); OnChanged?.Invoke(); }
     }
 }

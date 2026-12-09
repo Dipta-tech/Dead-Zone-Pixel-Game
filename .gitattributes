@@ -1,0 +1,32 @@
+# Line ending otomatis: teks disimpan LF di repo, Windows dapat CRLF saat checkout
+* text=auto
+
+# Script & teks
+*.cs      text diff=csharp
+*.shader  text
+*.json    text
+*.md      text
+*.txt     text
+*.ps1     text eol=crlf
+
+# File YAML Unity (scene, prefab, asset, meta) - jangan diubah line ending-nya saat merge
+*.meta     text eol=lf
+*.unity    text eol=lf merge=unityyamlmerge
+*.prefab   text eol=lf merge=unityyamlmerge
+*.asset    text eol=lf merge=unityyamlmerge
+*.mat      text eol=lf merge=unityyamlmerge
+*.anim     text eol=lf merge=unityyamlmerge
+*.controller text eol=lf merge=unityyamlmerge
+
+# Biner - jangan pernah diubah git
+*.png  binary
+*.jpg  binary
+*.psd  binary
+*.wav  binary
+*.mp3  binary
+*.ogg  binary
+*.ttf  binary
+*.otf  binary
+*.fbx  binary
+*.dll  binary
+*.scenetemplate binary

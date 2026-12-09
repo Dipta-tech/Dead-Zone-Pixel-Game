@@ -8,7 +8,29 @@ namespace DeadZone.EditorTools
     [InitializeOnLoad]
     static class DeadZoneEditor
     {
-        static DeadZoneEditor() { EditorApplication.delayCall += NameLayers; EditorApplication.delayCall += EnsureLitMaterial; }
+        static DeadZoneEditor()
+        {
+            EditorApplication.delayCall += NameLayers; EditorApplication.delayCall += EnsureLitMaterial;
+            GuardPlayModeReload();
+        }
+
+        // Game ini membangun dirinya saat Play; kalau script di-reload di tengah Play semua referensi static
+        // (Game.I, AudioManager.I, ...) hilang -> tombol menu error & tidak bisa main.
+        // 1) Unity diminta menunda compile sampai Play selesai ("Recompile After Finished Playing").
+        // 2) Kalau tetap terjadi reload saat Play, Play dihentikan otomatis (tinggal tekan Play lagi).
+        static void GuardPlayModeReload()
+        {
+            const string key = "ScriptCompilationDuringPlay"; // 0 = recompile & lanjut main, 1 = setelah Play selesai
+            if (EditorPrefs.GetInt(key, 0) == 0) EditorPrefs.SetInt(key, 1);
+
+            bool noDomainReloadOnPlay = EditorSettings.enterPlayModeOptionsEnabled &&
+                (EditorSettings.enterPlayModeOptions & EnterPlayModeOptions.DisableDomainReload) != 0;
+            if (noDomainReloadOnPlay && EditorApplication.isPlaying)
+            {
+                Debug.LogWarning("[DeadZone] Script di-reload saat Play - Play dihentikan agar game tidak rusak. Tekan Play lagi.");
+                EditorApplication.delayCall += () => EditorApplication.isPlaying = false;
+            }
+        }
 
         // Material sprite 2D berlampu di Resources, supaya shader URP ikut ter-build (Shader.Find gagal di build).
         static void EnsureLitMaterial()

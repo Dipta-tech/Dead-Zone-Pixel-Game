@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -11,6 +12,7 @@ namespace DeadZone
     public class UIRoot : MonoBehaviour
     {
         public static UIRoot I;
+        internal static void ResetStatics() { I = null; }
         Canvas canvas;
         RectTransform root, screen, modal;
         HUD hud;
@@ -104,9 +106,11 @@ namespace DeadZone
         {
             var s = NewScreen();
             var bg = UIKit.Stretch(s, "Background").gameObject.AddComponent<Image>();
-            bg.sprite = Art.Single("menu_bg");
+            bg.sprite = Art.Single("v2/menu_bg") ?? Art.Single("menu_bg");
             var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 16f / 9f;
+            var scene = Frame(s);
+            StartCoroutine(MenuScene(scene));
             var flicker = UIKit.Stretch(s, "Flicker").gameObject.AddComponent<Image>();
             flicker.color = new Color(0, 0, 0, 0); flicker.raycastTarget = false;
             StartCoroutine(Flicker(flicker));
@@ -115,17 +119,191 @@ namespace DeadZone
             UIKit.Img(f, Art.Single("logo"), 8, 10, 168, 64);
             UIKit.Text(f, "ZOMBIE SURVIVAL", 22, 76, 140, 8, UIKit.Grey);
             bool hasSave = RunState.HasSave();
-            float y = 92;
-            UIKit.Button(f, "NEW GAME", 20, y, 100, 14, () =>
-            {
-                if (hasSave) Confirm("TIMPA PROGRES YANG TERSIMPAN?", Game.I.NewGame); else Game.I.NewGame();
-            }, true, UIKit.Amber);
-            y += 17;
-            if (hasSave) { UIKit.Button(f, "CONTINUE", 20, y, 100, 14, Game.I.Continue); y += 17; }
-            UIKit.Button(f, "SETTINGS", 20, y, 100, 14, () => ShowSettings(ShowMainMenu)); y += 17;
-            UIKit.Button(f, "KREDIT TIM", 20, y, 100, 14, ShowCredits); y += 17;
+            float y = 88; // tombol dirapatkan (jarak 16) agar KELUAR tidak menimpa teks versi di bawah
+            UIKit.Button(f, "NEW GAME", 20, y, 100, 14, ShowChapterSelect, true, UIKit.Amber);
+            y += 16;
+            if (hasSave) { UIKit.Button(f, "CONTINUE", 20, y, 100, 14, Game.I.Continue); y += 16; }
+            UIKit.Button(f, "SETTINGS", 20, y, 100, 14, () => ShowSettings(ShowMainMenu)); y += 16;
+            UIKit.Button(f, "KREDIT TIM", 20, y, 100, 14, ShowCredits); y += 16;
             UIKit.Button(f, "KELUAR", 20, y, 100, 14, Game.I.Quit);
-            UIKit.Text(f, "V1.0  GAME DEVELOPMENT COURSE", 4, 171, 200, 8, new Color(0.48f, 0.53f, 0.6f, 0.8f));
+        }
+
+        // ------------------------------------------- adegan main menu (v2)
+        // Tentara di kanan panel menembaki zombie yang berdatangan dari kanan. Waktu unscaled (menu: timeScale 0).
+        // Koordinat frame 320x180 (y ke bawah); sprite PPU 32 digambar setengah ukuran piksel aslinya.
+        class MenuActor
+        {
+            public RectTransform rt; public Image img;
+            public Sprite[] walk, hurt, death;
+            public float x, y, speed, t, flash, deadT, hurtT;
+            public int hp, maxHp; public bool dead;
+            public float chest;
+        }
+
+        static MenuActor MakeActor(RectTransform layer, string sheet, int foot, float ppu = 32f)
+        {
+            var frames = Art.Strip(sheet, ppu, foot);
+            if (frames.Length == 0) return null;
+            float px = Art.Size(frames[0]).y, sz = px * 16f / ppu; // 1 unit dunia = 16 unit UI
+            var rt = UIKit.Rect(layer, sheet, new Vector2(0, 1), Vector2.zero, new Vector2(sz, sz), new Vector2(0.5f, foot / px));
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = frames[0]; img.raycastTarget = false;
+            return new MenuActor { rt = rt, img = img, walk = frames };
+        }
+
+        void Spawn(MenuActor z, float extra)
+        {
+            z.x = 330 + extra; z.dead = false; z.hp = z.maxHp; z.t = UnityEngine.Random.value; z.flash = 0; z.hurtT = 0;
+            z.img.color = Color.white;
+        }
+
+        IEnumerator MenuScene(RectTransform layer)
+        {
+            var hero = MakeActor(layer, "v3/hero_idle", 3, 48f);
+            // api beranimasi di atas latar (posisi sama dengan Tools/art/make_menu_bg.ps1)
+            var fireFr = Art.Strip("v3/city/fire", 32f, 0);
+            var fires = new List<Image>();
+            foreach (var fp in new[] { new Vector3(276, 100, 1.5f), new Vector3(262, 104, 1.0f), new Vector3(134, 94, 1.0f) })
+            {
+                if (fireFr.Length == 0) break;
+                var fr = UIKit.Rect(layer, "Fire", new Vector2(0, 1), new Vector2(fp.x, -fp.y), new Vector2(24 * fp.z, 24 * fp.z), new Vector2(0.5f, 0f));
+                var fi = fr.gameObject.AddComponent<Image>(); fi.sprite = fireFr[0]; fi.raycastTarget = false;
+                fires.Add(fi);
+            }
+            if (hero == null) yield break;
+            hero.x = 182; hero.y = 132;
+            var rifle = Balance.Weapons[(int)WeaponId.Rifle];
+            var gs = Art.Gun(rifle);
+            const float k = 16f / Balance.GunPPU; // piksel senjata -> piksel frame
+            var gun = UIKit.Rect(layer, "Gun", new Vector2(0, 1), Vector2.zero, Art.Size(gs) * k, rifle.gripPivot);
+            var gunImg = gun.gameObject.AddComponent<Image>(); gunImg.sprite = gs; gunImg.raycastTarget = false;
+            var flash = UIKit.Img(layer, Art.Frame("muzzle_rifle", 0), 0, 0, 10, 10, null);
+            flash.rectTransform.pivot = new Vector2(0, 0.5f);
+            var tracer = UIKit.Fill(layer, 0, 0, 1, 1, new Color(1f, 0.75f, 0.3f, 0f));
+            tracer.rectTransform.pivot = new Vector2(0, 0.5f);
+
+            var zs = new List<MenuActor>();
+            void Z(string id, float y, float speed, int hp, float extra, string skin = null)
+            {
+                MenuActor z;
+                if (skin != null)
+                {
+                    // skin v3 pose tunggal: langkah dibuat dengan ayunan prosedural
+                    z = MakeActor(layer, "v3/zs_" + skin, 3, 48f);
+                    if (z == null) return;
+                    z.hurt = new Sprite[0]; z.death = z.walk;
+                    z.chest = Art.Size(z.walk[0]).y / 48f * 16f * 0.55f;
+                }
+                else
+                {
+                    z = MakeActor(layer, "v2/z" + id + "_" + (id == "runner" ? "run" : "walk"), 2);
+                    if (z == null) return;
+                    z.hurt = Art.Strip("v2/z" + id + "_hurt", 32f, 2);
+                    z.death = Art.Strip("v2/z" + id + "_death", 32f, 2);
+                    z.chest = (id == "tank" ? 2.35f : 1.7f) * 16f * 0.6f;
+                }
+                z.y = y; z.speed = speed; z.maxHp = hp;
+                z.rt.localScale = new Vector3(-1, 1, 1); // menghadap kiri
+                Spawn(z, extra);
+                zs.Add(z);
+            }
+            Z("walker", 122, 9f, 4, 0, "walker_0");
+            Z("runner", 150, 20f, 3, 90, "runner_2");
+            Z("tank", 108, 6f, 9, 40, "tank_1");
+            Z("walker", 160, 8f, 4, 170, "walker_8");
+            Z("runner", 138, 18f, 3, 230);
+            Z("walker", 116, 8.5f, 4, 300, "walker_4");
+
+            float fireT = 1f, burstLeft = 0, flashT = 0, tracerT = 0;
+            Vector2 aim = Vector2.right;
+            while (layer)
+            {
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+                // zombie
+                foreach (var z in zs)
+                {
+                    z.t += dt;
+                    bool single = z.walk.Length == 1;
+                    if (z.dead)
+                    {
+                        z.deadT += dt;
+                        int fi = Mathf.Min(z.death.Length - 1, (int)(z.deadT * 14f));
+                        z.img.sprite = z.death[fi];
+                        z.img.color = new Color(1, 1, 1, Mathf.Clamp01(3.5f - z.deadT));
+                        if (single) { float kk = Mathf.Clamp01(z.deadT / 0.42f); z.rt.localRotation = Quaternion.Euler(0, 0, -88f * kk * kk); }
+                        if (z.deadT > 3.5f) { Spawn(z, UnityEngine.Random.Range(20f, 120f)); z.rt.localRotation = Quaternion.identity; }
+                    }
+                    else
+                    {
+                        z.x -= z.speed * dt;
+                        z.hurtT -= dt;
+                        var frames = z.hurtT > 0 && z.hurt.Length > 0 ? z.hurt : z.walk;
+                        z.img.sprite = frames[(int)(z.t * (z.speed > 15 ? 16f : 9f)) % frames.Length];
+                        if (single)
+                        {
+                            float ph = z.t * (z.speed > 15 ? 14f : 7.5f);
+                            z.rt.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(ph) * 5f + (z.hurtT > 0 ? -9f : 4f));
+                        }
+                        z.flash -= dt;
+                        z.img.color = z.flash > 0 ? new Color(1f, 0.45f, 0.45f) : Color.white;
+                        if (z.x < hero.x + 22) Spawn(z, UnityEngine.Random.Range(20f, 80f)); // jangan sampai menyentuh tentara
+                    }
+                    float bobY = !z.dead && z.walk.Length == 1 ? Mathf.Abs(Mathf.Sin(z.t * (z.speed > 15 ? 14f : 7.5f))) * 0.8f : 0f;
+                    z.rt.anchoredPosition = new Vector2(Mathf.Round(z.x), -z.y + bobY);
+                }
+
+                // tentara: idle + bidik zombie hidup terdekat yang sudah masuk layar
+                hero.t += dt;
+                for (int i = 0; i < fires.Count; i++) fires[i].sprite = fireFr[(int)(hero.t * (13f + i * 2f) + i * 3) % fireFr.Length];
+                hero.img.sprite = hero.walk[(int)(hero.t * 3f) % hero.walk.Length];
+                hero.rt.anchoredPosition = new Vector2(hero.x, -hero.y);
+                MenuActor target = null;
+                foreach (var z in zs) if (!z.dead && z.x < 300 && (target == null || z.x < target.x)) target = z;
+                var shoulder = new Vector2(hero.x + 1.6f, hero.y - 13f);
+                if (target != null)
+                {
+                    var tp = new Vector2(target.x, target.y - target.chest);
+                    var want = (tp - shoulder).normalized;
+                    aim = Vector2.Lerp(aim, want, 1f - Mathf.Exp(-12f * dt)).normalized;
+                }
+                float ang = Mathf.Atan2(-aim.y, aim.x) * Mathf.Rad2Deg; // y frame ke bawah -> rotasi UI
+                gun.anchoredPosition = new Vector2(shoulder.x, -shoulder.y) - (flashT > 0 ? new Vector2(aim.x, -aim.y) * 1f : Vector2.zero);
+                gun.localRotation = Quaternion.Euler(0, 0, ang);
+                var mz = rifle.muzzlePx * k; // relatif grip, y ke atas
+                float ca = Mathf.Cos(ang * Mathf.Deg2Rad), sa = Mathf.Sin(ang * Mathf.Deg2Rad);
+                var muzzleUi = gun.anchoredPosition + new Vector2(mz.x * ca - mz.y * sa, mz.x * sa + mz.y * ca);
+
+                fireT -= dt; flashT -= dt; tracerT -= dt;
+                if (target != null && fireT <= 0)
+                {
+                    if (burstLeft <= 0) burstLeft = 3;
+                    burstLeft--;
+                    fireT = burstLeft > 0 ? 0.11f : UnityEngine.Random.Range(0.5f, 0.9f);
+                    flashT = 0.05f; tracerT = 0.06f;
+                    var tUi = new Vector2(target.x + UnityEngine.Random.Range(-2f, 2f), -(target.y - target.chest + UnityEngine.Random.Range(-3f, 3f)));
+                    var d = tUi - muzzleUi;
+                    var trt = tracer.rectTransform;
+                    trt.anchoredPosition = muzzleUi; trt.sizeDelta = new Vector2(d.magnitude, 1);
+                    trt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                    target.flash = 0.06f;
+                    if (--target.hp <= 0) { target.dead = true; target.deadT = 0; }
+                    else if (target.hurt != null && UnityEngine.Random.value < 0.4f) target.hurtT = 0.2f;
+                }
+                flash.enabled = flashT > 0;
+                flash.rectTransform.anchoredPosition = muzzleUi;
+                flash.rectTransform.localRotation = Quaternion.Euler(0, 0, ang);
+                tracer.color = new Color(1f, 0.75f, 0.3f, tracerT > 0 ? 0.9f : 0f);
+
+                // urutan gambar: yang lebih bawah di depan; senjata di depan tentara
+                var all = new List<MenuActor>(zs) { hero };
+                all.Sort((a, b) => a.y.CompareTo(b.y));
+                for (int i = 0; i < all.Count; i++) all[i].rt.SetSiblingIndex(i);
+                gun.SetSiblingIndex(hero.rt.GetSiblingIndex() + 1);
+                flash.transform.SetAsLastSibling(); tracer.transform.SetAsLastSibling();
+                foreach (var f in fires) f.transform.SetAsFirstSibling(); // api di belakang aktor
+                yield return null;
+            }
         }
 
         IEnumerator Flicker(Image img)
@@ -136,6 +314,71 @@ namespace DeadZone
                 img.color = new Color(0, 0, 0, a);
                 yield return new WaitForSecondsRealtime(UnityEngine.Random.Range(0.05f, 0.2f));
             }
+        }
+
+        // ------------------------------------------------ pilih chapter
+        // Chapter 1 bisa dimainkan; chapter 2-5 terkunci (gembok + COMING SOON).
+        void ShowChapterSelect()
+        {
+            var s = NewScreen();
+            var bg = UIKit.Stretch(s, "Background").gameObject.AddComponent<Image>();
+            bg.sprite = Art.Single("v2/menu_bg") ?? Art.Single("menu_bg");
+            bg.color = new Color(0.35f, 0.35f, 0.4f, 1f);
+            var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 16f / 9f;
+            Dim(s, 0.45f);
+            var f = Frame(s);
+            UIKit.Text(f, "PILIH CHAPTER", 0, 18, 320, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
+            bool hasSave = RunState.HasSave();
+            var thumb = Art.Single("v2/menu_bg") ?? Art.Single("menu_bg");
+            const float cw = 58, gap = 4, top = 44, ch = 104;
+            for (int i = 0; i < 5; i++)
+            {
+                float x = 7 + i * (cw + gap);
+                bool locked = i > 0;
+                UIKit.Panel(f, x, top, cw, ch, locked ? new Color(0.55f, 0.55f, 0.6f, 1f) : (Color?)null);
+                UIKit.Text(f, "CHAPTER " + (i + 1), x, top + 6, cw, 8, locked ? UIKit.Grey : UIKit.White, 1, TextAnchor.UpperCenter);
+                if (thumb) UIKit.Img(f, thumb, x + 4, top + 18, cw - 8, 28, locked ? new Color(0.12f, 0.12f, 0.15f, 1f) : Color.white);
+                else UIKit.Fill(f, x + 4, top + 18, cw - 8, 28, new Color(0.1f, 0.1f, 0.12f, 1f));
+                if (!locked)
+                {
+                    UIKit.Text(f, "KOTA\nHANCUR", x, top + 52, cw, 16, UIKit.Amber, 1, TextAnchor.UpperCenter);
+                    UIKit.Button(f, "MAIN", x + 7, top + 82, cw - 14, 14, () =>
+                    {
+                        if (hasSave) Confirm("TIMPA PROGRES YANG TERSIMPAN?", Game.I.NewGame); else Game.I.NewGame();
+                    }, true, UIKit.Amber);
+                }
+                else
+                {
+                    Padlock(f, x + cw * 0.5f, top + 32);
+                    string name = i == 1 ? "RUMAH\nSAKIT" : null; // nama chapter yang sudah direncanakan
+                    if (name != null) UIKit.Text(f, name, x, top + 52, cw, 16, UIKit.Grey, 1, TextAnchor.UpperCenter);
+                    UIKit.Text(f, "COMING\nSOON", x, name != null ? top + 74 : top + 60, cw, 16, UIKit.Amber, 1, TextAnchor.UpperCenter);
+                }
+            }
+            UIKit.Button(f, "KEMBALI", 120, 158, 80, 14, ShowMainMenu);
+            back = ShowMainMenu;
+        }
+
+        // ikon gembok piksel (pusat di cx, cy), digambar dari kotak-kotak agar tetap tajam
+        static void Padlock(Transform f, float cx, float cy)
+        {
+            var dark = new Color(0.05f, 0.05f, 0.07f, 1f);
+            var metal = new Color(0.78f, 0.8f, 0.86f, 1f);
+            var body = new Color(0.95f, 0.72f, 0.22f, 1f);
+            // bayangan
+            UIKit.Fill(f, cx - 7, cy - 6, 15, 15, new Color(0, 0, 0, 0.45f));
+            // lengkung gembok
+            UIKit.Fill(f, cx - 5, cy - 9, 2, 8, metal);
+            UIKit.Fill(f, cx + 3, cy - 9, 2, 8, metal);
+            UIKit.Fill(f, cx - 4, cy - 11, 8, 2, metal);
+            // badan
+            UIKit.Fill(f, cx - 7, cy - 2, 14, 11, body);
+            UIKit.Fill(f, cx - 7, cy + 7, 14, 2, new Color(0.7f, 0.48f, 0.1f, 1f));
+            UIKit.Fill(f, cx - 7, cy - 2, 14, 1, new Color(1f, 0.88f, 0.5f, 1f));
+            // lubang kunci
+            UIKit.Fill(f, cx - 1, cy + 1, 2, 2, dark);
+            UIKit.Fill(f, cx - 0.5f, cy + 3, 1, 3, dark);
         }
 
         void ShowCredits()
@@ -243,10 +486,19 @@ namespace DeadZone
 
             // ringkasan loadout
             UIKit.Fill(f, 186, 114, 124, 1, new Color(0.48f, 0.53f, 0.6f, 0.5f));
-            string load = "HP " + (int)run.MaxHP + "  ARMOR " + (int)run.StartArmor + "/" + (int)run.ArmorCap + "\n" +
-                          "PISTOL" + (run.hasShotgun ? "  SHOTGUN " + run.shotgunReserve : "") + (run.hasRifle ? "\nRIFLE " + run.rifleReserve : "") +
-                          "\nGRANAT " + run.grenades;
-            UIKit.Text(f, load, 186, 118, 126, 36, UIKit.Grey);
+            string load = "HP " + (int)run.MaxHP + "  ARMOR " + (int)run.StartArmor + "/" + (int)run.ArmorCap + "  GRANAT " + run.grenades;
+            UIKit.Text(f, load, 186, 118, 126, 8, UIKit.Grey);
+            // senjata yang dimiliki (SMG & SNIPER hanya bisa ditemukan di lapangan)
+            var owned = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < Balance.Weapons.Length; i++)
+            {
+                var wid = (WeaponId)i;
+                if (!run.Owns(wid)) continue;
+                int res = run.Reserve(wid);
+                owned.Add(Balance.Weapons[i].name + (res >= 0 ? " " + res : ""));
+            }
+            UIKit.Text(f, string.Join("  ", owned), 186, 128, 126, 18, UIKit.Grey, 1, TextAnchor.UpperLeft, true);
+            UIKit.Text(f, "SMG/SNIPER: CARI DI PETA", 186, 147, 126, 8, new Color(0.48f, 0.53f, 0.6f, 0.8f));
 
             UIKit.Button(f, "MULAI MISI " + m, 196, 161, 120, 15, Game.I.StartMission, true, UIKit.Amber);
             UIKit.Button(f, "MAIN MENU", 4, 161, 80, 15, Game.I.ShowMainMenu);
@@ -360,6 +612,88 @@ namespace DeadZone
             back = Game.I.Resume;
         }
 
+        // ------------------------------------------------------- inventory
+        // TAB: daftar 5 senjata (klik untuk memegang), status, granat, kartu, dan detail senjata aktif.
+        public void ShowInventory()
+        {
+            var pl = Player.I;
+            var run = Game.I.run;
+            if (!pl || run == null) return;
+            var s = NewScreen(true);
+            Dim(s, 0.72f);
+            var f = Frame(s);
+            UIKit.Panel(f, 8, 8, 304, 164);
+            UIKit.Text(f, "INVENTORY", 16, 14, 150, 16, UIKit.Amber, 2);
+            UIKit.Text(f, "[TAB] TUTUP", 206, 18, 98, 8, UIKit.Grey, 1, TextAnchor.UpperRight);
+            UIKit.Fill(f, 14, 32, 292, 1, new Color(0.48f, 0.53f, 0.6f, 0.5f));
+
+            // --- senjata
+            UIKit.Text(f, "SENJATA", 16, 36, 80, 8, UIKit.Grey);
+            float y = 46;
+            for (int i = 0; i < Balance.Weapons.Length; i++)
+            {
+                var w = Balance.Weapons[i];
+                var id = w.id;
+                bool owned = run.Owns(id), equipped = pl.cur == id;
+                var row = UIKit.Fill(f, 14, y, 180, 23, equipped ? new Color(0.95f, 0.69f, 0.2f, 0.22f) : new Color(1f, 1f, 1f, owned ? 0.05f : 0.02f));
+                if (equipped) { UIKit.Fill(f, 14, y, 2, 23, UIKit.Amber); }
+                if (owned && !equipped)
+                {
+                    row.raycastTarget = true;
+                    var b = row.gameObject.AddComponent<Button>();
+                    b.transition = Selectable.Transition.None;
+                    b.onClick.AddListener(() => { if (Player.I && Player.I.Equip(id)) AudioManager.I.Play("sfx_ui_click"); ShowInventory(); });
+                }
+                var gs = Art.Gun(w);
+                if (gs)
+                {
+                    float gw = Art.Size(gs).x, gh = Art.Size(gs).y;
+                    UIKit.Img(f, gs, 20 + Mathf.Floor((66 - gw) / 2f), y + Mathf.Floor((23 - gh) / 2f), gw, gh, owned ? Color.white : new Color(0f, 0f, 0f, 0.55f));
+                }
+                UIKit.Text(f, "[" + (i + 1) + "]", 172, y + 3, 20, 8, equipped ? UIKit.Amber : UIKit.Grey, 1, TextAnchor.UpperRight);
+                if (owned)
+                {
+                    UIKit.Text(f, w.name + (equipped ? "  - DIPEGANG" : ""), 90, y + 3, 82, 8, equipped ? UIKit.Amber : UIKit.White);
+                    string res = pl.reserve[i] < 0 ? "INF" : pl.reserve[i].ToString();
+                    UIKit.Text(f, "MAG " + pl.mag[i] + "/" + w.mag + "  CAD " + res, 90, y + 13, 100, 8, UIKit.Grey);
+                }
+                else
+                {
+                    UIKit.Text(f, "???", 90, y + 3, 82, 8, UIKit.Grey);
+                    UIKit.Text(f, "BELUM DITEMUKAN", 90, y + 13, 100, 8, new Color(0.48f, 0.53f, 0.6f, 0.7f));
+                }
+                y += 24;
+            }
+
+            // --- status
+            float x = 200;
+            UIKit.Text(f, "STATUS", x, 36, 80, 8, UIKit.Grey);
+            UIKit.Text(f, "HP " + Mathf.CeilToInt(pl.hp) + "/" + Mathf.CeilToInt(pl.maxHp), x, 46, 104, 8, UIKit.White);
+            UIKit.Fill(f, x, 55, 104, 4, new Color(0.05f, 0.06f, 0.08f, 0.9f));
+            UIKit.Fill(f, x, 55, Mathf.Round(104 * Mathf.Clamp01(pl.hp / pl.maxHp)), 4, UIKit.Red);
+            UIKit.Text(f, "ARMOR " + Mathf.CeilToInt(pl.armor) + "/" + Mathf.CeilToInt(pl.armorCap), x, 62, 104, 8, UIKit.White);
+            UIKit.Fill(f, x, 71, 104, 3, new Color(0.05f, 0.06f, 0.08f, 0.9f));
+            UIKit.Fill(f, x, 71, Mathf.Round(104 * Mathf.Clamp01(pl.armor / Mathf.Max(1, pl.armorCap))), 3, UIKit.Blue);
+
+            var gren = Art.Icon("v2/item_grenade");
+            if (gren) UIKit.Img(f, gren, x, 79, Art.Size(gren).x, Art.Size(gren).y);
+            UIKit.Text(f, "X" + run.grenades, x + 21, 85, 30, 8, UIKit.White);
+            var ms = Mission.I;
+            UIKit.Text(f, "KARTU", x + 48, 85, 30, 8, UIKit.Grey);
+            UIKit.Img(f, Art.Frame("pickups", 4), x + 72, 81, 16, 16, ms && ms.redKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f));
+            UIKit.Img(f, Art.Frame("pickups", 5), x + 88, 81, 16, 16, ms && ms.blueKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f));
+
+            // --- detail senjata yang dipegang
+            UIKit.Fill(f, x, 101, 104, 1, new Color(0.48f, 0.53f, 0.6f, 0.5f));
+            var d = pl.Def;
+            UIKit.Text(f, d.name, x, 105, 104, 8, UIKit.Amber);
+            UIKit.Text(f, d.desc ?? "", x, 115, 104, 26, UIKit.White, 1, TextAnchor.UpperLeft, true);
+            string dmg = d.pellets > 1 ? d.pellets + "X" + d.damage : d.damage.ToString("0");
+            UIKit.Text(f, "DMG " + dmg + "  " + d.rate.ToString("0.#") + "/DTK\nMAG " + d.mag + "  JARAK " + d.range.ToString("0"), x, 142, 104, 18, UIKit.Grey);
+            UIKit.Text(f, "CR " + run.credits + "   KILLS " + (ms ? ms.kills : 0), x, 162, 104, 8, UIKit.Amber);
+            back = Game.I.CloseInventory;
+        }
+
         // --------------------------------------------------------- hasil misi
         public void ShowMissionComplete(MissionResult r)
         {
@@ -435,7 +769,7 @@ namespace DeadZone
         {
             var s = NewScreen();
             var bg = UIKit.Stretch(s, "Background").gameObject.AddComponent<Image>();
-            bg.sprite = Art.Single("menu_bg");
+            bg.sprite = Art.Single("v2/menu_bg") ?? Art.Single("menu_bg");
             bg.color = new Color(0.5f, 0.6f, 0.5f);
             var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 16f / 9f;

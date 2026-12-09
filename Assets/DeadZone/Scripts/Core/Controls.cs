@@ -34,7 +34,14 @@ namespace DeadZone
             if (K.digit1Key.wasPressedThisFrame) return 0;
             if (K.digit2Key.wasPressedThisFrame) return 1;
             if (K.digit3Key.wasPressedThisFrame) return 2;
+            if (K.digit4Key.wasPressedThisFrame) return 3;
+            if (K.digit5Key.wasPressedThisFrame) return 4;
             return -1;
         }
+
+        public static bool Inventory => K != null && K.tabKey.wasPressedThisFrame;
+        public static bool Flashlight => K != null && K.fKey.wasPressedThisFrame;
+        public static bool Map => K != null && K.mKey.wasPressedThisFrame;
+        public static bool ToggleView => K != null && K.vKey.wasPressedThisFrame;
     }
 }

@@ -19,15 +19,54 @@ namespace DeadZone
         public bool Active => state != S.Dormant && state != S.Dead;
         public bool IsDead => state == S.Dead;
         public float hp;
-        float speed, t, cooldownT, flinchT, flashT, checkT, alertT = -1f, stuckT, sidestepT, groanT;
+        float speed, t, cooldownT, flinchT, flashT, checkT, alertT = -1f, stuckT, sidestepT, groanT, hurtAnimT;
         Vector2 lastPos, lockedDir, knockVel, sidestep, faceDir = Vector2.right;
         Rigidbody2D rb;
         CircleCollider2D col;
+        BoxCollider2D hurtbox; // badan berdiri (gaya 3/4) supaya tembakan ke kepala/badan tetap kena
         Transform visual;
         SpriteRenderer sr, flashSr, shadow;
         SpriteAnim anim;
         Telegraph tele;
         string walkSheet;
+        // Skin v3 (Tools/art/import_v3.ps1): pose tunggal PPU 48 yang dianimasikan secara prosedural
+        // (ayunan langkah, condong saat ancang-ancang/menerjang, roboh saat mati). null = sprite v2 beranimasi.
+        Sprite skin;
+        float feetY, animPh, deathT;
+        bool corpsed;
+        // zombie baru (merangkak / gendut): sprite multi-frame buatan Tools/art/make_monsters.ps1
+        Sprite[] frames, atkFrames;
+        static readonly Dictionary<string, Sprite[]> skins = new Dictionary<string, Sprite[]>();
+        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); root = null; filter = default; }
+
+        static Sprite[] Skins(string id)
+        {
+            if (skins.TryGetValue(id, out var s)) return s;
+            var list = new List<Sprite>();
+            for (int i = 0; i < 32; i++)
+            {
+                string n = "v3/zs_" + id + "_" + i;
+                if (!Resources.Load<Texture2D>("Art/" + n)) break;
+                var st = Art.Strip(n, 48f, 3);
+                if (st.Length > 0) list.Add(st[0]);
+            }
+            return skins[id] = list.ToArray();
+        }
+
+        void Play(string a, float fps, bool loop = true, bool restart = false)
+        {
+            if (skin) return;
+            anim.Play(A(a), fps, loop, restart);
+        }
+
+        // Sprite v2 (Tools/art/import_v2.ps1): zwalker / zrunner / ztank, PPU 32, kaki 2 piksel dari dasar.
+        Sprite[] A(string anim) => Art.Strip("v2/z" + def.id + "_" + anim, 32f, 2);
+
+        void Face(Vector2 d)
+        {
+            if (Mathf.Abs(d.x) > 0.08f) sr.flipX = d.x < 0;
+            flashSr.flipX = sr.flipX;
+        }
 
         // ------------------------------------------------------------ pool
         public static void ResetAll(Transform parent)
@@ -61,16 +100,32 @@ namespace DeadZone
             e.rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             e.col = go.AddComponent<CircleCollider2D>();
             e.col.radius = def.radius;
+            float feet = -def.radius * 0.9f;
+            e.feetY = feet;
             e.shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
-            e.shadow.color = new Color(0, 0, 0, 0.5f);
-            e.shadow.transform.localScale = Vector3.one * (def.radius * 1.3f);
+            e.shadow.color = new Color(0, 0, 0, 0.55f);
+            e.shadow.transform.localPosition = new Vector3(0, feet, 0);
+            e.shadow.transform.localScale = new Vector3(def.radius * 1.5f, def.radius * 0.7f, 1f);
             e.visual = new GameObject("Visual").transform;
             e.visual.SetParent(go.transform, false);
-            e.sr = Art.MakeSprite("sprite", e.visual, null, Order.Enemy + (def == Balance.Tank ? 2 : 0));
+            e.visual.localPosition = new Vector3(0, feet, 0);
+            e.sr = Art.MakeSprite("sprite", e.visual, null, Order.Enemy);
             e.flashSr = Art.MakeSprite("flash", e.sr.transform, null, e.sr.sortingOrder + 1, Art.Flash);
             e.anim = e.sr.gameObject.AddComponent<SpriteAnim>();
             e.anim.target = e.sr;
-            e.walkSheet = def.id == "runner" ? "runner_run" : def.id + "_walk";
+            e.walkSheet = def.id == "runner" ? "run" : "walk";
+            var hb = new GameObject("Hurtbox");
+            hb.layer = Layers.Enemy;
+            hb.transform.SetParent(go.transform, false);
+            e.hurtbox = hb.AddComponent<BoxCollider2D>();
+            e.hurtbox.isTrigger = true;
+            e.hurtbox.size = new Vector2(def.radius * 2f + 0.15f, def.height * 0.85f);
+            e.hurtbox.offset = new Vector2(0, feet + def.height * 0.47f);
+            go.AddComponent<Billboard>().target = e.sr.transform;
+            var ds = go.AddComponent<DepthSort>();
+            ds.renderers = new[] { e.sr, e.flashSr };
+            ds.offsets = new[] { 0, 1 };
+            ds.feet = e.visual;
             return e;
         }
 
@@ -81,15 +136,32 @@ namespace DeadZone
             rb.simulated = true;
             rb.linearVelocity = Vector2.zero;
             col.enabled = true;
+            hurtbox.enabled = true;
             hp = def.hp;
             speed = def.speed * (1f + Random.Range(-Balance.SpeedVariance, Balance.SpeedVariance));
-            knockVel = Vector2.zero; flinchT = 0; flashT = 0; cooldownT = 0; alertT = -1; sidestepT = 0;
+            knockVel = Vector2.zero; flinchT = 0; flashT = 0; cooldownT = 0; alertT = -1; sidestepT = 0; hurtAnimT = 0;
             flashSr.enabled = false;
             sr.color = Color.white;
             shadow.enabled = true;
             faceDir = Random.insideUnitCircle.normalized;
             if (faceDir == Vector2.zero) faceDir = Vector2.right;
-            visual.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(faceDir.y, faceDir.x) * Mathf.Rad2Deg);
+            visual.localRotation = Quaternion.identity;
+            visual.localScale = Vector3.one;
+            visual.localPosition = new Vector3(0, feetY, 0);
+            var pool = Skins(def.id);
+            skin = pool.Length > 0 && Random.value < Balance.SkinChance ? pool[Random.Range(0, pool.Length)] : null;
+            frames = atkFrames = null;
+            if (def.id == "crawler" || def.id == "bloater")
+            {
+                float ppu = def.id == "crawler" ? 40f : 34f;
+                frames = Art.Strip("v3/monsters/" + def.id + "_walk", ppu, def.id == "crawler" ? 3 : 2);
+                atkFrames = Art.Strip("v3/monsters/" + def.id + "_attack", ppu, def.id == "crawler" ? 3 : 2);
+                skin = frames.Length > 0 ? frames[0] : null;
+            }
+            anim.enabled = !skin;
+            if (skin) sr.sprite = skin;
+            animPh = Random.value * 6f; deathT = 0; corpsed = false;
+            Face(faceDir);
             lastPos = pos; stuckT = 1f;
             groanT = Random.Range(2f, 6f);
             checkT = Random.value * 0.2f;
@@ -100,16 +172,17 @@ namespace DeadZone
                 sr.color = new Color(1, 1, 1, 0);
                 FX.I.Anim("emerge", pos, 0, 10f, Order.Vent + 1, Art.Lit);
                 AudioManager.I.Play("sfx_enemy_emerge", 0.7f, 0.1f, pos);
-                anim.Play(Art.Frames(walkSheet), 8f);
+                Play(walkSheet, 9f);
             }
             else
             {
                 state = S.Dormant;
-                anim.Play(Idle(), 2f);
+                Play("idle", 5f);
+                anim.speed = Random.Range(0.8f, 1.2f);
             }
         }
 
-        Sprite[] Idle() => def.id == "tank" ? new[] { Art.Frame("tank_walk", 0), Art.Frame("tank_walk", 1) } : Art.Frames(def.id + "_idle");
+        Sprite[] Idle() => A("idle");
 
         // ---------------------------------------------------------- aktivasi
         public static void Noise(Vector2 pos, float radius)
@@ -124,7 +197,9 @@ namespace DeadZone
             if (state != S.Dormant) return;
             state = S.Chase;
             alertT = -1;
-            if (def.id == "runner") AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f, transform.position);
+            if (def.id == "crawler") AudioManager.I.Play("sfx_crawler_hiss", 0.9f, 0.1f, transform.position);
+            else if (def.id == "bloater") AudioManager.I.Play("sfx_bloater_groan", 0.9f, 0.08f, transform.position);
+            else if (def.id == "runner") AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f, transform.position);
             else if (def.id == "tank") AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f, transform.position);
             else if (Random.value < 0.5f) AudioManager.I.Play("sfx_walker_groan", 0.7f, 0.1f, transform.position);
             if (!propagate) return;
@@ -144,7 +219,7 @@ namespace DeadZone
             var pl = Player.I;
             if (!pl) return;
             if (flashT > 0) { flashT -= dt; flashSr.enabled = flashT > 0; flashSr.sprite = sr.sprite; }
-            flinchT -= dt; cooldownT -= dt;
+            flinchT -= dt; cooldownT -= dt; hurtAnimT -= dt;
             Vector2 pos = rb.position, pp = pl.transform.position;
             float dist = Vector2.Distance(pos, pp);
             float edge = dist - def.radius - Balance.PlayerRadius;
@@ -167,15 +242,19 @@ namespace DeadZone
                     if (t <= 0) { sr.color = Color.white; state = S.Chase; }
                     break;
                 case S.Chase:
-                    anim.Play(Art.Frames(walkSheet), def.id == "runner" ? 12f : 7f);
-                    anim.speed = Mathf.Clamp(rb.linearVelocity.magnitude / Mathf.Max(0.1f, def.speed), 0.3f, 1.6f);
+                    if (hurtAnimT > 0) { Play("hurt", 22f, false); anim.speed = 1f; }
+                    else
+                    {
+                        Play(walkSheet, def.id == "runner" ? 16f : 9f);
+                        anim.speed = Mathf.Clamp(rb.linearVelocity.magnitude / Mathf.Max(0.1f, def.speed), 0.4f, 1.6f);
+                    }
                     if (rb.linearVelocity.sqrMagnitude > 0.05f) faceDir = rb.linearVelocity.normalized;
                     if (dist < 4f) faceDir = toP;
                     groanT -= dt;
                     if (groanT <= 0)
                     {
                         groanT = Random.Range(3f, 8f);
-                        AudioManager.I.Play(def.id == "runner" ? "sfx_runner_screech" : def.id == "tank" ? "sfx_tank_roar" : "sfx_walker_groan", 0.5f, 0.12f, pos);
+                        AudioManager.I.Play(def.id == "runner" ? "sfx_runner_screech" : def.id == "tank" ? "sfx_tank_roar" : def.id == "crawler" ? "sfx_crawler_hiss" : def.id == "bloater" ? "sfx_bloater_groan" : "sfx_walker_groan", 0.55f, 0.12f, pos);
                     }
                     if (!pl.Dead && edge <= def.range && cooldownT <= 0) BeginWindUp(toP);
                     break;
@@ -190,8 +269,7 @@ namespace DeadZone
                     if (t <= 0) state = S.Chase;
                     break;
             }
-            float ang = Mathf.Atan2(faceDir.y, faceDir.x) * Mathf.Rad2Deg;
-            visual.rotation = Quaternion.RotateTowards(visual.rotation, Quaternion.Euler(0, 0, ang), 540f * dt);
+            Face(faceDir);
         }
 
         void BeginWindUp(Vector2 dir)
@@ -201,7 +279,8 @@ namespace DeadZone
             lockedDir = dir;
             faceDir = dir;
             anim.speed = 1f;
-            anim.Play(Art.Frames(def.id + "_windup"), Mathf.Max(1, Art.Frames(def.id + "_windup").Length) / def.windup, false, true);
+            Face(dir);
+            if (!skin) anim.Play(A("windup"), Mathf.Max(1, A("windup").Length) / def.windup, false, true);
             if (def.id == "tank")
             {
                 tele = FX.I.Tele(0, rb.position, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, new Vector2(def.range + def.radius + 0.9f, 0), def.windup);
@@ -216,8 +295,7 @@ namespace DeadZone
             t = def.recover;
             cooldownT = def.interval;
             var pl = Player.I;
-            string atk = def.id == "tank" ? "tank_slam" : def.id + "_attack";
-            anim.Play(Art.Frames(atk), 14f, false, true);
+            Play("attack", 12f, false, true);
             if (def.id == "tank")
             {
                 AudioManager.I.Play("sfx_tank_slam", 1f, 0.05f, rb.position);
@@ -284,6 +362,7 @@ namespace DeadZone
             hp -= d.amount;
             flashT = 0.06f;
             if (def.flinch && !d.explosion) flinchT = 0.08f;
+            if (def.flinch && state == S.Chase && d.amount >= 8f) hurtAnimT = 0.2f;
             if (d.knock > 0) knockVel += d.dir.normalized * d.knock * def.knockMul * 10f;
             Vector2 p = transform.position;
             FX.I.BloodHit(p - d.dir * 0.2f, d.dir);
@@ -301,34 +380,133 @@ namespace DeadZone
             Alive.Remove(this);
             if (tele) tele.Stop();
             col.enabled = false;
+            hurtbox.enabled = false;
             rb.linearVelocity = Vector2.zero;
             rb.simulated = false;
             flashSr.enabled = false;
             shadow.enabled = false;
             sr.color = Color.white;
             Vector2 p = transform.position;
-            if (dir.sqrMagnitude > 0.01f) visual.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(-dir.y, -dir.x) * Mathf.Rad2Deg);
+            if (dir.sqrMagnitude > 0.01f) Face(-dir); // jatuh menghadap arah datangnya tembakan
             anim.speed = 1f;
-            anim.Play(Art.Frames(def.id + "_death"), 12f, false, true);
-            anim.onDone = ToCorpse;
+            if (skin) anim.onDone = null;
+            else { anim.Play(A("death"), 14f, false, true); anim.onDone = ToCorpse; }
+            if (def.id == "bloater") { BloaterBurst(p); deathT = 1f; }
             FX.I.BloodSplat(p, true);
-            AudioManager.I.Play("sfx_enemy_death", 0.7f, 0.1f, p);
+            AudioManager.I.Play(def.id == "crawler" ? "sfx_crawler_death" : "sfx_enemy_death", 0.8f, 0.1f, p);
             AudioManager.I.Play("sfx_gore_splat", 0.5f, 0.1f, p);
             if (def.id == "tank") CameraRig.I.Shake(0.06f, 0.15f);
             if (!reward) return;
             Mission.I.OnEnemyKilled(this);
-            if (Random.value < def.dropChance)
+            if (def.weaponDrop > 0 && Random.value < def.weaponDrop && Pickup.RandomWeapon(out var wid))
+                Pickup.CreateWeapon(Level.I.transform, p + Random.insideUnitCircle * 0.3f, wid, true, p);
+            else if (Random.value < def.dropChance)
+                { var k = Pickup.RandomDrop(); Pickup.Create(Level.I.transform, p + Random.insideUnitCircle * 0.3f, k, k == PickupKind.Credit ? Random.Range(5, 11) : 0, true, p); }
+        }
+
+        // Zombie gendut pecah: isi perut hijau berhamburan, melukai pemain dan zombie di sekitarnya (bisa berantai).
+        void BloaterBurst(Vector2 p)
+        {
+            FX.I.ExplosionFx(p);
+            var gore = Art.Image("v3/monsters/gore_green", 16f, new Vector2(0.5f, 0.5f));
+            if (gore) FX.I.Decal(gore, p, Random.Range(0, 360f), Order.Blood + 1, Random.Range(1.1f, 1.4f));
+            for (int i = 0; i < 6; i++) FX.I.BloodSplat(p + Random.insideUnitCircle * 1.6f, i < 2);
+            AudioManager.I.Play("sfx_bloater_burst", 1f, 0.06f, p);
+            CameraRig.I.Shake(0.22f, 0.25f);
+            Noise(p, Balance.HearRange);
+            var hits = Physics2D.OverlapCircleAll(p, Balance.BloaterBlastRadius, Layers.BlastMask);
+            var done = new HashSet<IDamageable>();
+            foreach (var c in hits)
             {
-                float r = Random.value;
-                var k = r < 0.4f ? PickupKind.Ammo : r < 0.7f ? PickupKind.Health : PickupKind.Credit;
-                Pickup.Create(Level.I.transform, p + Random.insideUnitCircle * 0.3f, k, Random.Range(5, 11), true, p);
+                var dmg = c.GetComponentInParent<IDamageable>();
+                if (dmg == null || ReferenceEquals(dmg, this) || !done.Add(dmg)) continue;
+                var dir = (Vector2)c.transform.position - p;
+                dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Random.insideUnitCircle.normalized;
+                float amount = dmg is Player ? Balance.BloaterBlastPlayer : Balance.BloaterBlastEnemy;
+                dmg.TakeDamage(new DamageInfo { amount = amount, from = p, dir = dir, knock = 1.4f, explosion = true });
             }
+        }
+
+        // Animasi prosedural untuk skin pose tunggal: titik putar di telapak kaki.
+        void LateUpdate()
+        {
+            if (!skin) return;
+            float dt = Time.deltaTime;
+            float face = sr.flipX ? -1f : 1f;
+            float tilt = 0f, sy = 1f, bob = 0f;
+            bool runner = def.id == "runner", tank = def.id == "tank";
+            bool crawler = def.id == "crawler", bloater = def.id == "bloater";
+            if (state == S.Dead && bloater) { if (!corpsed) { corpsed = true; Pool(); } return; } // hancur tanpa mayat
+            if (frames != null && frames.Length > 0 && state != S.Dead)
+            {
+                bool atk = (state == S.WindUp || state == S.Recover) && atkFrames != null && atkFrames.Length > 0;
+                float fspd = rb ? rb.linearVelocity.magnitude : 0f;
+                if (atk) sr.sprite = atkFrames[state == S.WindUp ? 0 : atkFrames.Length - 1];
+                else sr.sprite = frames[(int)(animPh * (crawler ? 1.1f : 0.8f)) % frames.Length];
+                if (crawler && fspd < 0.2f && state != S.Chase) sr.sprite = frames[0];
+            }
+            if (crawler)
+            {
+                // merayap rendah: tanpa miring/condong, hanya sedikit naik-turun
+                if (state == S.Dead)
+                {
+                    if (corpsed) return;
+                    deathT += dt;
+                    visual.localScale = new Vector3(1f, 1f - Mathf.Clamp01(deathT / 0.3f) * 0.25f, 1f);
+                    if (deathT >= 0.35f) { visual.localRotation = Quaternion.identity; ToCorpse(); }
+                    return;
+                }
+                float spd2 = rb ? rb.linearVelocity.magnitude : 0f;
+                animPh += dt * (state == S.Chase && spd2 > 0.2f ? 9f * Mathf.Clamp(spd2 / def.speed, 0.5f, 1.5f) : 1.2f);
+                float lunge = state == S.WindUp ? 0.06f : 0f;
+                visual.localRotation = Quaternion.identity;
+                visual.localScale = Vector3.one;
+                visual.localPosition = new Vector3(0, feetY + lunge, 0);
+                return;
+            }
+            if (state == S.Dead)
+            {
+                if (corpsed) return;
+                deathT += dt;
+                float k = Mathf.Clamp01(deathT / 0.42f);
+                tilt = face * 88f * k * k;            // roboh ke belakang
+                sy = 1f - 0.08f * k;
+                if (deathT >= 0.5f) { visual.localRotation = Quaternion.Euler(0, 0, tilt); ToCorpse(); return; }
+            }
+            else
+            {
+                float spd = rb ? rb.linearVelocity.magnitude : 0f;
+                bool moving = state == S.Chase && spd > 0.2f;
+                float freq = runner ? 14f : tank ? 5.5f : 7.5f;
+                animPh += dt * (moving ? freq * Mathf.Clamp(spd / Mathf.Max(0.1f, def.speed), 0.5f, 1.5f) : 1.7f);
+                if (moving)
+                {
+                    bob = Mathf.Abs(Mathf.Sin(animPh)) * (tank ? 0.07f : 0.05f);
+                    tilt = Mathf.Sin(animPh) * (runner ? 6f : 4.5f) - face * (runner ? 9f : tank ? 2f : 4f);
+                    sy = 1f - Mathf.Abs(Mathf.Cos(animPh)) * 0.035f;
+                }
+                else { tilt = Mathf.Sin(animPh) * 2.2f; sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.016f; }
+                if (state == S.WindUp) { float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup)); tilt = face * 13f * k; sy = 1f + 0.05f * k; }
+                if (state == S.Recover) { float k = Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover)); tilt = -face * 17f * k; bob = 0.04f * k; }
+                if (hurtAnimT > 0) tilt += face * 9f;
+                if (state == S.Emerge) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
+            }
+            visual.localRotation = Quaternion.Euler(0, 0, tilt);
+            visual.localScale = new Vector3(2f - sy, sy, 1f);
+            visual.localPosition = new Vector3(0, feetY + bob, 0);
         }
 
         void ToCorpse()
         {
             if (!this || !gameObject.activeSelf) return;
-            FX.I.Decal(sr.sprite, transform.position, visual.eulerAngles.z, Order.Corpse);
+            corpsed = true;
+            var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? visual.eulerAngles.z : 0f, Order.Corpse, 1f, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
+            corpse.flipX = sr.flipX;
+            Pool();
+        }
+
+        void Pool()
+        {
             gameObject.SetActive(false);
             if (!pools.TryGetValue(def.id, out var st)) pools[def.id] = st = new Stack<Enemy>();
             st.Push(this);

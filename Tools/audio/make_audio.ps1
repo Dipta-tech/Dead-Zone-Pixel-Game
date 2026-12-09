@@ -1,0 +1,51 @@
+# DEAD ZONE - generate ulang SFX & musik (asli dicadangkan di Tools/audio_original).
+# Jalankan: powershell -ExecutionPolicy Bypass -File Tools/audio/make_audio.ps1
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$src = Get-Content -Raw (Join-Path $PSScriptRoot 'Synth.cs')
+Add-Type -TypeDefinition $src -Language CSharp
+$out = Join-Path $root 'Assets/DeadZone/Resources/Audio'
+$sr = [Synth]::SR
+
+function W($name, $data) {
+    $p = Join-Path $out ($name + '.wav')
+    [Synth]::Save($p, $data, $sr)
+    Write-Host ('  ' + $name + '  ' + [Math]::Round($data.Length / $sr, 2) + ' s')
+}
+
+Write-Host 'Zombie...'
+for ($i = 1; $i -le 3; $i++) { W ('sfx_walker_groan_' + $i) ([Synth]::Groan($i - 1)) }
+W 'sfx_walker_attack' ([Synth]::Snarl())
+for ($i = 1; $i -le 2; $i++) { W ('sfx_runner_screech_' + $i) ([Synth]::Screech($i - 1)) }
+W 'sfx_tank_roar' ([Synth]::TankRoar())
+for ($i = 1; $i -le 3; $i++) { W ('sfx_enemy_death_' + $i) ([Synth]::DeathScream($i - 1)) }
+W 'sfx_crawler_hiss' ([Synth]::CrawlerHiss())
+W 'sfx_crawler_death' ([Synth]::CrawlerDeath())
+W 'sfx_bloater_groan' ([Synth]::BloaterGroan())
+W 'sfx_bloater_burst' ([Synth]::BloaterBurst())
+
+Write-Host 'Pemain...'
+for ($i = 1; $i -le 2; $i++) { W ('sfx_player_hurt_' + $i) ([Synth]::PlayerHurt($i - 1)) }
+W 'sfx_player_death' ([Synth]::PlayerDeath())
+
+Write-Host 'Senjata...'
+W 'sfx_pistol_fire' ([Synth]::Pistol())
+W 'sfx_rifle_fire' ([Synth]::Rifle())
+W 'sfx_smg_fire' ([Synth]::Smg())
+W 'sfx_shotgun_fire' ([Synth]::Shotgun())
+W 'sfx_sniper_fire' ([Synth]::Sniper())
+W 'sfx_explosion_1' ([Synth]::Explosion(11, 1.0))
+W 'sfx_explosion_2' ([Synth]::Explosion(12, 1.2))
+
+Write-Host 'Alien Induk...'
+W 'sfx_boss_roar' ([Synth]::AlienRoar(1100, 2.2))
+W 'sfx_boss_death' ([Synth]::AlienDeath())
+
+Write-Host 'Lampu jalan...'
+W 'sfx_lamp_buzz' ([Synth]::LampBuzz())
+W 'sfx_lamp_spark' ([Synth]::LampSpark())
+
+Write-Host 'Musik...'
+W 'mus_boss' ([Synth]::BossMusic())
+W 'mus_evac' ([Synth]::EvacMusic())
+Write-Host 'Selesai.'

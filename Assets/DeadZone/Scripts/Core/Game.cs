@@ -4,13 +4,14 @@ using UnityEngine;
 
 namespace DeadZone
 {
-    public enum GameState { Boot, MainMenu, Armory, Briefing, Playing, Paused, MissionComplete, GameOver, Victory }
+    public enum GameState { Boot, MainMenu, Armory, Briefing, Playing, Paused, MissionComplete, GameOver, Victory, Inventory }
 
     // Titik masuk game dan satu-satunya sumber state (GDD 27.2 GameStateManager).
     // Dibuat otomatis saat scene apa pun dimuat, jadi cukup tekan Play di SampleScene.
     public class Game : MonoBehaviour
     {
         public static Game I;
+        internal static void ResetStatics() { I = null; }
         public GameState State { get; private set; } = GameState.Boot;
         public RunState run;
         RunState snapshot;
@@ -52,8 +53,9 @@ namespace DeadZone
             LightKit.Capture();
             var rig = CameraRig.Setup();
             DontDestroyOnLoad(rig.gameObject);
+            PostFX.Setup(rig.cam);
             AudioManager.Create(transform);
-            AudioManager.I.listener = rig.transform;
+            AudioManager.I.listener = rig.ears;
             FX.Create(transform);
             worldRoot = new GameObject("World").transform;
             worldRoot.SetParent(transform, false);
@@ -147,7 +149,8 @@ namespace DeadZone
             AudioManager.I.PlayMusic("mus_mission", true);
             AudioManager.I.Ambience(true);
             UIRoot.I.ShowHUD();
-            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT");
+            HUD.I?.Banner("SIAP TEMPUR!", UIKit.Amber);
+            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT\nTAB INVENTORY  -  1-5 GANTI SENJATA  -  F SENTER  -  V KAMERA 3D/2D");
         }
 
         public void Pause()
@@ -155,6 +158,22 @@ namespace DeadZone
             if (State != GameState.Playing) return;
             SetState(GameState.Paused);
             UIRoot.I.ShowPause();
+        }
+
+        // TAB: inventory menjeda game (seperti pause) dan bisa ditutup dengan TAB/Esc.
+        public void OpenInventory()
+        {
+            if (State != GameState.Playing || !Player.I || Player.I.Dead) return;
+            SetState(GameState.Inventory);
+            AudioManager.I.Play("sfx_ui_click", 0.8f, 0f);
+            UIRoot.I.ShowInventory();
+        }
+
+        public void CloseInventory()
+        {
+            if (State != GameState.Inventory) return;
+            SetState(GameState.Playing);
+            UIRoot.I.ShowHUD();
         }
 
         public void Resume()
@@ -222,6 +241,11 @@ namespace DeadZone
                 else UIRoot.I.Back();
             }
             if (State == GameState.Briefing && (Controls.Confirm)) BeginPlay();
+            if (Controls.Inventory)
+            {
+                if (State == GameState.Playing) OpenInventory();
+                else if (State == GameState.Inventory) CloseInventory();
+            }
         }
     }
 }

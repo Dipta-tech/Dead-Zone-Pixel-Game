@@ -3,7 +3,7 @@ using UnityEngine;
 namespace DeadZone
 {
     // Semua angka gameplay dari GDD v4.0 (Bab 12–18). Ubah angka di sini untuk balancing.
-    public enum WeaponId { Pistol = 0, Shotgun = 1, Rifle = 2 }
+    public enum WeaponId { Pistol = 0, Shotgun = 1, Rifle = 2, Smg = 3, Sniper = 4 }
 
     public class WeaponDef
     {
@@ -16,6 +16,14 @@ namespace DeadZone
         public float shakeAmp, shakeTime; public int kickPx;
         public Color tracer; public float lightTime; public int shellKind;
         public int muzzleFrames; public float muzzleSize;
+        // --- aset v2 (Tools/art/import_v2.ps1): sprite senjata dipegang, pivot = grip, moncong dalam piksel dari grip
+        public string fx;          // kunci muzzle flash & suara (senjata baru memakai milik senjata lama)
+        public Vector2 gripPivot;  // pivot sprite (0..1)
+        public Vector2 muzzlePx;   // posisi moncong relatif grip (piksel, y ke atas)
+        public int pierce = 1;     // jumlah musuh yang bisa ditembus satu peluru
+        public int pickupAmmo;     // isi kotak amunisi untuk senjata ini
+        public string desc;        // keterangan di inventory
+        public string Fx => string.IsNullOrEmpty(fx) ? key : fx;
     }
 
     public class EnemyDef
@@ -25,6 +33,8 @@ namespace DeadZone
         public int credit; public float dropChance; public bool flinch;
         public float mass; public float spriteUnits; public float push;
         public Color shadowTint;
+        public float height;       // tinggi badan sprite v2 (unit) untuk hurtbox
+        public float weaponDrop;   // peluang menjatuhkan senjata yang belum dimiliki
     }
 
     public class ShopItem
@@ -38,7 +48,7 @@ namespace DeadZone
         // ---------------------------------------------------------- pemain
         public const float PlayerHP = 100f, ArmorCapBase = 50f, WalkSpeed = 4f, SprintSpeed = 6f, Accel = 70f;
         public const float Invuln = 0.5f, GrenadeRange = 8f, SprintSpread = 4f, PlayerRadius = 0.45f;
-        public const int StartGrenades = 3, MaxGrenades = 9;
+        public const int StartGrenades = 5, MaxGrenades = 30, GrenadePickup = 3;
         public const float GrenadeCooldown = 0.6f, GrenadeFlight = 0.45f, GrenadeFuse = 1.2f;
         public const float SwitchTime = 0.25f, InputBuffer = 0.1f, AutoReloadDelay = 0.15f;
 
@@ -46,44 +56,81 @@ namespace DeadZone
         public static readonly WeaponDef[] Weapons =
         {
             new WeaponDef { id = WeaponId.Pistol, name = "PISTOL", key = "pistol", auto = false, damage = 20, pellets = 1, rate = 3, mag = 12,
-                startReserve = -1, maxReserve = -1, reload = 1.2f, range = 14, spread = 1.5f, knock = 0.15f,
+                startReserve = 200, maxReserve = 400, reload = 1.2f, range = 14, spread = 1.5f, knock = 0.15f,
                 shakeAmp = 0.04f, shakeTime = 0.06f, kickPx = 1, tracer = new Color(0.95f, 0.69f, 0.2f), lightTime = 0.05f,
-                shellKind = 0, muzzleFrames = 3, muzzleSize = 1f },
+                shellKind = 0, muzzleFrames = 3, muzzleSize = 1f,
+                gripPivot = new Vector2(0.203f, 0.432f), muzzlePx = new Vector2(23, 7), pickupAmmo = 40,
+                desc = "SENJATA CADANGAN. MULAI DENGAN 200 PELURU." },
             new WeaponDef { id = WeaponId.Shotgun, name = "SHOTGUN", key = "shotgun", auto = true, damage = 10, pellets = 8, rate = 1, mag = 6,
-                startReserve = 36, maxReserve = 60, reload = 2.0f, range = 7, spread = 1.5f, cone = 24, knock = 0.35f,
+                startReserve = 36, maxReserve = 200, reload = 2.0f, range = 7, spread = 1.5f, cone = 24, knock = 0.35f,
                 shakeAmp = 0.12f, shakeTime = 0.10f, kickPx = 2, tracer = new Color(1f, 0.88f, 0.54f), lightTime = 0.07f,
-                shellKind = 1, muzzleFrames = 3, muzzleSize = 1.5f },
+                shellKind = 1, muzzleFrames = 3, muzzleSize = 1.5f,
+                gripPivot = new Vector2(0.295f, 0.472f), muzzlePx = new Vector2(45, 5), pickupAmmo = 14,
+                desc = "8 PELLET. MEMBELAH HORDE DI JARAK DEKAT." },
             new WeaponDef { id = WeaponId.Rifle, name = "RIFLE", key = "rifle", auto = true, damage = 12, pellets = 1, rate = 9, mag = 30,
-                startReserve = 150, maxReserve = 300, reload = 1.8f, range = 18, spread = 3f, knock = 0.10f,
+                startReserve = 150, maxReserve = 600, reload = 1.8f, range = 18, spread = 3f, knock = 0.10f,
                 shakeAmp = 0.03f, shakeTime = 0.05f, kickPx = 1, tracer = new Color(0.95f, 0.55f, 0.2f), lightTime = 0.04f,
-                shellKind = 2, muzzleFrames = 2, muzzleSize = 1f },
+                shellKind = 2, muzzleFrames = 2, muzzleSize = 1f,
+                gripPivot = new Vector2(0.311f, 0.396f), muzzlePx = new Vector2(43, 8), pickupAmmo = 60,
+                desc = "SENAPAN SERBU OTOMATIS. ANDAL DI SEMUA JARAK." },
+            new WeaponDef { id = WeaponId.Smg, name = "SMG", key = "smg", fx = "rifle", auto = true, damage = 8, pellets = 1, rate = 13, mag = 35,
+                startReserve = 105, maxReserve = 280, reload = 1.4f, range = 12, spread = 5f, knock = 0.06f,
+                shakeAmp = 0.025f, shakeTime = 0.04f, kickPx = 1, tracer = new Color(1f, 0.75f, 0.35f), lightTime = 0.03f,
+                shellKind = 0, muzzleFrames = 2, muzzleSize = 0.8f,
+                gripPivot = new Vector2(0.343f, 0.404f), muzzlePx = new Vector2(32, 7), pickupAmmo = 70,
+                desc = "13 TEMBAKAN/DTK. RINGAN TAPI KURANG AKURAT." },
+            new WeaponDef { id = WeaponId.Sniper, name = "SNIPER", key = "sniper", fx = "shotgun", auto = false, damage = 95, pellets = 1, rate = 0.9f, mag = 5,
+                startReserve = 15, maxReserve = 120, reload = 2.4f, range = 26, spread = 0.3f, knock = 0.6f,
+                shakeAmp = 0.14f, shakeTime = 0.12f, kickPx = 3, tracer = new Color(0.75f, 0.95f, 1f), lightTime = 0.08f,
+                shellKind = 2, muzzleFrames = 3, muzzleSize = 1.2f,
+                gripPivot = new Vector2(0.273f, 0.225f), muzzlePx = new Vector2(44, 6), pierce = 4, pickupAmmo = 10,
+                desc = "95 DAMAGE, PELURU MENEMBUS 4 MUSUH. LAMBAT." },
         };
+
+        public const float GunPPU = 56f; // kerapatan piksel sprite senjata v2
+        public const float SkinChance = 0.82f;     // peluang zombie memakai skin v3 (sisanya sprite v2 beranimasi)
+        public const float EvacHold = 60f;                     // detik bertahan setelah memanggil helikopter (sebelum heli mulai datang)
+        public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
+        public const int HordeBase = 22, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota
+        public const float AmbushMul = 1.6f;                   // pengali jumlah zombie penyergapan
 
         // --------------------------------------------------------- ledakan
         public const float ExplRadius = 3f, ExplCenter = 120f, ExplEdge = 40f, ChainDelay = 0.15f, BarrelHP = 20f, SelfDamageMul = 1f;
 
         // ----------------------------------------------------------- musuh
         public static readonly EnemyDef Walker = new EnemyDef { id = "walker", hp = 40, speed = 1.6f, damage = 8, windup = 0.25f, interval = 1.0f,
-            recover = 0.3f, range = 0.9f, radius = 0.40f, knockMul = 1f, credit = 10, dropChance = 0.08f, flinch = true, mass = 1, spriteUnits = 2, push = 0 };
+            recover = 0.3f, range = 0.9f, radius = 0.40f, knockMul = 1f, credit = 10, dropChance = 0.22f, flinch = true, mass = 1, spriteUnits = 2, push = 0, height = 1.75f, weaponDrop = 0.03f };
         public static readonly EnemyDef Runner = new EnemyDef { id = "runner", hp = 25, speed = 3.8f, damage = 6, windup = 0.15f, interval = 0.8f,
-            recover = 0.2f, range = 0.8f, radius = 0.35f, knockMul = 1f, credit = 15, dropChance = 0.08f, flinch = true, mass = 0.8f, spriteUnits = 2, push = 0 };
+            recover = 0.2f, range = 0.8f, radius = 0.35f, knockMul = 1f, credit = 15, dropChance = 0.22f, flinch = true, mass = 0.8f, spriteUnits = 2, push = 0, height = 1.62f, weaponDrop = 0.04f };
         public static readonly EnemyDef Tank = new EnemyDef { id = "tank", hp = 220, speed = 1.2f, damage = 28, windup = 0.8f, interval = 2.0f,
-            recover = 0.6f, range = 1.2f, radius = 0.75f, knockMul = 0.3f, credit = 60, dropChance = 0.35f, flinch = false, mass = 6, spriteUnits = 3, push = 2f };
+            recover = 0.6f, range = 1.2f, radius = 0.75f, knockMul = 0.3f, credit = 60, dropChance = 0.8f, flinch = false, mass = 6, spriteUnits = 3, push = 2f, height = 2.35f, weaponDrop = 0.4f };
+
+        // zombie merangkak berambut panjang: rendah (susah dilihat), cepat merayap
+        public static readonly EnemyDef Crawler = new EnemyDef { id = "crawler", hp = 32, speed = 2.6f, damage = 9, windup = 0.22f, interval = 0.9f,
+            recover = 0.3f, range = 0.8f, radius = 0.36f, knockMul = 1f, credit = 20, dropChance = 0.22f, flinch = true, mass = 0.7f, spriteUnits = 2, push = 0, height = 0.8f, weaponDrop = 0.03f };
+        // zombie gendut: lambat, tebal, MELEDAK saat mati (melukai pemain & zombie di dekatnya)
+        public static readonly EnemyDef Bloater = new EnemyDef { id = "bloater", hp = 75, speed = 1.35f, damage = 14, windup = 0.6f, interval = 1.4f,
+            recover = 0.6f, range = 1.0f, radius = 0.62f, knockMul = 0.5f, credit = 30, dropChance = 0.4f, flinch = false, mass = 3, spriteUnits = 2, push = 1f, height = 1.6f, weaponDrop = 0.05f };
+        public const float BloaterBlastRadius = 2.8f, BloaterBlastPlayer = 22f, BloaterBlastEnemy = 70f;
 
         public const float SightRange = 9f, HearRange = 12f, AlertRadius = 4f, AlertDelay = 0.2f;
         public const float DirectChaseRange = 6f, SpeedVariance = 0.10f;
         public const float SeparationRadius = 0.8f, SeparationWeight = 1.2f;
 
         // ------------------------------------------------------------ boss
-        public const float BossHP = 1800f, BossWalk = 2.2f, BossCharge = 7.0f, BossRadius = 1.6f, BossCooldown = 2.5f, BossCooldownP3 = 2.0f;
-        public const float BossPunchDmg = 30f, BossPunchRadius = 3.2f, BossPunchWind = 0.5f, BossPunchRecover = 0.6f, BossPunchPush = 1.5f;
-        public const float BossChargeWind = 0.9f, BossChargeWind2 = 0.6f, BossChargeMax = 14f, BossChargeDmg = 30f, BossChargePush = 3f, BossStun = 1.5f, BossChargeRecover = 0.8f;
-        public const float BossSlamDmg = 40f, BossSlamRadius = 3f, BossSlamWind = 1.0f, BossSlamPush = 2.5f, BossSlamRecover = 0.8f;
-        public const float BossIntro = 2.0f, BossPhaseTime = 1.5f, BossP3Speed = 1.15f;
+        public const float BossHP = 8000f, BossWalk = 2.6f, BossCharge = 8.5f, BossRadius = 1.9f, BossCooldown = 1.8f, BossCooldownP3 = 1.2f;
+        public const float BossPunchDmg = 35f, BossPunchRadius = 3.8f, BossPunchWind = 0.5f, BossPunchRecover = 0.6f, BossPunchPush = 1.5f;
+        public const float BossChargeWind = 0.9f, BossChargeWind2 = 0.6f, BossChargeMax = 14f, BossChargeDmg = 35f, BossChargePush = 3f, BossStun = 1.0f, BossChargeRecover = 0.8f;
+        public const float BossSlamDmg = 45f, BossSlamRadius = 3.6f, BossSlamWind = 1.0f, BossSlamPush = 2.5f, BossSlamRecover = 0.8f;
+        public const float BossIntro = 2.0f, BossPhaseTime = 1.5f, BossP3Speed = 1.25f;
+        public const float BossSummonEvery = 14f, BossSummonEveryP3 = 9f; // panggil pasukan berkala di fase 2-3
+        public const float BossSummonMul = 1.6f; // jumlah pasukan saat ganti fase x1,6
         public const int BossCredit = 500;
 
         // ------------------------------------------------- pickup & spawn
-        public const float PickupHealth = 30, PickupArmor = 20; public const int PickupShotgun = 6, PickupRifle = 30;
+        public const float PickupHealth = 30, PickupArmor = 20, PickupBigHealth = 60; public const int PickupShotgun = 6, PickupRifle = 30;
+        public const int LootBase = 30, LootPerMission = 5; // item acak yang disebar di peta per misi
+        public const float LootMinDistStart = 5f, LootSpacing = 3f;
         public const int EnemyCap = 40, AmbushAlive = 12, DecalCap = 200;
         public const float SpawnInterval = 0.6f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
 
@@ -121,6 +168,7 @@ namespace DeadZone
     {
         public const int Floor = -100, Track = -98, Shadow = -97, FloorDecor = -96, Scorch = -92, Blood = -90, Corpse = -85, Vent = -84,
             Telegraph = -70, Extraction = -95, Pickup = -50, Prop = -40, CharShadow = -30, Enemy = 0, Boss = 5, Player = 10,
-            Fx = 50, Tracer = 45, Door = 95, Cover = 90, Wall = 100, Overhead = 110;
+            Fx = 50, Tracer = 45, Door = -55, Cover = -62, Wall = -60, Overhead = 110;
+        // Kota: gedung/fasad digambar di BAWAH karakter (karakter berdiri di depan fasad), lampu jalan & asap di atas.
     }
 }
