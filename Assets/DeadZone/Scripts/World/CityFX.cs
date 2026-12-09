@@ -329,6 +329,20 @@ namespace DeadZone
         }
     }
 
+    // Mode 3D: area gedung sendiri ikut gelap terhadap senter (atap tidak tersorot dari jalan);
+    // mode 2D: seperti semula (dinding/fasad 2D tetap tersorot).
+    public class ShadowSelfSync : MonoBehaviour
+    {
+        bool? last;
+        void LateUpdate()
+        {
+            bool on = View.On;
+            if (last == on) return;
+            last = on;
+            foreach (var sc in GetComponentsInChildren<ShadowCaster2D>(true)) sc.selfShadows = on;
+        }
+    }
+
     // ================================================ DEBU DI SOROTAN SENTER
     // Partikel debu bermaterial Lit di depan pemain: hanya terlihat saat terkena cahaya,
     // sehingga sorot senter tampak "berasap" / volumetrik.

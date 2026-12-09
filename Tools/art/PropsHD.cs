@@ -213,4 +213,106 @@ public static class PropsHD
         };
         return Render(64, 64, f);
     }
+
+    // ================================================================ GERBANG PAGAR 3D (tampak depan, berdiri)
+    // kind 0 = pagar kawat (chain-link) tembus pandang, 1 = gerbang baja merah, 2 = gerbang baja biru.
+    // Satu panel = 1 sel lebar (128 px) x 2 unit tinggi (256 px). Dipasang berdiri dan diayun buka-tutup.
+    public static Cv GatePanel(int kind)
+    {
+        const int W = 128, Hh = 256;
+        Shader f = (double px, double py, out double r, out double g, out double b, out double a) =>
+        {
+            r = g = b = 0; a = 1;
+            double y = Hh - py;                              // 0 = tanah, naik ke atas
+            // pipa logam: rangka kiri/kanan, rel bawah/tengah/atas
+            Func<double, double, double, double> tube = (d, rad, dummy) => Math.Abs(d) < rad ? Math.Sqrt(1 - (d / rad) * (d / rad)) : -1;
+            double best = -1, axisLight = 0;
+            double t1 = tube(px - 6, 6, 0); if (t1 >= 0 && y > 4 && y < 250) { best = t1; axisLight = -(px - 6) / 6; }
+            double t2 = tube(px - (W - 6), 6, 0); if (t2 >= 0 && y > 4 && y < 250 && t2 > best) { best = t2; axisLight = -(px - (W - 6)) / 6; }
+            foreach (double ry in kind == 0 ? new double[] { 10, 128, 244 } : new double[] { 10, 140, 244 })
+            {
+                double t3 = tube(y - ry, 5, 0);
+                if (t3 >= 0 && t3 > best) { best = t3; axisLight = (y - ry) / 5; }
+            }
+            if (best >= 0)
+            {
+                double cr, cg, cb;
+                if (kind == 0) { cr = 150; cg = 156; cb = 160; } else if (kind == 1) { cr = 165; cg = 36; cb = 30; } else { cr = 34; cg = 70; cb = 165; }
+                double li = 0.45 + 0.55 * best + 0.25 * axisLight;
+                double sp = Math.Pow(Math.Max(0, best * 0.8 + axisLight * 0.5), 12) * 0.6;
+                double rust = Fbm(px * 0.2, py * 0.2, kind * 13 + 5);
+                if (rust > 0.66) Mix(ref cr, ref cg, ref cb, 110, 70, 40, (rust - 0.66) * 2.5);
+                r = Math.Min(255, cr * li + 255 * sp); g = Math.Min(255, cg * li + 250 * sp); b = Math.Min(255, cb * li + 240 * sp);
+                return true;
+            }
+            if (px < 3 || px > W - 3 || y < 4 || y > 250) return false;
+            if (kind == 0)
+            {
+                // anyaman kawat diagonal (tembus pandang di lubang)
+                double u = (px + y) / 11.0, v = (px - y) / 11.0;
+                double du = Math.Abs(u - Math.Round(u)), dv = Math.Abs(v - Math.Round(v));
+                double wire = Math.Min(du, dv);
+                if (wire > 0.13) return false;
+                double k = 1 - wire / 0.13;
+                double over = du < dv ? (Math.Round(v) % 2 == 0 ? 1 : 0.8) : (Math.Round(u) % 2 == 0 ? 0.8 : 1);
+                double li = (0.55 + 0.45 * k) * over;
+                r = 175 * li; g = 180 * li; b = 185 * li; a = Math.Min(1, 0.4 + k);
+                if (Fbm(px * 0.15, py * 0.15, 9) > 0.7) { r *= 0.7; g *= 0.6; b *= 0.5; }
+                // papan peringatan kecil di tengah
+                if (Math.Abs(px - 64) < 22 && Math.Abs(y - 180) < 14) { r = 225; g = 200; b = 40; a = 1; if (Math.Abs(y - 180) > 11 || Math.Abs(px - 64) > 19) { r = g = b = 30; } else if (Math.Abs((px - 64) / 3.0 - Math.Round((px - 64) / 3.0)) < 0.25 && Math.Abs(y - 180) < 3) { r = g = b = 30; } }
+                return true;
+            }
+            // gerbang baja: atas jeruji, bawah panel penuh dengan strip peringatan
+            double cr2 = kind == 1 ? 150 : 30, cg2 = kind == 1 ? 32 : 62, cb2 = kind == 1 ? 26 : 150;
+            if (y > 140)
+            {
+                double bx = (px - 3) % 17;
+                if (bx > 5) return false;
+                double n = Math.Sqrt(Math.Max(0, 1 - Math.Pow((bx - 2.5) / 2.5, 2)));
+                double li = 0.4 + 0.6 * n - 0.2 * (bx - 2.5) / 2.5;
+                r = cr2 * li; g = cg2 * li; b = cb2 * li;
+                if (y > 228 && y < 238) { r = g = b = 0; return false; }
+                return true;
+            }
+            {
+                double li = 0.75 + 0.15 * Math.Sin(px / 128.0 * Math.PI) - 0.25 * Math.Max(0, (20 - y) / 20);
+                double rib = (px - 3) % 21; if (rib < 3) li *= 1.18; else if (rib < 5) li *= 0.75;
+                r = cr2 * li; g = cg2 * li; b = cb2 * li;
+                if (y > 22 && y < 46)
+                {
+                    bool st = ((int)Math.Floor((px + y) / 12.0)) % 2 == 0;
+                    if (st) { r = 230 * li; g = 190 * li; b = 30 * li; } else { r = g = b = 25; }
+                }
+                double scr = Fbm(px * 0.3, py * 0.08, kind * 7 + 1);
+                if (scr > 0.72) Mix(ref r, ref g, ref b, 120, 110, 100, 0.5);
+                double rust = Fbm(px * 0.12, py * 0.12, kind * 3 + 2) + Math.Max(0, (30 - y) / 60);
+                if (rust > 0.7) Mix(ref r, ref g, ref b, 100, 55, 30, (rust - 0.7) * 2);
+                return true;
+            }
+        };
+        return Render(W, Hh, f);
+    }
+
+    // tiang engsel (beton/baja) dengan tutup di atas
+    public static Cv GatePost()
+    {
+        const int W = 32, Hh = 288;
+        Shader f = (double px, double py, out double r, out double g, out double b, out double a) =>
+        {
+            r = g = b = 0; a = 1;
+            double y = Hh - py;
+            double u = (px - 16) / 11.0;
+            if (y > 272) { u = (px - 16) / 14.0; if (Math.Abs(u) > 1 || y > 286) return false; }
+            if (Math.Abs(u) > 1) return false;
+            double n = Math.Sqrt(1 - u * u);
+            double li = 0.35 + 0.65 * Math.Max(0, -0.55 * u + 0.83 * n);
+            double sp = Math.Pow(Math.Max(0, -0.35 * u + 0.94 * n), 20) * 0.5;
+            r = 95 * li + 255 * sp; g = 98 * li + 250 * sp; b = 102 * li + 240 * sp;
+            if (y > 268 && y < 273) { r *= 0.5; g *= 0.5; b *= 0.5; }
+            if (Fbm(px * 0.3, py * 0.06, 3) > 0.68) { r *= 0.8; g *= 0.65; b *= 0.5; }
+            r = Math.Min(255, r); g = Math.Min(255, g); b = Math.Min(255, b);
+            return true;
+        };
+        return Render(W, Hh, f);
+    }
 }

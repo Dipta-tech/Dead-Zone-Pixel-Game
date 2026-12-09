@@ -63,4 +63,9 @@ $g = New-Object 'System.Collections.Generic.List[Cv]'; $g.Add([PropsHD]::Grenade
 Save-Hd ([HD]::Pack($g, $false)) "grenade.png"; Write-Host "  grenade (native HD)"
 Save-At ([HD]::Pack1([PropsHD]::OilDrum($false), $false)) "v3\city\oildrum0.png"
 Save-At ([HD]::Pack1([PropsHD]::OilDrum($true), $false)) "v3\city\oildrum1.png"; Write-Host "  oildrum (native HD)"
+# gerbang pagar 3D (berdiri, diayun buka-tutup): 0 kawat, 1 merah, 2 biru + tiang engsel
+for ($k = 0; $k -lt 3; $k++) { Save-At ([HD]::Pack1([PropsHD]::GatePanel($k), $false)) "v3\city\gate3d_$k.png" }
+Save-At ([HD]::Pack1([PropsHD]::GatePost(), $false)) "v3\city\gate3d_post.png"; Write-Host "  gate3d (native HD)"
 "Selesai: $script:n gambar HD"
+# animasi jalan zombie dibuat dari pose HD di atas
+& (Join-Path $here "make_zombie_walk.ps1")

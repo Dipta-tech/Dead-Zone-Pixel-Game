@@ -133,9 +133,11 @@ namespace DeadZone
             if (ears) ears.position = new Vector3(focus.x, focus.y, 0);
         }
 
+        static readonly int CotId = Shader.PropertyToID("_DZCot");
         void LateUpdate()
         {
             View.Active = target && Level.I;
+            Shader.SetGlobalFloat(CotId, View.On ? 1f / Mathf.Tan(View.TiltDeg * Mathf.Deg2Rad) : 0f);
             if (Controls.ToggleView && Game.I && Game.I.State == GameState.Playing)
             {
                 View.Tilted = !View.Tilted;

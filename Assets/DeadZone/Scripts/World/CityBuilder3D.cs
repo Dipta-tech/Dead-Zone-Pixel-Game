@@ -24,6 +24,7 @@ namespace DeadZone
             public readonly List<Vector3> v = new List<Vector3>();
             public readonly List<Vector3> n = new List<Vector3>();
             public readonly List<Vector2> uv = new List<Vector2>();
+            public readonly List<Vector2> an = new List<Vector2>();   // titik tanah untuk cahaya 2D (shader DZBuilding3D)
             public readonly List<Color> c = new List<Color>();
             public readonly List<int> t = new List<int>();
 
@@ -42,8 +43,19 @@ namespace DeadZone
                 uv.Add(u0); uv.Add(u1); uv.Add(u2); uv.Add(u3);
                 c.Add(c0); c.Add(c1); c.Add(c2); c.Add(c3);
                 for (int i = 0; i < 4; i++) n.Add(normal);
+                an.Add(Anchor(p0, normal)); an.Add(Anchor(p1, normal)); an.Add(Anchor(p2, normal)); an.Add(Anchor(p3, normal));
                 t.Add(b); t.Add(b + 1); t.Add(b + 2);
                 t.Add(b); t.Add(b + 2); t.Add(b + 3);
+            }
+
+            // Fasad condong: turun sepanjang sumbu tegak kamera ke kakinya, lalu sedikit ke depan (di luar
+            // bayangan gedung sendiri). Dinding samping: sedikit keluar dari dinding. Atap: tepat di bawahnya.
+            static Vector2 Anchor(Vector3 p, Vector3 nrm)
+            {
+                if (nrm.z < -0.95f) return new Vector2(p.x, p.y);
+                if (Mathf.Abs(nrm.x) > 0.5f) return new Vector2(p.x + nrm.x * 0.08f, p.y);
+                float cot = 1f / Mathf.Tan(View.TiltDeg * Mathf.Deg2Rad);
+                return new Vector2(p.x, p.y + p.z * cot - 0.08f);
             }
         }
 
@@ -248,7 +260,7 @@ namespace DeadZone
             var go = new GameObject(name);
             go.transform.SetParent(root, false);
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
-            mesh.SetVertices(b.v); mesh.SetNormals(b.n); mesh.SetUVs(0, b.uv); mesh.SetColors(b.c); mesh.SetTriangles(b.t, 0);
+            mesh.SetVertices(b.v); mesh.SetNormals(b.n); mesh.SetUVs(0, b.uv); mesh.SetUVs(1, b.an); mesh.SetColors(b.c); mesh.SetTriangles(b.t, 0);
             mesh.RecalculateBounds();
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();

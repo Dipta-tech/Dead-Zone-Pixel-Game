@@ -36,6 +36,7 @@ Shader "DeadZone/Building3D"
                 float3 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
                 float3 normal     : NORMAL;
+                float2 anchor     : TEXCOORD1;   // titik tanah (xy dunia) tempat cahaya 2D diambil
                 half4 color       : COLOR;
             };
 
@@ -67,7 +68,9 @@ Shader "DeadZone/Building3D"
                 o.posWS = TransformObjectToWorld(input.positionOS);
                 o.positionCS = TransformWorldToHClip(o.posWS);
                 o.uv = input.uv;
-                o.lightingUV = half2(ComputeScreenPos(o.positionCS / o.positionCS.w).xy);
+                // cahaya diambil di titik tanah milik permukaan ini (kaki fasad, bawah atap, depan dinding samping)
+                float4 gcs = TransformWorldToHClip(float3(input.anchor, 0.0));
+                o.lightingUV = half2(ComputeScreenPos(gcs / gcs.w).xy);
                 o.color = input.color * _Color;
                 return o;
             }

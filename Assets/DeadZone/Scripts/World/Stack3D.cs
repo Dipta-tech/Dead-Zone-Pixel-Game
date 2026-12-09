@@ -46,7 +46,7 @@ namespace DeadZone
                 go.transform.localPosition = new Vector3(0f, 0f, -height * k / sz);
                 var l = go.AddComponent<SpriteRenderer>();
                 l.sortingLayerID = sr.sortingLayerID;
-                l.sharedMaterial = sr.sharedMaterial;
+                l.sharedMaterial = sr.sharedMaterial == Art.Lit ? Art.LitDown : sr.sharedMaterial;
                 l.sprite = sr.sprite;
                 st.layers[i] = l;
                 // sisi bawah gelap (bayangan kontak), makin ke atas makin terang; lapisan teratas = warna asli
@@ -72,7 +72,8 @@ namespace DeadZone
                 l.enabled = on;
                 if (!on) continue;
                 if (l.sprite != baseSr.sprite) l.sprite = baseSr.sprite;
-                if (l.sharedMaterial != baseSr.sharedMaterial) l.sharedMaterial = baseSr.sharedMaterial;
+                var want = baseSr.sharedMaterial == Art.Lit ? Art.LitDown : baseSr.sharedMaterial;
+                if (l.sharedMaterial != want) l.sharedMaterial = want;
                 l.flipX = baseSr.flipX; l.flipY = baseSr.flipY;
                 float s = shade[i];
                 l.color = new Color(c.r * s, c.g * s, c.b * s, c.a);

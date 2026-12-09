@@ -204,3 +204,21 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Efek & item lama** (ledakan, muzzle flash, darah, selongsong, telegraph, debu, peti, kartu akses) sekarang punya versi HD di `Resources/Art/hd/`.
 - **Kendaraan, helikopter, tank, dan props kota** dibuat ulang dengan upscaler tajam (`HD.UpSharp`). Versi sebelumnya disimpan di `Tools/city_hd_prev/`.
 - Semua dibuat ulang lewat `Tools/art/make_chars_hd.ps1` dan `Tools/art/make_city.ps1`.
+
+## Update: animasi zombie, gerbang pagar 3D, bayangan senter
+
+- **Animasi jalan zombie** (`Tools/art/Walk.cs`, `Tools/art/make_zombie_walk.ps1`):
+  - Semua 31 skin zombie biasa, runner, dan tank sekarang punya siklus jalan 12 frame. Kaki melangkah bergantian, badan naik-turun.
+  - Dibuat otomatis dari pose tunggal: kaki dipisah lewat celah di antara kaki, lalu diayun dari pinggul.
+  - Hasil: `Resources/Art/hd/v3/zs_*_walk.png`.
+- **Gerbang pagar 3D** (`PropsHD.GatePanel/GatePost`, `Door.Build3D`):
+  - Di mode 3D, pintu antar area jadi gerbang berdiri dengan 2 daun berengsel di tiang.
+  - Gerbang berayun membuka menjauhi pemain, lalu menutup lagi.
+  - Jenisnya: pagar kawat (pintu biasa), gerbang baja merah (kartu LV 1), dan biru (kartu LV 2).
+  - Mode 2D tetap memakai pintu geser lama.
+- **Bayangan senter**:
+  - Sumber senter di mode 3D sekarang di posisi badan pemain (sebelumnya ±0,9 unit di depan kaki, bisa masuk ke tembok).
+  - Fasad, dinding samping, dan atap gedung 3D mengambil cahaya dari titik tanahnya sendiri (shader `DZBuilding3D`, UV2).
+  - Karakter memakai shader `DZSpriteStand`, jadi cahaya diambil di tanah di bawah tiap piksel. Mobil, peti, dan gerbang mengambil cahaya tepat di bawahnya.
+  - Caster bayangan gedung digabung dan sedikit ditumpuk supaya tidak ada garis cahaya bocor.
+  - Atap tidak ikut tersorot senter dari jalan.

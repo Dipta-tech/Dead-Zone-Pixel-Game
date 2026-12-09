@@ -11,7 +11,7 @@ namespace DeadZone
     {
         static readonly Dictionary<string, Sprite[]> cache = new Dictionary<string, Sprite[]>();
         static Material lit, unlit, flash, additive;
-        internal static void ResetStatics() { cache.Clear(); hdSprites.Clear(); lit = unlit = flash = additive = null; }
+        internal static void ResetStatics() { cache.Clear(); hdSprites.Clear(); lit = unlit = flash = additive = null; litStand = litDown = null; }
 
         // Versi HD (Tools/art/make_chars_hd.ps1) di Resources/Art/hd/<nama> dipakai bila ada.
         static readonly Dictionary<Sprite, float> hdSprites = new Dictionary<Sprite, float>(); // sprite HD -> faktor skala
@@ -193,6 +193,37 @@ namespace DeadZone
                     if (!lit) lit = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Lit-Default"));
                 }
                 return lit;
+            }
+        }
+
+        // Lit untuk sprite berdiri (billboard): cahaya/bayangan 2D diambil di tanah di bawah piksel.
+        static Material litStand;
+        public static Material LitStand
+        {
+            get
+            {
+                if (!litStand)
+                {
+                    var sh = Resources.Load<Shader>("Shaders/DZSpriteStand");
+                    if (!sh) sh = Shader.Find("DeadZone/SpriteLitStand");
+                    litStand = sh && sh.isSupported ? new Material(sh) { name = "DZSpriteLitStand" } : Lit;
+                }
+                return litStand;
+            }
+        }
+        // sama, tapi cahaya diambil tepat di bawah (benda tegak / bertumpuk: gerbang, mobil, peti)
+        static Material litDown;
+        public static Material LitDown
+        {
+            get
+            {
+                if (!litDown)
+                {
+                    var st = LitStand;
+                    if (st == Lit) litDown = Lit;
+                    else { litDown = new Material(st) { name = "DZSpriteLitDown" }; litDown.SetFloat("_Vertical", 1f); }
+                }
+                return litDown;
             }
         }
 

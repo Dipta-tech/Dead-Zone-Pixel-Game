@@ -305,6 +305,10 @@ namespace DeadZone
             torchAng = Mathf.SmoothDampAngle(torchAng, target, ref torchVel, 0.06f);
             float sway = Moving ? Mathf.Sin(walkPh * 0.5f) * 2.2f : Mathf.Sin(Time.time * 0.9f) * 0.6f;
             torch.transform.rotation = Quaternion.Euler(0, 0, torchAng + sway);
+            // Mode 3D: cahaya 2D hidup di bidang tanah. Sumber senter harus di tanah tempat pemain berdiri
+            // (pusat collider, selalu di luar tembok), sedikit ke depan bidikan - bukan di "bahu" sprite yang
+            // di dunia jatuh ~0,9 unit di belakang/di dalam gedung dan membuat bayangan berantakan.
+            torch.transform.localPosition = View.On ? (Vector3)(aimDir * 0.12f) : (Vector3)Shoulder;
             spill.transform.localPosition = torch.transform.localPosition;
             spill.transform.rotation = torch.transform.rotation;
 

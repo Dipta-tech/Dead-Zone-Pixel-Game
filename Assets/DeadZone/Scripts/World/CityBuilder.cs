@@ -280,8 +280,13 @@ namespace DeadZone
             var root = new GameObject("BuildingShadows").transform;
             root.SetParent(parent, false);
             root.gameObject.AddComponent<CompositeShadowCaster2D>();
+            root.gameObject.AddComponent<ShadowSelfSync>();
+            // persegi per baris dikumpulkan dulu, lalu yang bertumpuk tepat (x sama, sel penuh) digabung vertikal
+            var open = new Dictionary<long, Rect>();
+            var done = new List<Rect>();
             for (int y = 0; y < H; y++)
             {
+                var rowRects = new List<Rect>();
                 int runX = -1; float runY = 0, runH = 0;
                 for (int x = 0; x <= W; x++)
                 {
@@ -294,12 +299,26 @@ namespace DeadZone
                     }
                     if (runX >= 0 && (!has || yy != runY || hh != runH))
                     {
-                        ShadowKit.Rect(root, new Rect(runX, runY, x - runX, runH));
+                        rowRects.Add(new Rect(runX, runY, x - runX, runH));
                         runX = -1;
                     }
                     if (has && runX < 0) { runX = x; runY = yy; runH = hh; }
                 }
+                var next = new Dictionary<long, Rect>();
+                foreach (var r in rowRects)
+                {
+                    long key = ((long)Mathf.RoundToInt(r.xMin) << 20) | (long)Mathf.RoundToInt(r.xMax);
+                    // sambung ke persegi baris sebelumnya bila lebarnya sama & bersentuhan
+                    if (open.TryGetValue(key, out var prev) && Mathf.Abs(prev.yMax - r.yMin) < 0.001f)
+                    { open.Remove(key); next[key] = Rect.MinMaxRect(prev.xMin, prev.yMin, r.xMax, r.yMax); }
+                    else next[key] = r;
+                }
+                foreach (var kv in open) done.Add(kv.Value);
+                open = next;
             }
+            foreach (var kv in open) done.Add(kv.Value);
+            const float pad = 0.03f; // tumpang tindih kecil: menutup celah cahaya di antara caster yang bersebelahan
+            foreach (var r in done) ShadowKit.Rect(root, Rect.MinMaxRect(r.xMin - pad, r.yMin - pad, r.xMax + pad, r.yMax + pad));
         }
 
         // ============================================================ PROPS

@@ -63,6 +63,12 @@ namespace DeadZone
         readonly List<SpriteRenderer> slabs = new List<SpriteRenderer>();
         readonly List<Vector3> slabHome = new List<Vector3>();
         Light2D lamp;
+        // Mode 3D: gerbang pagar berdiri (2 daun berengsel di tiang) yang berayun buka-tutup
+        GameObject root3d;
+        readonly List<Transform> leaves = new List<Transform>();
+        readonly List<float> leafSign = new List<float>();
+        readonly List<SpriteRenderer> parts3d = new List<SpriteRenderer>();
+        float baseAngle, openSide = 1f;
 
         public bool BlocksPath => lockCount > 0 || (kind != DoorKind.Auto && !unlockedByKey);
         public Vector2 Center => Bounds.center;
@@ -90,6 +96,7 @@ namespace DeadZone
                 d.slabs.Add(sr);
                 d.slabHome.Add(sr.transform.localPosition);
             }
+            d.Build3D();
             if (kind != DoorKind.Auto)
             {
                 d.lamp = LightKit.Make("DoorLamp", go.transform, Light2D.LightType.Point);
@@ -97,6 +104,70 @@ namespace DeadZone
                 d.lamp.pointLightOuterRadius = 3f; d.lamp.intensity = 0.7f;
             }
             return d;
+        }
+
+        void Build3D()
+        {
+            var panel = Art.Image("v3/city/gate3d_" + (kind == DoorKind.Auto ? 0 : kind == DoorKind.Red ? 1 : 2), 32f, new Vector2(0.5f, 0f));
+            var postSpr = Art.Image("v3/city/gate3d_post", 32f, new Vector2(0.5f, 0f));
+            if (!panel) return;
+            root3d = new GameObject("Gate3D");
+            root3d.transform.SetParent(transform, false);
+            baseAngle = vertical ? 90f : 0f;
+            var stand = Quaternion.Euler(-90f, 0f, 0f);       // berdiri tegak (sumbu atas sprite = atas dunia)
+            int n = cells.Count;
+            int nl = n >= 2 ? n / 2 : n, nr = n - nl;
+            Vector2 a = vertical ? new Vector2(Bounds.center.x, Bounds.yMin) : new Vector2(Bounds.xMin, Bounds.center.y);
+            Vector2 b = vertical ? new Vector2(Bounds.center.x, Bounds.yMax) : new Vector2(Bounds.xMax, Bounds.center.y);
+            for (int side = 0; side < (nr > 0 ? 2 : 1); side++)
+            {
+                int len = side == 0 ? nl : nr;
+                float sign = side == 0 ? 1f : -1f;
+                var pv = new GameObject(side == 0 ? "LeafA" : "LeafB").transform;
+                pv.SetParent(root3d.transform, false);
+                pv.position = side == 0 ? a : b;
+                pv.rotation = Quaternion.Euler(0, 0, baseAngle);
+                for (int j = 0; j < len; j++)
+                {
+                    var sh = Art.MakeSprite("shadow", pv, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+                    sh.color = new Color(0, 0, 0, 0.4f);
+                    sh.transform.localPosition = new Vector3(sign * (j + 0.5f), -0.12f, 0);
+                    sh.transform.localScale = new Vector3(1.25f, 0.35f, 1f);
+                    var sr = Art.MakeSprite("panel", pv, panel, Order.Door, Art.LitDown);
+                    sr.transform.localPosition = new Vector3(sign * (j + 0.5f), 0, 0);
+                    sr.transform.localRotation = stand;
+                    if (sign < 0) sr.flipX = true;
+                    parts3d.Add(sr);
+                }
+                leaves.Add(pv); leafSign.Add(sign);
+                if (postSpr)
+                {
+                    var post = Art.MakeSprite("post", root3d.transform, postSpr, Order.Door, Art.LitDown);
+                    post.transform.position = (Vector3)(side == 0 ? a : b) + (Vector3)((side == 0 ? -1f : 1f) * (vertical ? Vector2.up : Vector2.right) * 0.08f);
+                    post.transform.rotation = stand;
+                    parts3d.Add(post);
+                }
+            }
+            root3d.SetActive(false);
+        }
+
+        void Update3D(Vector2 pp)
+        {
+            bool on = View.On && root3d;
+            if (root3d && root3d.activeSelf != on) root3d.SetActive(on);
+            if (!on) return;
+            // buka menjauhi pemain (arah dipilih saat gerbang masih tertutup)
+            if (anim <= 0.001f) openSide = vertical ? (pp.x < Bounds.center.x ? -1f : 1f) : (pp.y < Bounds.center.y ? 1f : -1f);
+            float k = Mathf.SmoothStep(0f, 1f, anim);
+            for (int i = 0; i < leaves.Count; i++)
+                leaves[i].rotation = Quaternion.Euler(0, 0, baseAngle + leafSign[i] * openSide * 100f * k);
+            foreach (var r in parts3d)
+            {
+                // urutan gambar mengikuti posisi Y titik tengah tiap panel di tanah
+                Vector3 c = r.transform.position;
+                if (r.name == "panel") c = r.transform.parent.TransformPoint(r.transform.localPosition);
+                r.sortingOrder = DepthSort.OrderFor(c.y) - 1;
+            }
         }
 
         static bool Near(Vector2 p, Rect r, float dist)
@@ -167,15 +238,17 @@ namespace DeadZone
                 if (Vector2.Distance(pp, Bounds.center) < 12f) AudioManager.I.Play("sfx_door_open", 0.7f, 0.05f, Bounds.center);
                 Level.I.MarkFlowDirty();
             }
-            anim = Mathf.MoveTowards(anim, open ? 1 : 0, Time.deltaTime / 0.25f);
+            bool g3 = View.On && root3d;
+            anim = Mathf.MoveTowards(anim, open ? 1 : 0, Time.deltaTime / (g3 ? 0.45f : 0.25f));
             int n = slabs.Count;
             for (int i = 0; i < n; i++)
             {
                 float side = i < n / 2 ? -1f : 1f;
                 var axis = vertical ? Vector3.up : Vector3.right;
                 slabs[i].transform.localPosition = slabHome[i] + axis * side * anim * (n / 2f);
-                slabs[i].enabled = anim < 0.99f;
+                slabs[i].enabled = !g3 && anim < 0.99f;
             }
+            Update3D(pp);
             if (lamp) lamp.intensity = unlockedByKey ? 0.25f : 0.7f + Mathf.Sin(Time.time * 4f) * 0.15f;
         }
     }

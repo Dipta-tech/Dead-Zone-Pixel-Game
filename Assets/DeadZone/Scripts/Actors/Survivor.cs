@@ -260,6 +260,13 @@ namespace DeadZone
     public class Billboard : MonoBehaviour
     {
         public Transform target;
+        void Start()
+        {
+            // karakter berdiri memakai material cahaya "berdiri" (lihat Art.LitStand)
+            if (!target) return;
+            foreach (var r in target.GetComponentsInChildren<SpriteRenderer>(true))
+                if (r.sharedMaterial == Art.Lit) r.sharedMaterial = Art.LitStand;
+        }
         void LateUpdate()
         {
             if (!target) return;
