@@ -158,6 +158,7 @@ namespace DeadZone
             new ShopItem { id = "move", category = "UPGRADE", name = "SPEED +6%", prices = new[] { 150, 300 }, desc = "KECEPATAN JALAN DAN SPRINT +6% PER LEVEL." },
         };
 
+        public const int LastMission = 1; // misi terakhir yang bisa dimainkan; naikkan saat chapter 2 (rumah sakit) sudah jadi
         public static readonly string[] MissionNames = { "", "GERBANG KARANTINA", "LAB KONTAINMEN", "REAKTOR" };
     }
 

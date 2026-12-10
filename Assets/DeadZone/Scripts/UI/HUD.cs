@@ -152,8 +152,10 @@ namespace DeadZone
             MapUI.Create(rt); // minimap kanan atas + peta penuh [M]
         }
 
+        static Sprite vignetteSprite; // dibuat sekali, dipakai ulang tiap misi
         static Sprite MakeVignette()
         {
+            if (vignetteSprite) return vignetteSprite;
             int w = 64, h = 36;
             var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             for (int y = 0; y < h; y++)
@@ -165,7 +167,7 @@ namespace DeadZone
                     t.SetPixel(x, y, new Color(1, 1, 1, a * a));
                 }
             t.Apply();
-            return Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 16);
+            return vignetteSprite = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 16);
         }
 
         // ------------------------------------------------------------ API

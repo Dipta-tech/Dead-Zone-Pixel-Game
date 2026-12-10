@@ -725,7 +725,7 @@ namespace DeadZone
             Dim(s, 0.8f);
             var f = Frame(s);
             UIKit.Panel(f, 60, 16, 200, 150);
-            UIKit.Text(f, "MISI " + r.number + " SELESAI", 60, 24, 200, 16, UIKit.Green, 2, TextAnchor.UpperCenter);
+            UIKit.Text(f, r.number >= Balance.LastMission ? "MISI SELESAI" : "MISI " + r.number + " SELESAI", 60, 24, 200, 16, UIKit.Green, 2, TextAnchor.UpperCenter);
             var lines = new (string, string)[]
             {
                 ("KILLS", r.kills.ToString()), ("WAKTU", Clock(r.time)), ("AKURASI", Mathf.RoundToInt(r.accuracy * 100) + "%"),
@@ -742,7 +742,7 @@ namespace DeadZone
                 vals[i] = UIKit.Text(f, "", 180, y, 64, 8, UIKit.Amber, 1, TextAnchor.UpperRight);
             }
             StartCoroutine(CountUp(vals, lines));
-            UIKit.Button(f, r.number >= 3 ? "LANJUT" : "KE ARMORY", 110, 144, 100, 14, () => Game.I.AfterMissionComplete(r), true, UIKit.Amber);
+            UIKit.Button(f, r.number >= 3 ? "LANJUT" : r.number >= Balance.LastMission ? "SELESAI" : "KE ARMORY", 110, 144, 100, 14, () => Game.I.AfterMissionComplete(r), true, UIKit.Amber);
             back = null;
         }
 

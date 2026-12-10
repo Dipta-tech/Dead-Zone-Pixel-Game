@@ -302,7 +302,19 @@ namespace DeadZone
             else Shader.SetGlobalVector(HoleId, Vector4.zero);
         }
 
-        void OnDestroy() { Shader.SetGlobalVector(HoleId, Vector4.zero); }
+        void OnDestroy()
+        {
+            Shader.SetGlobalVector(HoleId, Vector4.zero);
+            // mesh & material gedung dibuat baru tiap misi: hapus supaya memori GPU tidak menumpuk
+            if (solid == null) return;
+            foreach (var r in solid)
+            {
+                if (!r) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf && mf.sharedMesh) Destroy(mf.sharedMesh);
+                if (r.sharedMaterial) Destroy(r.sharedMaterial);
+            }
+        }
     }
 
     // Sprite yang menempel di fasad (papan neon): di mode 3D dipindah ke bidang fasad yang condong dan

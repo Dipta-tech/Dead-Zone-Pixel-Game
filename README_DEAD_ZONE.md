@@ -26,7 +26,8 @@ Tip: atur Game view ke **1920x1080** atau **Full HD** agar skala pixel-perfect p
 
 ## Isi game
 
-- 3 misi (Gerbang Karantina, Lab Kontainmen, Reaktor) dari denah Lampiran A GDD.
+- 3 misi (Gerbang Karantina, Lab Kontainmen, Reaktor) dari denah Lampiran A GDD. Saat ini game tamat setelah misi 1;
+  misi berikutnya dibuka lewat `Balance.LastMission` setelah chapter 2 (rumah sakit) jadi.
 - Kartu akses merah/biru, pintu otomatis dan pintu berwarna, ambush yang mengunci ruangan, extraction.
 - Pistol, shotgun, rifle, granat, barel peledak berantai.
 - Walker, Runner, Tank (flow field + separation), Mutant Boss 3 fase dengan aba-aba di lantai.
@@ -279,3 +280,4 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Gambar efek** (`Tools/art/BossFx.cs`, dijalankan `make_fx.ps1`): penanda area halus, asam, genangan, tentakel, berkas peluru.
 - **Anti-crash**: Windows memakai Direct3D 11 (Direct3D 12 hanya cadangan) karena driver Intel Iris Xe pernah berhenti merespons di Direct3D 12.
   Garis peluru dan laser memakai sprite, bukan `LineRenderer`. Setelah mengganti Graphics API, Unity Editor perlu dibuka ulang.
+- **Memori tidak menumpuk**: mesh dan material gedung dihapus saat ganti misi (`City3DView.OnDestroy`), sisanya dibersihkan `Game.FreeUnused`.

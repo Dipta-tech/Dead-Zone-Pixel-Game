@@ -90,6 +90,14 @@ namespace DeadZone
             FX.I.Clear();
             CameraRig.I.target = null;
             AudioManager.I.Ambience(false);
+            StartCoroutine(FreeUnused());
+        }
+
+        // mesh bayangan & tile milik misi lama dibuang, supaya memori tidak menumpuk setiap ganti misi
+        IEnumerator FreeUnused()
+        {
+            yield return null; // tunggu objek misi lama benar-benar terhapus
+            yield return Resources.UnloadUnusedAssets();
         }
 
         // ------------------------------------------------------------ alur
@@ -194,7 +202,7 @@ namespace DeadZone
         public void MissionComplete(MissionResult r)
         {
             run.nextMission = Mathf.Min(4, r.number + 1);
-            if (r.number < 3) run.Save();
+            if (r.number < Balance.LastMission) run.Save(); else RunState.DeleteSave(); // tamat: tidak ada yang dilanjutkan
             SetState(GameState.MissionComplete);
             AudioManager.I.PlayMusic("mus_victory");
             UIRoot.I.ShowMissionComplete(r);
@@ -203,6 +211,7 @@ namespace DeadZone
         public void AfterMissionComplete(MissionResult r)
         {
             if (r.number >= 3) ShowVictory();
+            else if (r.number >= Balance.LastMission) ShowMainMenu();
             else ShowArmory();
         }
 
