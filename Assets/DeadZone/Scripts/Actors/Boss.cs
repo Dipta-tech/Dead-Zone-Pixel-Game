@@ -9,8 +9,8 @@ namespace DeadZone
     {
         public static Boss I;
         internal static void ResetStatics() { I = null; }
-        enum S { Hidden, Intro, Approach, Telegraph, Charging, Recovery, Stunned, Phase, Dead }
-        enum Atk { Punch, Charge, Slam }
+        enum S { Hidden, Intro, Approach, Telegraph, Charging, Casting, Recovery, Stunned, Phase, Dead }
+        public enum Atk { Punch, Charge, Slam, Spit, Tentacles, Spikes, Spray, Leap, Rain }
 
         S state = S.Hidden;
         Atk atk;
@@ -39,6 +39,7 @@ namespace DeadZone
 
         BoxCollider2D hurtbox;
         const float Feet = -1.15f, Height = 4.6f;
+        public float Air { get; private set; } // ketinggian saat melompat
         public float lashT; public Vector2 lashDir = Vector2.right; public bool slamming; // dibaca AlienLegs (tentakel)
 
         // Alien Induk (Tools/art/make_monsters.ps1): badan 128 px, PPU 26 (~4,9 unit), dasar 6 px dari bawah frame.
@@ -80,7 +81,7 @@ namespace DeadZone
             b.shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
             b.shadow.color = new Color(0, 0, 0, 0.6f);
             b.shadow.transform.localPosition = new Vector3(0, Feet, 0);
-            b.shadow.transform.localScale = new Vector3(5.5f, 2.4f, 1f);
+            b.shadow.transform.localScale = ShadowSize;
             b.visual = new GameObject("Visual").transform;
             b.visual.SetParent(go.transform, false);
             b.visual.localPosition = new Vector3(0, Feet, 0);
@@ -112,6 +113,7 @@ namespace DeadZone
             return b;
         }
 
+        static readonly Vector3 ShadowSize = new Vector3(5.5f, 2.4f, 1f);
         void OnDestroy() { if (I == this) I = null; }
 
         public void Wake(BossTrigger trigger)
@@ -136,6 +138,7 @@ namespace DeadZone
             if (state == S.Hidden || state == S.Dead || Game.I.State != GameState.Playing) return;
             float dt = Time.deltaTime;
             lashT -= dt;
+            View.WantZoom = Mathf.Max(View.WantZoom, 1.2f); // area serangannya luas: kamera mundur sedikit
             var pl = Player.I;
             if (flashT > 0) { flashT -= dt; flashSr.enabled = flashT > 0; flashSr.sprite = sr.sprite; flashSr.flipX = sr.flipX; }
             if (state == S.Intro) sr.color = new Color(1, 1, 1, Mathf.Clamp01(1.2f - t / Balance.BossIntro));
@@ -166,6 +169,9 @@ namespace DeadZone
                     break;
                 case S.Charging:
                     break;
+                case S.Casting:
+                    Cast(dt, pl, pos, pp);
+                    break;
                 case S.Recovery:
                     t -= dt;
                     if (t <= 0) { state = S.Approach; cdT = phase >= 3 ? Balance.BossCooldownP3 : Balance.BossCooldown; }
@@ -186,10 +192,41 @@ namespace DeadZone
         void ChooseAttack(float edge, Vector2 pos, Vector2 pp, Vector2 toP)
         {
             bool los = !Physics2D.Linecast(pos, pp, Layers.WallMask);
-            if (edge <= 1.6f) Begin(phase >= 2 && Random.value < 0.5f ? Atk.Slam : Atk.Punch, toP);
-            else if (edge > 6f && los) { chargesLeft = phase >= 3 ? 1 : 0; Begin(Atk.Charge, toP); }
-            else if (phase >= 2 && edge <= 6f && Random.value < 0.5f) Begin(Atk.Slam, toP);
-            else cdT = 0.25f; // terus mendekat
+            if (edge > 17f) { cdT = 0.25f; return; } // terlalu jauh: terus mendekat
+            bool near = edge <= 2.6f, mid = edge > 2.6f && edge <= 7f;
+            // bobot tiap jurus menurut jarak & fase; jurus yang baru dipakai jarang diulang
+            System.Array.Clear(weight, 0, weight.Length);
+            void W(Atk a, float w) => weight[(int)a] = w * (a == last ? 0.1f : a == last2 ? 0.45f : 1f);
+            W(Atk.Punch, near ? 3f : 0f);
+            W(Atk.Slam, near ? 2.2f : edge <= 4.5f ? 1.5f : 0f);
+            W(Atk.Charge, !los || near ? 0f : mid ? 0.8f : 2.4f);
+            W(Atk.Spit, near ? 0.5f : 2f);
+            W(Atk.Tentacles, near ? 0.6f : 1.8f);
+            if (phase >= 2)
+            {
+                W(Atk.Spikes, near ? 1.4f : 1.7f);
+                W(Atk.Spray, los && edge <= 8f ? 1.8f : 0f);
+                W(Atk.Leap, near ? 0.5f : 1.9f);
+            }
+            if (phase >= 3) W(Atk.Rain, 1.8f);
+            float sum = 0f;
+            foreach (var w in weight) sum += w;
+            float r = Random.value * sum;
+            int pick = -1;
+            for (int i = 0; i < weight.Length && pick < 0; i++) if (weight[i] > 0f && (r -= weight[i]) <= 0f) pick = i;
+            if (pick < 0) pick = (int)Atk.Tentacles;
+            Force((Atk)pick, toP);
+        }
+
+        readonly float[] weight = new float[9];
+        Atk last = Atk.Leap, last2 = Atk.Leap;
+
+        // mulai jurus tertentu (dipakai ChooseAttack dan pengujian)
+        public void Force(Atk a, Vector2 dir)
+        {
+            chargesLeft = a == Atk.Charge && phase >= 3 ? 1 : 0;
+            last2 = last; last = a;
+            Begin(a, dir);
         }
 
         void Begin(Atk a, Vector2 dir, float windOverride = -1f)
@@ -211,7 +248,7 @@ namespace DeadZone
                 case Atk.Slam:
                     slamming = true;
                     t = Balance.BossSlamWind;
-                    tele = FX.I.Tele(2, pos, 0, new Vector2(Balance.BossSlamRadius + Balance.BossRadius * 0.3f, 0), t);
+                    tele = FX.I.Tele(2, pos, 0, new Vector2(Balance.BossSlamRadius, 0), t);
                     anim.Play(SlamWind, SlamWind.Length / t, false, true);
                     AudioManager.I.Play("sfx_boss_roar", 0.6f, 0.05f, pos, 1.2f);
                     break;
@@ -219,11 +256,256 @@ namespace DeadZone
                     t = windOverride > 0 ? windOverride : Balance.BossChargeWind;
                     var hit = Physics2D.CircleCast(pos, 1.0f, dir, Balance.BossChargeMax, Layers.WallMask);
                     float len = hit.collider ? hit.distance + 1.0f : Balance.BossChargeMax;
-                    tele = FX.I.Tele(3, pos, ang, new Vector2(len, 3f), t);
+                    tele = FX.I.Tele(3, pos, ang, new Vector2(len, 2f * (Balance.BossRadius + Balance.BossChargeReach)), t);
                     anim.Play(Wind, Wind.Length / t, false, true);
                     AudioManager.I.Play("sfx_boss_charge_windup", 0.9f, 0.03f, pos);
                     break;
+                case Atk.Spray:
+                    t = 1.0f;
+                    tele = FX.I.Tele(1, pos, ang, new Vector2(Balance.BossSprayLen, 0), t, BossHazard.Acid);
+                    anim.Play(Wind, Wind.Length / t, false, true);
+                    AudioManager.I.Play("sfx_crawler_hiss", 1f, 0.05f, pos, 0.6f);
+                    break;
+                case Atk.Leap:
+                    t = 0.45f; slamming = true;
+                    anim.Play(SlamWind, SlamWind.Length / t, false, true);
+                    AudioManager.I.Play("sfx_boss_charge_windup", 0.9f, 0.03f, pos, 1.2f);
+                    break;
+                default: // Spit, Tentacles, Spikes, Rain: penandanya dibuat oleh tiap gumpalan/tentakel
+                    t = 0.5f; slamming = a == Atk.Spikes || a == Atk.Tentacles;
+                    anim.Play(Wind, Wind.Length / t, false, true);
+                    AudioManager.I.Play("sfx_boss_roar", a == Atk.Rain ? 1f : 0.6f, 0.05f, pos, a == Atk.Rain ? 0.9f : 1.25f);
+                    break;
             }
+        }
+
+        // ------------------------------------------------------- jurus yang berlangsung beberapa saat
+        struct Cue { public float at; public System.Action run; }
+        readonly List<Cue> cues = new List<Cue>();
+        float castT, castLen, sprayFrom, sprayTo, emitT, sprayPoolT;
+        Vector2 leapFrom, leapTo;
+
+        void At(float time, System.Action a) => cues.Add(new Cue { at = time, run = a });
+        Vector3 Mouth(Vector2 pos) => new Vector3(pos.x, pos.y + Feet, 0f) + (View.On ? new Vector3(0f, 0f, -2.2f) : new Vector3(0f, 2f, 0f));
+        Vector2 Target() => Player.I ? (Vector2)Player.I.transform.position : rb.position + lockedDir * 5f;
+
+        // titik acak di sekitar c yang tidak di dalam tembok
+        static Vector2 Around(Vector2 c, float rMin, float rMax)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                var p = c + Random.insideUnitCircle.normalized * Random.Range(rMin, rMax);
+                if (BossHazard.Open(p)) return p;
+            }
+            return c;
+        }
+
+        void StartCast(Vector2 pos)
+        {
+            state = S.Casting; castT = 0f; cues.Clear();
+            switch (atk)
+            {
+                case Atk.Spit: // muntahan asam: sebagian tepat ke pemain, sisanya mengurung di sekitarnya
+                    {
+                        int n = phase == 1 ? 4 : phase == 2 ? 6 : 8;
+                        for (int i = 0; i < n; i++)
+                        {
+                            int k = i;
+                            At(i * 0.16f, () =>
+                            {
+                                Vector2 c = Target();
+                                AcidGlob.Lob(Mouth(rb.position), k % 3 == 0 ? c : Around(c, 2.5f, 5.5f), 1.05f, Balance.BossSpitRadius, Balance.BossSpitDmg, Balance.BossPoolLife);
+                                AudioManager.I.Play("sfx_crawler_hiss", 0.5f, 0.15f, rb.position, 1.3f);
+                            });
+                        }
+                        castLen = n * 0.16f + 0.5f;
+                        anim.Play(Roar, 7f);
+                        break;
+                    }
+                case Atk.Tentacles: // tentakel mengejar langkah pemain dari bawah tanah
+                    {
+                        int n = phase == 1 ? 4 : phase == 2 ? 6 : 8; float gap = phase == 1 ? 0.5f : phase == 2 ? 0.45f : 0.42f;
+                        for (int i = 0; i < n; i++)
+                            At(i * gap, () =>
+                            {
+                                Vector2 c = Target();
+                                GroundTentacle.Circle(c, Balance.BossTentDelay, Balance.BossTentRadius, Balance.BossTentDmg);
+                                if (phase >= 3) GroundTentacle.Circle(Around(c, 4.5f, 7f), Balance.BossTentDelay, Balance.BossTentRadius, Balance.BossTentDmg);
+                            });
+                        castLen = n * gap + 0.5f;
+                        anim.Play(Roar, 6f);
+                        break;
+                    }
+                case Atk.Spikes: // bunga tentakel: garis ke segala arah, lalu sekali lagi di sela-selanya
+                    {
+                        int n = phase >= 3 ? 8 : 6, waves = phase >= 3 ? 3 : 2; float a0 = Mathf.Atan2(lockedDir.y, lockedDir.x) * Mathf.Rad2Deg;
+                        for (int w = 0; w < waves; w++)
+                        {
+                            int wv = w;
+                            At(w * Balance.BossSpikeGap, () =>
+                            {
+                                for (int i = 0; i < n; i++)
+                                {
+                                    float a = (a0 + (i + (wv % 2) * 0.5f) * 360f / n) * Mathf.Deg2Rad; var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                                    var hit = Physics2D.Raycast(rb.position, d, Balance.BossSpikeLen, Layers.WallMask);
+                                    GroundTentacle.Line(rb.position, d, Balance.BossSpikeDelay, hit.collider ? hit.distance : Balance.BossSpikeLen, Balance.BossSpikeWidth, Balance.BossSpikeDmg);
+                                }
+                            });
+                            At(w * Balance.BossSpikeGap + Balance.BossSpikeDelay, () => { anim.Play(SlamHit, 12f, false, true); lashT = 0.3f; });
+                        }
+                        castLen = (waves - 1) * Balance.BossSpikeGap + Balance.BossSpikeDelay + 0.4f;
+                        anim.Play(SlamWind, 5f, false, true);
+                        break;
+                    }
+                case Atk.Spray: // semburan asam menyapu; fase 3 menyapu balik
+                    {
+                        float a = Mathf.Atan2(lockedDir.y, lockedDir.x) * Mathf.Rad2Deg, s = Random.value < 0.5f ? 1f : -1f;
+                        sprayFrom = a - 58f * s; sprayTo = a + 58f * s; emitT = 0f; sprayPoolT = 0.3f;
+                        castLen = Balance.BossSprayTime * (phase >= 3 ? 1.75f : 1f);
+                        anim.Play(Roar, 9f);
+                        break;
+                    }
+                case Atk.Leap: // melompat tinggi lalu menghantam tempat pemain berdiri
+                    {
+                        leapFrom = pos; leapTo = LandingSpot(pos, Target());
+                        castLen = Balance.BossLeapTime;
+                        tele = FX.I.Tele(2, leapTo, 0, new Vector2(Balance.BossLeapRadius, 0), castLen);
+                        col.enabled = false;
+                        for (int i = 0; i < 10; i++) { var d = Random.insideUnitCircle.normalized; FX.I.Smoke(pos + d * 1.5f, 2.2f, new Color(0.6f, 0.55f, 0.5f, 0.6f), 12f, d * 5f, 3.5f); }
+                        CameraRig.I.Shake(0.15f, 0.2f);
+                        AudioManager.I.Play("sfx_boss_roar", 0.8f, 0.05f, pos, 1.35f);
+                        anim.Play(Roar, 8f);
+                        break;
+                    }
+                case Atk.Rain: // hujan asam di seluruh area pertempuran
+                    {
+                        const int n = 18;
+                        for (int i = 0; i < n; i++)
+                        {
+                            int k = i;
+                            At(0.2f + i * Balance.BossRainTime / n, () =>
+                            {
+                                Vector2 c = Target(), p = k % 4 == 0 ? c : Around(c, 2f, 11f);
+                                AcidGlob.Lob(new Vector3(p.x - 2.5f, p.y + 2.5f, View.On ? -13f : 0f), p, 1.1f, Balance.BossRainRadius, Balance.BossRainDmg, k % 3 == 0 ? 3.5f : 0f, View.On ? 0f : 9f);
+                            });
+                        }
+                        castLen = Balance.BossRainTime + 0.5f;
+                        HUD.I?.Toast("HUJAN ASAM! JAUHI LINGKARAN HIJAU!", new Color(0.6f, 1f, 0.3f));
+                        anim.Play(Roar, 6f);
+                        break;
+                    }
+            }
+        }
+
+        // tempat mendarat sedekat mungkin dengan pemain yang cukup luas untuk badannya
+        Vector2 LandingSpot(Vector2 pos, Vector2 want)
+        {
+            want = pos + Vector2.ClampMagnitude(want - pos, Balance.BossLeapMax);
+            bool Free(Vector2 p) => BossHazard.Open(p) && !Physics2D.OverlapCircle(p, Balance.BossRadius, Layers.WallMask | (1 << Layers.Prop)) && !Physics2D.Linecast(pos, p, Layers.WallMask);
+            if (Free(want)) return want;
+            for (float r = 0.8f; r < 6f; r += 0.8f)
+                for (int i = 0; i < 12; i++)
+                {
+                    var p = want + (Vector2)(Quaternion.Euler(0, 0, i * 30f) * Vector2.right) * r;
+                    if (Free(p)) return p;
+                }
+            return pos;
+        }
+
+        void Cast(float dt, Player pl, Vector2 pos, Vector2 pp)
+        {
+            castT += dt;
+            for (int i = 0; i < cues.Count; i++)
+                if (castT >= cues[i].at) { var c = cues[i]; cues.RemoveAt(i--); if (!pl.Dead) c.run(); }
+            if (atk == Atk.Leap)
+            {
+                float k = Mathf.Clamp01(castT / castLen);
+                Lift(7.5f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Pow(k, 0.8f))), 0.75f));
+                Vector2 p = Vector2.Lerp(leapFrom, leapTo, Mathf.SmoothStep(0f, 1f, k));
+                rb.position = p; transform.position = p;
+                if ((leapTo - leapFrom).sqrMagnitude > 0.1f) face = (leapTo - leapFrom).normalized;
+                if (k >= 1f) Land(pl);
+                return;
+            }
+            if (atk == Atk.Spray) Spray(dt, pl, pos, pp);
+            else face = (pp - pos).normalized;
+            if (castT < castLen) return;
+            slamming = false;
+            state = S.Recovery; t = Balance.BossSlamRecover;
+        }
+
+        void Spray(float dt, Player pl, Vector2 pos, Vector2 pp)
+        {
+            float u = castT / Balance.BossSprayTime; if (u > 1f) u = 1f - (u - 1f) / 0.75f; // sapuan balik lebih cepat
+            float a = Mathf.Lerp(sprayFrom, sprayTo, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u)));
+            var d = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
+            face = d;
+            var wall = Physics2D.Raycast(pos, d, Balance.BossSprayLen, Layers.WallMask);
+            float len = wall.collider ? wall.distance : Balance.BossSprayLen;
+            emitT -= dt;
+            int guard = 0;
+            while (emitT <= 0f && guard++ < 4)
+            {
+                emitT += 0.016f;
+                var v = (Vector2)(Quaternion.Euler(0, 0, Random.Range(-6f, 6f)) * d) * Random.Range(24f, 31f);
+                float life = len / v.magnitude * Random.Range(0.85f, 1.05f);
+                var sr = FX.I.Anim("v3/fx/spit", pos + d * 1.6f, Random.Range(0, 360f), 8f / Mathf.Max(0.08f, life), Order.Fx + 1, Art.Unlit, Random.Range(0.18f, 0.32f), null, v);
+                sr.transform.rotation = View.Upright * Quaternion.Euler(0, 0, Random.Range(0, 360f));
+                sr.transform.position += View.On ? new Vector3(0, 0, -0.9f) : new Vector3(0, 0.4f, 0);
+            }
+            sprayPoolT -= dt;
+            if (sprayPoolT <= 0f)
+            {
+                sprayPoolT = 0.22f;
+                AcidPool.Create(pos + d * Mathf.Min(len - 0.5f, Random.Range(5f, 10.5f)), 1.2f, 3.2f);
+                AudioManager.I.Play("sfx_crawler_hiss", 0.45f, 0.1f, pos, 0.8f);
+            }
+            CameraRig.I.Shake(0.03f, 0.08f);
+            Vector2 to = pp - pos; float dist = to.magnitude;
+            if (pl.Dead || dist > len + Balance.PlayerRadius) return;
+            float off = Vector2.Angle(d, to);
+            if (off < 7f + Mathf.Atan2(Balance.PlayerRadius, Mathf.Max(1f, dist)) * Mathf.Rad2Deg && !Physics2D.Linecast(pos, pp, Layers.WallMask))
+                pl.TakeDamage(new DamageInfo { amount = Balance.BossSprayDmg, from = pos, dir = to / Mathf.Max(0.01f, dist), knock = 0.5f });
+        }
+
+        void Lift(float h)
+        {
+            Air = h;
+            visual.localPosition = View.On ? new Vector3(0, Feet, -h) : new Vector3(0, Feet + h * 0.5f, 0);
+            shadow.transform.localScale = ShadowSize * (1f - 0.06f * h);
+            hurtbox.enabled = h < 1.5f; // di udara tidak bisa ditembak
+        }
+
+        void Land(Player pl)
+        {
+            Lift(0f);
+            col.enabled = true;
+            if (tele) tele.Stop();
+            SlamImpact(rb.position, Balance.BossLeapRadius, Balance.BossLeapDmg);
+            if (phase >= 3) // cipratan asam ke sekeliling
+                for (int i = 0; i < 6; i++)
+                {
+                    var p = rb.position + (Vector2)(Quaternion.Euler(0, 0, i * 60f + 20f) * Vector2.right) * Random.Range(7f, 9f);
+                    if (BossHazard.Open(p)) AcidGlob.Lob(Mouth(rb.position), p, 0.95f, 2f, Balance.BossRainDmg, 3f, 3f);
+                }
+            t = Balance.BossSlamRecover + 0.35f;
+        }
+
+        void SlamImpact(Vector2 pos, float reach, float dmg)
+        {
+            slamming = false; lashT = 0.35f;
+            anim.Play(SlamHit, 12f, false, true);
+            AudioManager.I.Play("sfx_boss_slam", 1f, 0.03f);
+            CameraRig.I.Shake(0.4f, 0.4f);
+            int n = Mathf.RoundToInt(reach * 4f);
+            for (int i = 0; i < n; i++)
+            {
+                float a = i / (float)n * Mathf.PI * 2f; var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                FX.I.Smoke(pos + dir * reach * 0.35f, Random.Range(2.4f, 3.4f), new Color(0.6f, 0.55f, 0.5f, 0.7f), 10f, dir * reach * 2.2f, 3.2f);
+            }
+            FX.I.Decal(Art.Frame("scorch", Random.Range(0, 2)), pos, Random.Range(0, 360f), Order.Scorch, reach * 0.45f, new Color(1, 1, 1, 0.7f));
+            BossHazard.HurtCircle(pos, reach, dmg, Balance.BossSlamPush, true);
+            state = S.Recovery; t = Balance.BossSlamRecover;
         }
 
         void Execute()
@@ -246,22 +528,7 @@ namespace DeadZone
                     state = S.Recovery; t = Balance.BossPunchRecover;
                     break;
                 case Atk.Slam:
-                    slamming = false; lashT = 0.35f;
-                    anim.Play(SlamHit, 12f, false, true);
-                    AudioManager.I.Play("sfx_boss_slam", 1f, 0.03f);
-                    CameraRig.I.Shake(0.35f, 0.35f);
-                    for (int i = 0; i < 14; i++)
-                    {
-                        float a = i / 14f * Mathf.PI * 2f;
-                        var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                        FX.I.Smoke(pos + dir * 2.5f, 2.4f, new Color(0.6f, 0.55f, 0.5f, 0.7f), 11f, dir * 4f, 3.5f);
-                    }
-                    float reach = Balance.BossSlamRadius + Balance.BossRadius * 0.3f;
-                    if (pl && !pl.Dead && Vector2.Distance(pl.transform.position, pos) - Balance.PlayerRadius <= reach)
-                        pl.TakeDamage(new DamageInfo { amount = Balance.BossSlamDmg, from = pos, dir = ((Vector2)pl.transform.position - pos).normalized, knock = Balance.BossSlamPush });
-                    foreach (var c in Physics2D.OverlapCircleAll(pos, reach, 1 << Layers.Prop))
-                        c.GetComponentInParent<Barrel>()?.TakeDamage(new DamageInfo { amount = 999, from = pos, explosion = true });
-                    state = S.Recovery; t = Balance.BossSlamRecover;
+                    SlamImpact(pos, Balance.BossSlamRadius, Balance.BossSlamDmg);
                     break;
                 case Atk.Charge:
                     anim.Play(Charge, 18f);
@@ -270,6 +537,7 @@ namespace DeadZone
                     break;
             }
             if (tele) tele.Stop();
+            if (atk >= Atk.Spit) StartCast(pos);
         }
 
         void FixedUpdate()
@@ -301,7 +569,7 @@ namespace DeadZone
                 }
                 rb.linearVelocity = lockedDir * ChargeSpeed;
                 chargeDist += step;
-                if (pl && !pl.Dead && !chargeHit && Vector2.Distance(pl.transform.position, pos) <= Balance.BossRadius + Balance.PlayerRadius + 0.3f)
+                if (pl && !pl.Dead && !chargeHit && Vector2.Distance(pl.transform.position, pos) <= Balance.BossRadius + Balance.PlayerRadius + Balance.BossChargeReach)
                 {
                     chargeHit = true;
                     var side = (Vector2)pl.transform.position - pos;
@@ -415,6 +683,7 @@ namespace DeadZone
             state = S.Dead;
             if (tele) tele.Stop();
             rb.linearVelocity = Vector2.zero;
+            cues.Clear(); BossHazard.ClearAll(); Lift(0f); slamming = false;
             rb.simulated = false;
             col.enabled = false;
             hurtbox.enabled = false;
@@ -467,6 +736,7 @@ namespace DeadZone
         Rigidbody2D rb;
         readonly SpriteRenderer[,] seg = new SpriteRenderer[Legs, Segs];
         readonly float[] curl = new float[Legs];
+        readonly Transform[] roots = new Transform[Legs];
         float walkPh, deadT;
         Vector2 lastPos;
         const float RootY = -0.75f, Len = 4.2f;
@@ -480,6 +750,7 @@ namespace DeadZone
             {
                 var root = new GameObject("Tentacle" + i).transform;
                 root.SetParent(b.transform, false);
+                l.roots[i] = root;
                 for (int k = 0; k < Segs; k++)
                 {
                     var sr = Art.MakeSprite("seg", root, spr, Order.Boss - 2, Art.Lit);
@@ -507,6 +778,7 @@ namespace DeadZone
             float limp = Mathf.Clamp01(deadT / 1.2f);
             for (int i = 0; i < Legs; i++)
             {
+                roots[i].localPosition = View.On ? new Vector3(0, 0, -boss.Air) : new Vector3(0, boss.Air * 0.5f, 0);
                 int group = i % 2;
                 float swing = Mathf.Sin(walkPh + group * Mathf.PI) * 24f * moveK;
                 float lift = Mathf.Max(0f, Mathf.Sin(walkPh + group * Mathf.PI)) * moveK;

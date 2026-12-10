@@ -119,13 +119,20 @@ namespace DeadZone
         public const float SeparationRadius = 0.8f, SeparationWeight = 1.2f;
 
         // ------------------------------------------------------------ boss
-        public const float BossHP = 8000f, BossWalk = 2.6f, BossCharge = 8.5f, BossRadius = 1.9f, BossCooldown = 1.8f, BossCooldownP3 = 1.2f;
-        public const float BossPunchDmg = 35f, BossPunchRadius = 3.8f, BossPunchWind = 0.5f, BossPunchRecover = 0.6f, BossPunchPush = 1.5f;
-        public const float BossChargeWind = 0.9f, BossChargeWind2 = 0.6f, BossChargeMax = 14f, BossChargeDmg = 35f, BossChargePush = 3f, BossStun = 1.0f, BossChargeRecover = 0.8f;
-        public const float BossSlamDmg = 45f, BossSlamRadius = 3.6f, BossSlamWind = 1.0f, BossSlamPush = 2.5f, BossSlamRecover = 0.8f;
+        public const float BossHP = 8000f, BossWalk = 2.6f, BossCharge = 8.5f, BossRadius = 1.9f, BossCooldown = 1.5f, BossCooldownP3 = 0.9f;
+        public const float BossPunchDmg = 35f, BossPunchRadius = 5.6f, BossPunchWind = 0.7f, BossPunchRecover = 0.6f, BossPunchPush = 1.5f;
+        public const float BossChargeWind = 0.9f, BossChargeWind2 = 0.6f, BossChargeMax = 18f, BossChargeReach = 0.65f, BossChargeDmg = 35f, BossChargePush = 3f, BossStun = 1.0f, BossChargeRecover = 0.8f;
+        public const float BossSlamDmg = 45f, BossSlamRadius = 6.2f, BossSlamWind = 1.25f, BossSlamPush = 2.5f, BossSlamRecover = 0.8f;
         public const float BossIntro = 2.0f, BossPhaseTime = 1.5f, BossP3Speed = 1.25f;
         public const float BossSummonEvery = 14f, BossSummonEveryP3 = 9f; // panggil pasukan berkala di fase 2-3
         public const float BossSummonMul = 1.6f; // jumlah pasukan saat ganti fase x1,6
+        // serangan tambahan (Actors/BossAttacks.cs)
+        public const float BossSpitRadius = 2.5f, BossSpitDmg = 22f, BossPoolDmg = 6f, BossPoolLife = 5f;         // muntahan asam + genangan
+        public const float BossTentRadius = 2.4f, BossTentDmg = 24f, BossTentDelay = 0.85f;                       // tentakel mengejar dari tanah
+        public const float BossSpikeLen = 15f, BossSpikeWidth = 2.3f, BossSpikeDmg = 26f, BossSpikeDelay = 1.05f, BossSpikeGap = 0.95f; // bunga tentakel
+        public const float BossSprayLen = 12f, BossSprayDmg = 14f, BossSprayTime = 1.9f;                           // semburan menyapu
+        public const float BossLeapRadius = 5.8f, BossLeapDmg = 45f, BossLeapTime = 1.45f, BossLeapMax = 16f;      // lompatan maut
+        public const float BossRainRadius = 2.3f, BossRainDmg = 14f, BossRainTime = 3.4f;                          // hujan asam (fase 3)
         public const int BossCredit = 500;
 
         // ------------------------------------------------- pickup & spawn

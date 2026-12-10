@@ -9,11 +9,11 @@ namespace DeadZone
     public class FX : MonoBehaviour
     {
         public static FX I;
-        internal static void ResetStatics() { I = null; }
+        internal static void ResetStatics() { I = null; beam = null; }
         Transform root;
 
         class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector2 vel; public float drag; }
-        class Tracer { public LineRenderer lr; public float t, life; public Color c; }
+        class Tracer { public SpriteRenderer sr; public float t, life; public Color c; }
         class Flash { public Light2D l; public float t, life, intensity; }
         class Shell { public bool air; public SpriteRenderer sr; public Vector2 vel; public float spin, t; public float z, vz; public Vector2 pos; }
 
@@ -77,24 +77,31 @@ namespace DeadZone
         public void Line3(Vector3 a, Vector3 b, Color c, float width, float life)
         {
             Tracer t = tracerPool.Count > 0 ? tracerPool.Pop() : NewTracer();
-            t.lr.gameObject.SetActive(true);
-            t.lr.SetPosition(0, a); t.lr.SetPosition(1, b);
-            t.lr.startWidth = width; t.lr.endWidth = width * 0.6f;
-            t.c = c; t.t = 0; t.life = life;
-            t.lr.startColor = c; t.lr.endColor = new Color(c.r, c.g, c.b, c.a * 0.5f);
+            t.sr.gameObject.SetActive(true);
+            // sprite berkas (pangkal di kiri) direntangkan dari a ke b, sisi lebarnya menghadap kamera
+            var d = b - a; float len = Mathf.Max(0.01f, d.magnitude); d /= len;
+            var f = CameraRig.I ? CameraRig.I.cam.transform.forward : Vector3.forward;
+            var z = f - d * Vector3.Dot(f, d);
+            z = z.sqrMagnitude > 1e-4f ? z.normalized : Vector3.Cross(d, Vector3.up).normalized;
+            t.sr.transform.SetPositionAndRotation(a, Quaternion.LookRotation(z, Vector3.Cross(z, d)));
+            t.sr.transform.localScale = new Vector3(len, width * 2f, 1f); // tinggi sprite 0,5 unit
+            t.c = c; t.t = 0; t.life = life; t.sr.color = c;
             tracers.Add(t);
         }
 
         Tracer NewTracer()
         {
-            var go = new GameObject("tracer");
-            go.transform.SetParent(root, false);
-            var lr = go.AddComponent<LineRenderer>();
-            lr.positionCount = 2; lr.useWorldSpace = true;
-            lr.sharedMaterial = Art.Additive;
-            lr.sortingOrder = Order.Tracer;
-            lr.numCapVertices = 0;
-            return new Tracer { lr = lr };
+            return new Tracer { sr = Art.MakeSprite("tracer", root, BeamSprite(), Order.Tracer, Art.Additive) };
+        }
+
+        // Bukan LineRenderer: buffer garis yang dibuat ulang tiap tembakan dicurigai ikut memicu crash GPU Intel.
+        static Sprite beam;
+        static Sprite BeamSprite()
+        {
+            if (beam) return beam;
+            var tex = Resources.Load<Texture2D>("Art/v3/fx/beam");
+            beam = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+            return beam;
         }
 
         // -------------------------------------------------------- cahaya kilat
@@ -221,9 +228,8 @@ namespace DeadZone
                 var t = tracers[i];
                 t.t += dt;
                 float a = 1f - t.t / t.life;
-                t.lr.startColor = new Color(t.c.r, t.c.g, t.c.b, t.c.a * a);
-                t.lr.endColor = new Color(t.c.r, t.c.g, t.c.b, t.c.a * a * 0.4f);
-                if (t.t >= t.life) { t.lr.gameObject.SetActive(false); tracers.RemoveAt(i); tracerPool.Push(t); }
+                t.sr.color = new Color(t.c.r, t.c.g, t.c.b, t.c.a * a);
+                if (t.t >= t.life) { t.sr.gameObject.SetActive(false); tracers.RemoveAt(i); tracerPool.Push(t); }
             }
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
@@ -267,8 +273,8 @@ namespace DeadZone
             int frame = shape == 3 ? 3 : shape;
             outline = Art.MakeSprite("outline", transform, Art.Frame("telegraph", frame), Order.Telegraph, Art.Unlit);
             fill = Art.MakeSprite("fill", transform, Art.Frame("telegraph", frame), Order.Telegraph + 1, Art.Unlit);
-            outline.color = new Color(c.r, c.g, c.b, c.a * 0.45f);
-            fill.color = c;
+            outline.color = new Color(c.r, c.g, c.b, Mathf.Min(1f, c.a * 1.5f));
+            fill.color = new Color(c.r, c.g, c.b, c.a * 0.75f);
             // sprite 64 px = 4 unit. size = (panjang/diameter, lebar)
             if (shape == 3)
             {

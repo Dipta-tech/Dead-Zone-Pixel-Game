@@ -6,16 +6,16 @@ using System.Runtime.InteropServices;
 // Efek HD DEAD ZONE: bola api ledakan, kepulan asap/debu, dan pendar cahaya halus. Dibuat dari nol (noise + gumpalan bola).
 public static class FxArt
 {
-    static float Hash(int x, int y, int z) { uint h = (uint)(x * 374761393 + y * 668265263 + z * 1274126177); h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xFFFF) / 65535f; }
+    internal static float Hash(int x, int y, int z) { uint h = (uint)(x * 374761393 + y * 668265263 + z * 1274126177); h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xFFFF) / 65535f; }
     static float S(float t) { return t * t * (3 - 2 * t); }
     static float L(float a, float b, float t) { return a + (b - a) * t; }
     static float C01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-    static float Noise(float x, float y, int z)
+    internal static float Noise(float x, float y, int z)
     {
         int ix = (int)Math.Floor(x), iy = (int)Math.Floor(y); float u = S(x - ix), v = S(y - iy);
         return L(L(Hash(ix, iy, z), Hash(ix + 1, iy, z), u), L(Hash(ix, iy + 1, z), Hash(ix + 1, iy + 1, z), u), v);
     }
-    static float Fbm(float x, float y, int z) { return Noise(x, y, z) * 0.5f + Noise(x * 2.1f, y * 2.1f, z + 7) * 0.28f + Noise(x * 4.3f, y * 4.3f, z + 13) * 0.15f + Noise(x * 8.9f, y * 8.9f, z + 19) * 0.07f; }
+    internal static float Fbm(float x, float y, int z) { return Noise(x, y, z) * 0.5f + Noise(x * 2.1f, y * 2.1f, z + 7) * 0.28f + Noise(x * 4.3f, y * 4.3f, z + 13) * 0.15f + Noise(x * 8.9f, y * 8.9f, z + 19) * 0.07f; }
 
     static readonly float[][] Ramp = {
         new[] { 0f, 30f, 27f, 26f }, new[] { 0.22f, 52f, 44f, 40f }, new[] { 0.36f, 112f, 34f, 14f }, new[] { 0.5f, 214f, 74f, 14f },
@@ -119,7 +119,7 @@ public static class FxArt
         return Out(buf, W, W);
     }
 
-    static Bitmap Out(float[] b, int w, int h)
+    internal static Bitmap Out(float[] b, int w, int h)
     {
         var o = new byte[w * h * 4];
         for (int i = 0; i < w * h; i++) { o[i * 4] = (byte)b[i * 4 + 2]; o[i * 4 + 1] = (byte)b[i * 4 + 1]; o[i * 4 + 2] = (byte)b[i * 4]; o[i * 4 + 3] = (byte)(C01(b[i * 4 + 3]) * 255f + 0.5f); }

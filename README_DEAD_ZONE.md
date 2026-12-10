@@ -267,3 +267,15 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Crosshair** shotgun & SMG sekarang seukuran rifle (`Player.CrosshairSpread`); sebaran pelurunya tidak berubah.
 - **Ukuran UI fullscreen** (`UI/UIRoot.cs`): HUD punya kanvas sendiri. Teks HUD ~1/2 ukuran menu (`HudScale`); peta, crosshair, dan panel
   pause/inventory ~2/3 (`PanelScale`). Banner menyesuaikan panjang teks agar selalu muat, dan hitung mundur helikopter ada di tepi atas layar.
+
+## Update: serangan boss baru, anti-crash GPU
+
+- **9 jurus boss** (`Actors/Boss.cs`, bahaya di arena di `Actors/BossAttacks.cs`). Jurus dipilih acak menurut jarak dan fase, dan jarang diulang berturut-turut:
+  - Fase 1: pukulan tentakel, hantaman, seruduk, muntahan asam (meninggalkan genangan), tentakel yang mengejar dari tanah.
+  - Fase 2: bunga tentakel ke segala arah, semburan asam menyapu, lompatan maut.
+  - Fase 3: hujan asam, semburan bolak-balik, cipratan asam saat mendarat, gelombang tentakel lebih banyak.
+- **Area serangan lebih besar**: pukulan 5,6, hantaman 6,2, seruduk selebar 5,1 sejauh 18 unit. Penanda di lantai sama dengan area kenanya
+  (merah = hantaman, hijau = asam, ungu = tentakel). Semua angka ada di `Core/Balance.cs` (`Boss...`).
+- **Gambar efek** (`Tools/art/BossFx.cs`, dijalankan `make_fx.ps1`): penanda area halus, asam, genangan, tentakel, berkas peluru.
+- **Anti-crash**: Windows memakai Direct3D 11 (Direct3D 12 hanya cadangan) karena driver Intel Iris Xe pernah berhenti merespons di Direct3D 12.
+  Garis peluru dan laser memakai sprite, bukan `LineRenderer`. Setelah mengganti Graphics API, Unity Editor perlu dibuka ulang.
