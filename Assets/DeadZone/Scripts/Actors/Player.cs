@@ -21,7 +21,9 @@ namespace DeadZone
         public bool Dead;
         PlayerBar bar;
         float dripT;
-        public bool Evacuated; // sudah naik helikopter: tak terlihat, tak bisa diserang
+        public bool Evacuated; // sedang/sudah naik helikopter: tak bisa diserang
+        public bool Inside;    // sudah di dalam kabin
+        public Vector2 BoardTo { get; private set; }
         public static int WeaponCount => Balance.Weapons.Length;
         public readonly int[] mag = new int[Balance.Weapons.Length];
         public readonly int[] reserve = new int[Balance.Weapons.Length];
@@ -128,6 +130,7 @@ namespace DeadZone
         // ----------------------------------------------------------------- loop
         void Update()
         {
+            if (Evacuated && !Dead) BoardStep(Time.deltaTime);
             if (Dead || Evacuated || Game.I.State != GameState.Playing) { moveInput = Vector2.zero; return; }
             float dt = Time.deltaTime;
             invulnT -= dt; cooldown -= dt; switchT -= dt; grenadeCd -= dt; bufferT -= dt; lowerT += dt;
@@ -419,18 +422,37 @@ namespace DeadZone
             if (hp <= 0) Die();
         }
 
-        // Naik ke helikopter: pemain berjalan ke pintu lalu menghilang ke dalam kabin.
+        // Naik ke helikopter: pemain berlari ke pintu lalu menghilang ke dalam kabin.
         public void Board(Vector2 door)
         {
             if (Evacuated || Dead) return;
             Evacuated = true;
             rb.linearVelocity = Vector2.zero; walkVel = Vector2.zero; knockVel = Vector2.zero;
-            rb.position = door; transform.position = door;
+            rb.simulated = false;
+            foreach (var c in GetComponents<Collider2D>()) c.enabled = false;
+            BoardTo = door;
+            if (bar) bar.gameObject.SetActive(false);
+            rig.SetVisible(true);
+        }
+
+        void BoardStep(float dt)
+        {
+            if (Inside || dt <= 0f) return;
+            Vector2 p = transform.position, d = BoardTo - p;
+            float len = d.magnitude, v = Mathf.Max(6f, len / 0.8f);
+            if (len > 0.12f)
+            {
+                var dir = d / len;
+                transform.position = p + dir * Mathf.Min(len, v * dt);
+                if (Mathf.Abs(dir.x) > 0.15f) rig.Face(dir.x < 0);
+                rig.motion.aiming = false;
+                rig.Tick(dt, p + dir * 4f, dir * v, -1f, 0f);
+                return;
+            }
+            Inside = true;
             visual.gameObject.SetActive(false);
             var shadow = transform.Find("shadow"); if (shadow) shadow.gameObject.SetActive(false);
-            if (bar) bar.gameObject.SetActive(false);
             torch.enabled = false; spill.enabled = false; aura.enabled = false;
-            foreach (var c in GetComponents<Collider2D>()) c.enabled = false;
         }
 
         void Die()

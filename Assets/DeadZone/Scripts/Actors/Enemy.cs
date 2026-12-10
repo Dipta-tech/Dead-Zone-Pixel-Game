@@ -416,7 +416,7 @@ namespace DeadZone
         {
             if (state == S.Dead) return;
             hp -= d.amount;
-            flashT = 0.06f;
+            if (!d.rapid || flashT <= 0f && Random.value < 0.15f) flashT = 0.06f;
             if (def.flinch && !d.explosion) flinchT = 0.08f;
             if (def.flinch && state == S.Chase && d.amount >= 8f) hurtAnimT = 0.2f;
             if (d.knock > 0) knockVel += d.dir.normalized * d.knock * def.knockMul * 10f;

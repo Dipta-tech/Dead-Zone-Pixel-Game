@@ -15,7 +15,7 @@ namespace DeadZone
         class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector2 vel; public float drag; }
         class Tracer { public LineRenderer lr; public float t, life; public Color c; }
         class Flash { public Light2D l; public float t, life, intensity; }
-        class Shell { public SpriteRenderer sr; public Vector2 vel; public float spin, t; public float z, vz; public Vector2 pos; }
+        class Shell { public bool air; public SpriteRenderer sr; public Vector2 vel; public float spin, t; public float z, vz; public Vector2 pos; }
 
         readonly List<OneShot> shots = new List<OneShot>();
         readonly Stack<OneShot> shotPool = new Stack<OneShot>();
@@ -53,7 +53,7 @@ namespace DeadZone
             s.sr.transform.localScale = Vector3.one * scale;
             s.sr.sortingOrder = order;
             s.sr.sharedMaterial = mat ? mat : Art.Unlit;
-            s.sr.color = color ?? Color.white;
+            s.sr.color = color ?? Color.white; s.sr.flipX = false;
             var frames = Art.Frames(sheet);
             s.anim.Play(frames, fps, false, true);
             s.life = frames.Length / fps;
@@ -71,7 +71,10 @@ namespace DeadZone
         }
 
         // ------------------------------------------------------------- tracer
-        public void Line(Vector2 a, Vector2 b, Color c, float width = 1f / 16f, float life = 0.06f)
+        public void Line(Vector2 a, Vector2 b, Color c, float width = 1f / 16f, float life = 0.06f) => Line3(a, b, c, width, life);
+
+        // tracer di ruang 3D (z negatif = di atas tanah)
+        public void Line3(Vector3 a, Vector3 b, Color c, float width, float life)
         {
             Tracer t = tracerPool.Count > 0 ? tracerPool.Pop() : NewTracer();
             t.lr.gameObject.SetActive(true);
@@ -140,7 +143,11 @@ namespace DeadZone
             Anim("blood_hit", pos, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, 24f, Order.Fx, Art.Lit);
         }
 
-        public void Dust(Vector2 pos) => Anim("dust", pos, Random.Range(0, 360f), 20f, Order.Fx, Art.Lit);
+        public void Dust(Vector2 pos) => Smoke(pos, 0.9f, new Color(0.62f, 0.58f, 0.52f, 0.5f), 18f);
+
+        // kepulan asap/debu HD (Tools/art/make_fx.ps1); scale 1 = lebar ~0,8 unit
+        public SpriteRenderer Smoke(Vector2 pos, float scale, Color c, float fps = 14f, Vector2 vel = default, float drag = 0f)
+            => Anim("v3/fx/smoke", pos, Random.Range(0, 360f), fps, Order.Fx, Art.Lit, scale * 0.21f, c, vel, drag);
 
         // --------------------------------------------------------- selongsong
         public void EjectShell(Vector2 pos, Vector2 aimDir, int kind)
@@ -151,6 +158,21 @@ namespace DeadZone
             sr.transform.position = pos;
             sr.transform.localScale = Vector3.one * 0.42f; // kira-kira ukuran asli dibanding senjata
             shells.Add(sh);
+        }
+
+        // selongsong jatuh dari udara (helikopter): z = ketinggian sungguhan
+        public void DropShell(Vector3 from, Vector2 vel, int kind)
+        {
+            var sr = Art.MakeSprite("shell", root, Art.Frame("shells", kind), Order.Fx - 1);
+            sr.transform.position = from; sr.transform.localScale = Vector3.one * 0.5f;
+            shells.Add(new Shell { sr = sr, pos = from, vel = vel, spin = Random.Range(-900f, 900f), z = -from.z, vz = 0.5f, air = true, t = -0.9f });
+        }
+
+        // gumpalan asap di udara
+        public void Puff3(Vector3 pos, float scale, Color c)
+        {
+            var sr = Smoke(pos, scale, c, 12f);
+            sr.transform.SetPositionAndRotation(pos, View.Upright * Quaternion.Euler(0, 0, Random.Range(0, 360f)));
         }
 
         // ----------------------------------------------------- aba-aba serangan
@@ -166,12 +188,18 @@ namespace DeadZone
         // ------------------------------------------------------------ ledakan
         public void ExplosionFx(Vector2 pos)
         {
-            Anim("explosion", pos, Random.Range(0, 4) * 90f, 18f, Order.Fx + 2, Art.Unlit, 1f);
+            var boom = Anim("v3/fx/blast", pos, Random.Range(-25f, 25f), 19f, Order.Fx + 2, Art.Unlit, 0.46f);
+            // bola api berdiri menghadap kamera, tidak rebah di tanah
+            if (View.On) boom.transform.SetPositionAndRotation((Vector3)pos + View.Upright * new Vector3(0, 0.6f, -1.8f), View.Upright * Quaternion.Euler(0, 0, Random.Range(-25f, 25f)));
+            boom.flipX = Random.value < 0.5f;
             Anim("glow", pos, 0, 6f, Order.Fx + 1, Art.Additive, 6f, new Color(1f, 0.6f, 0.2f, 0.8f));
             Decal(Art.Frame("scorch", Random.Range(0, 2)), pos, Random.Range(0, 360f), Order.Scorch, 1.2f);
             LightFlash(pos, new Color(1f, 0.6f, 0.25f), 5f, 2.2f, 0.15f);
-            for (int i = 0; i < 6; i++)
-                Anim("dust", pos + Random.insideUnitCircle * 1.5f, Random.Range(0, 360f), 10f, Order.Fx, Art.Lit, 2f, null, Random.insideUnitCircle * 3f, 3f);
+            for (int i = 0; i < 9; i++) // cincin debu terdorong keluar
+            {
+                float a = i * 0.698f + Random.Range(-0.3f, 0.3f); var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Smoke(pos + d * 0.8f, Random.Range(1.6f, 2.6f), new Color(0.55f, 0.5f, 0.45f, 0.6f), 11f, d * Random.Range(4f, 7f), 3.5f);
+            }
         }
 
         void Update()
@@ -211,7 +239,7 @@ namespace DeadZone
                 s.vz -= 12f * dt; s.z += s.vz * dt;
                 if (s.z < 0) { s.z = 0; s.vz = -s.vz * 0.35f; s.vel *= 0.5f; if (s.t < 0.5f && Random.value < 0.5f) AudioManager.I.Play("sfx_shell_drop", 0.5f, 0.15f, s.pos); }
                 s.pos += s.vel * dt; s.vel *= Mathf.Exp(-3f * dt);
-                s.sr.transform.position = s.pos + Vector2.up * s.z * 0.3f;
+                s.sr.transform.position = s.air && View.On ? new Vector3(s.pos.x, s.pos.y, -s.z) : (Vector3)(s.pos + Vector2.up * s.z * 0.3f);
                 s.sr.transform.Rotate(0, 0, s.spin * dt); s.spin *= Mathf.Exp(-3f * dt);
                 if (s.t > 0.9f)
                 {

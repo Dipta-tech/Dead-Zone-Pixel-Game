@@ -12,6 +12,7 @@ namespace DeadZone
         public Vector2 dir;      // arah dorongan
         public float knock;      // jarak dorong (unit)
         public bool explosion;
+        public bool rapid;       // tembakan beruntun (minigun): kedip putih dijarangkan
     }
 
     public interface IDamageable

@@ -88,6 +88,8 @@ namespace DeadZone
         };
 
         public const float GunPPU = 56f; // kerapatan piksel sprite senjata v2
+        public const float HeliGunRate = 15f, HeliGunDamage = 9f;  // tiap minigun heli: peluru/dtk & damage
+        public const float HeliRocketRadius = 2.6f, HeliRocketDamage = 130f;
         public const float EvacHold = 60f;                     // detik bertahan setelah memanggil helikopter (sebelum heli mulai datang)
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 22, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota

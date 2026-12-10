@@ -18,12 +18,15 @@ namespace DeadZone
         readonly SpriteRenderer[] corner = new SpriteRenderer[4];
         readonly Light2D[] cornerL = new Light2D[4];
 
-        float t, holdLeft, waveT, dustT;
+        float t, holdLeft, waveT;
         int stage; // 0 = awal, 1 = sisa <= 40 dtk (makin banyak), 2 = sisa <= 30 dtk sampai heli tiba (horde)
         Vector2 center, from, exitTo;
         RescueHeli heli;
+        FlightPath path;
+        float landYaw;
+        int cue;
 
-        const float CallRadius = 3.2f, BoardRadius = 2.4f, ArriveTime = 6f, LiftTime = 1.8f, FlyOutTime = 2.8f;
+        const float CallRadius = 3.2f, BoardRadius = 3.4f, ArriveTime = 14f; // heli terlihat & menembak di 14 dtk terakhir
 
         public static Extraction Create(Transform parent, Vector2 center)
         {
@@ -112,34 +115,40 @@ namespace DeadZone
                 case Phase.Arriving:
                     {
                         t += dt; holdLeft -= dt; Waves(dt); SetTimer();
-                        float k = Mathf.Clamp01(t / ArriveTime);
-                        float e = 1f - (1f - k) * (1f - k) * (1f - k); // ease-out
-                        Vector2 pos = Vector2.Lerp(from, center, e);
-                        float alt = k < 0.55f ? 1f : Mathf.SmoothStep(1f, 0f, (k - 0.55f) / 0.45f);
-                        Vector2 dir = center - from;
-                        float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                        heli.Set(pos, alt, Mathf.LerpAngle(ang, 0f, Mathf.SmoothStep(0, 1, (k - 0.5f) / 0.5f)), 1f);
-                        DustAround(dt, alt);
-                        if (k >= 1f)
+                        var p = path.At(t);
+                        Vector2 pos = p, v = (Vector2)path.At(t + 0.05f) - pos;
+                        // hidung: mengikuti laju saat datang, menghadap zombie saat menyisir, lalu lurus untuk mendarat
+                        float fly = v.sqrMagnitude > 1e-5f ? Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg : landYaw;
+                        Vector2 toPad = center + Vector2.down * 2f - pos;
+                        float strafe = Mathf.SmoothStep(0f, 1f, (t - 2.6f) / 1.2f) * 0.72f;
+                        float yaw = Mathf.LerpAngle(fly, Mathf.Atan2(toPad.y, toPad.x) * Mathf.Rad2Deg, strafe);
+                        yaw = Mathf.LerpAngle(yaw, landYaw, Mathf.SmoothStep(0f, 1f, (t - 9.6f) / 1.6f));
+                        heli.Fly(pos, p.z, yaw, dt);
+                        heli.weapons = t > 1.7f; // begitu terlihat langsung menembak
+                        Frame(pl, 1.3f, 0.3f);
+                        if (cue == 0 && t > 1.9f) { cue = 1; HUD.I?.Banner("HELIKOPTER DATANG! TEMBAKAN BANTUAN!", UIKit.Green); AudioManager.I.Play("sfx_extraction_ready"); }
+                        if (cue == 1 && t > 4.3f) { cue = 2; heli.Salvo(5); }
+                        if (cue == 2 && t > 7.8f) { cue = 3; heli.Salvo(6); }
+                        if (t >= ArriveTime)
                         {
                             phase = Phase.Landed;
-                            CameraRig.I.Shake(0.1f, 0.3f);
+                            CameraRig.I.Shake(0.12f, 0.35f);
                             HUD.I?.Banner("NAIK KE HELIKOPTER!", UIKit.Green);
-                            Mission.I.objectiveOverride = "NAIK KE HELIKOPTER! (BERDIRI DI HELIPAD)";
+                            Mission.I.objectiveOverride = "NAIK KE HELIKOPTER! (DEKATI PINTUNYA)";
                         }
                         break;
                     }
 
                 case Phase.Landed:
-                    heli.Set(center, 0f, 0f, 1f);
-                    DustAround(dt, 0f);
+                    heli.Fly(center, 0f, landYaw, dt);
+                    Frame(pl, 1.15f, 0f);
                     Waves(dt);
                     if (dist < BoardRadius)
                     {
                         if (HUD.I) HUD.I.EvacTime = -1f;
                         AudioManager.I.PlayMusic("mus_victory", false, 0.6f);
                         phase = Phase.Boarding; t = 0f;
-                        pl.Board(center + new Vector2(0.4f, -0.2f));
+                        pl.Board(heli.Door(pl.transform.position));
                         AudioManager.I.Play("sfx_door_open", 0.9f);
                         HUD.I?.Banner("EVAKUASI BERHASIL!", UIKit.Green);
                         Mission.I.objectiveOverride = "EVAKUASI...";
@@ -149,36 +158,48 @@ namespace DeadZone
 
                 case Phase.Boarding:
                     t += dt;
-                    heli.Set(center, 0f, 0f, 1f);
-                    DustAround(dt, 0f);
-                    if (t > 0.9f) { phase = Phase.Leaving; t = 0f; }
+                    heli.Fly(center, 0f, landYaw, dt);
+                    Frame(pl, 1.15f, 0f);
+                    if ((pl && pl.Inside && Survivor.AllAboard && t > 0.9f) || t > 4f)
+                    {
+                        Survivor.HideAll();
+                        AudioManager.I.Play("sfx_door_open", 0.7f);
+                        phase = Phase.Leaving; t = 0f; cue = 0;
+                        Vector2 d = (exitTo - center).normalized;
+                        path = new FlightPath { keepEnd = true }.Add(0f, center, 0f).Add(0.9f, center, 0.8f).Add(2.5f, center + d * 1.4f, 4.6f)
+                            .Add(4.2f, center + d * 11f, 7f).Add(6f, exitTo, 9f);
+                        CameraRig.I.target = heli.Anchor; // kamera ikut helikopter
+                    }
                     break;
 
                 case Phase.Leaving:
                     {
                         t += dt;
-                        DustAround(dt, Mathf.Clamp01(t / LiftTime));
-                        if (t < LiftTime)
+                        var p = path.At(t);
+                        Vector2 d = exitTo - center;
+                        heli.Fly(p, p.z, Mathf.LerpAngle(landYaw, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, Mathf.SmoothStep(0f, 1f, (t - 1.1f) / 1.8f)), dt, 1f - Mathf.Clamp01((t - 4.2f) / 1.8f) * 0.8f);
+                        heli.weapons = t < 4.6f;
+                        View.WantZoom = 1.35f; View.Bias = Vector2.up * Mathf.Min(heli.Alt * 0.75f, 6.5f);
+                        if (cue == 0 && t > 1.5f) { cue = 1; heli.Salvo(6); }
+                        if (cue == 1 && t > 2.9f) { cue = 2; heli.Salvo(8); }
+                        if (t >= path.End)
                         {
-                            float a = Mathf.SmoothStep(0f, 1f, t / LiftTime);
-                            Vector2 d = exitTo - center;
-                            heli.Set(center, a, Mathf.LerpAngle(0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, a), 1f);
-                        }
-                        else
-                        {
-                            float k = Mathf.Clamp01((t - LiftTime) / FlyOutTime);
-                            Vector2 d = exitTo - center;
-                            heli.Set(Vector2.Lerp(center, exitTo, k * k), 1f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, 1f - k * 0.8f);
-                            if (k >= 1f)
-                            {
-                                phase = Phase.Done;
-                                Mission.I.objectiveOverride = null;
-                                Mission.I.Extract();
-                            }
+                            phase = Phase.Done;
+                            Mission.I.objectiveOverride = null;
+                            Mission.I.Extract();
                         }
                         break;
                     }
             }
+        }
+
+        // kamera mundur sedikit dan condong ke helikopter supaya aksinya terlihat
+        void Frame(Player pl, float zoom, float lean)
+        {
+            View.WantZoom = zoom;
+            if (!pl || lean <= 0f) return;
+            Vector2 seen = heli.Ground + Vector2.up * heli.Alt * 0.55f - (Vector2)pl.transform.position;
+            View.Bias = Vector2.ClampMagnitude(seen * lean, 3f);
         }
 
         void SetTimer()
@@ -194,7 +215,7 @@ namespace DeadZone
         void StartHold()
         {
             phase = Phase.Holding;
-            holdLeft = Balance.EvacHold; // total sampai helikopter mendarat (heli mulai terlihat 6 dtk terakhir)
+            holdLeft = Balance.EvacHold; // total sampai helikopter mendarat (heli datang & menembak di 14 dtk terakhir)
             AudioManager.I.PlayMusic("mus_evac", false, 0.8f);
             waveT = 1.5f; stage = 0;
             AudioManager.I.Play("sfx_extraction_ready");
@@ -214,7 +235,19 @@ namespace DeadZone
             from = center + dirIn * 34f;
             exitTo = center + (away + new Vector2(0.2f, 0.6f)).normalized * 42f;
             heli = RescueHeli.Create(transform.parent);
-            heli.Set(from, 1f, 0f, 1f);
+            // datang rendah & cepat, menyisir zombie dari sisi utara helipad, berbalik, lalu turun mendarat
+            float s = from.x >= center.x ? 1f : -1f;
+            landYaw = s > 0 ? 0f : 180f; cue = 0;
+            path = new FlightPath { keepStart = true }
+                .Add(0f, from, 8.5f)
+                .Add(3.2f, center + new Vector2(s * 9f, 2f), 4.6f)
+                .Add(5.2f, center + new Vector2(s * 3.4f, 2.2f), 3.9f)
+                .Add(7.2f, center + new Vector2(-s * 4.2f, 1.8f), 3.9f)
+                .Add(9f, center + new Vector2(-s * 6.5f, 0.6f), 4f)
+                .Add(10.8f, center + new Vector2(-s * 2.8f, 0.2f), 3.6f)
+                .Add(12.4f, center, 2.2f)
+                .Add(ArriveTime, center, 0f);
+            heli.Fly(from, 8.5f, Mathf.Atan2(center.y - from.y, center.x - from.x) * Mathf.Rad2Deg, 0f);
             HUD.I?.Toast("SUARA ROTOR TERDENGAR...", UIKit.Amber);
         }
 
@@ -262,141 +295,6 @@ namespace DeadZone
                     break;
                 }
             }
-        }
-
-        void DustAround(float dt, float alt)
-        {
-            if (alt > 0.7f) return;
-            dustT -= dt;
-            if (dustT > 0) return;
-            dustT = Mathf.Lerp(0.05f, 0.25f, alt);
-            Vector2 p = center + Random.insideUnitCircle.normalized * Random.Range(1.5f, 3.6f);
-            FX.I.Dust(p);
-        }
-    }
-
-    // ------------------------------------------------------- helikopter penyelamat
-    public class RescueHeli : MonoBehaviour
-    {
-        Transform body, rotor, bodyShadow, rotorShadow;
-        SpriteRenderer bodySr, rotorSr, shadowSr, rotorShadowSr;
-        Light2D search, cabin, navR, navG, strobe;
-        AudioSource src;
-        float spin, sweep, vol = 1f;
-        Vector2 ground;
-        float alt;
-
-        public static RescueHeli Create(Transform parent)
-        {
-            var go = new GameObject("RescueHeli");
-            go.transform.SetParent(parent, false);
-            var h = go.AddComponent<RescueHeli>();
-            const float ppu = 26f;
-            var bodySpr = Art.Image("v3/city/heli_fly", ppu, new Vector2(0.62f, 0.5f));
-            var rotorSpr = Art.Image("v3/city/rotor", ppu, new Vector2(0.5f, 0.5f));
-
-            h.bodyShadow = new GameObject("shadow").transform; h.bodyShadow.SetParent(go.transform, false);
-            h.shadowSr = Art.MakeSprite("s", h.bodyShadow, bodySpr, Order.CharShadow, Art.Unlit);
-            h.shadowSr.color = new Color(0, 0, 0, 0.45f);
-            h.rotorShadow = new GameObject("rshadow").transform; h.rotorShadow.SetParent(go.transform, false);
-            h.rotorShadowSr = Art.MakeSprite("s", h.rotorShadow, rotorSpr, Order.CharShadow, Art.Unlit);
-            h.rotorShadowSr.color = new Color(0, 0, 0, 0.22f);
-
-            h.body = new GameObject("body").transform; h.body.SetParent(go.transform, false);
-            h.bodySr = Art.MakeSprite("sprite", h.body, bodySpr, Order.Overhead + 10, Art.Lit);
-            h.rotor = new GameObject("rotor").transform; h.rotor.SetParent(h.body, false);
-            h.rotor.localPosition = new Vector3(0.15f, 0f, 0f);
-            h.rotorSr = Art.MakeSprite("sprite", h.rotor, rotorSpr, Order.Overhead + 11, Art.Lit);
-
-            h.cabin = LightKit.Make("HeliCabin", h.body, Light2D.LightType.Point);
-            h.cabin.color = new Color(1f, 0.85f, 0.65f); h.cabin.pointLightOuterRadius = 3.6f; h.cabin.intensity = 0.7f; h.cabin.falloffIntensity = 0.6f;
-            h.navR = Nav(h.body, new Vector2(0.4f, 1.15f), new Color(1f, 0.15f, 0.1f));
-            h.navG = Nav(h.body, new Vector2(0.4f, -1.15f), new Color(0.2f, 1f, 0.3f));
-            h.strobe = Nav(h.body, new Vector2(-4.2f, 0f), Color.white);
-            h.search = LightKit.Make("Searchlight", go.transform, Light2D.LightType.Point);
-            h.search.color = new Color(0.9f, 0.95f, 1f); h.search.pointLightOuterRadius = 3.2f; h.search.pointLightInnerRadius = 0.6f;
-            h.search.intensity = 1.6f; h.search.falloffIntensity = 0.4f;
-            h.search.volumetricEnabled = true; h.search.volumeIntensity = 0.12f;
-
-            h.src = go.AddComponent<AudioSource>();
-            h.src.clip = RotorClip(); h.src.loop = true; h.src.spatialBlend = 0f; h.src.volume = 0f; h.src.Play();
-            return h;
-        }
-
-        static Light2D Nav(Transform parent, Vector2 local, Color c)
-        {
-            var l = LightKit.Make("Nav", parent, Light2D.LightType.Point);
-            l.transform.localPosition = local; l.color = c; l.pointLightOuterRadius = 1.3f; l.intensity = 0.9f; l.falloffIntensity = 0.7f;
-            var dot = Art.MakeSprite("bulb", l.transform, Art.Frame("glow", 0), Order.Overhead + 12, Art.Unlit);
-            dot.color = new Color(c.r, c.g, c.b, 0.9f); dot.transform.localScale = Vector3.one * 0.18f;
-            return l;
-        }
-
-        public void SetVolume(float v) { vol = v; }
-
-        // pos = titik di tanah tepat di bawah heli; alt 0 = mendarat, 1 = terbang tinggi
-        public void Set(Vector2 pos, float altitude, float angle, float volume)
-        {
-            ground = pos; alt = altitude; vol = volume;
-            float scale = 1f + alt * 0.45f;
-            Vector2 lift = new Vector2(0f, alt * 1.6f);
-            body.position = pos + lift;
-            body.rotation = Quaternion.Euler(0, 0, angle);
-            body.localScale = Vector3.one * scale;
-            Vector2 sh = new Vector2(alt * 2.2f, -alt * 2.6f) + new Vector2(0.15f, -0.2f);
-            bodyShadow.position = pos + sh; bodyShadow.rotation = body.rotation;
-            bodyShadow.localScale = Vector3.one * (1f - alt * 0.1f);
-            rotorShadow.position = (Vector2)bodyShadow.position + (Vector2)(body.rotation * new Vector3(0.15f, 0, 0));
-            rotorShadow.localScale = bodyShadow.localScale;
-            shadowSr.color = new Color(0, 0, 0, Mathf.Lerp(0.5f, 0.2f, alt));
-        }
-
-        void Update()
-        {
-            float dt = Time.deltaTime;
-            spin += dt * 1500f;
-            rotor.localRotation = Quaternion.Euler(0, 0, spin);
-            rotorShadow.rotation = Quaternion.Euler(0, 0, spin);
-            sweep += dt;
-            Vector2 fwd = body.right;
-            Vector2 side = new Vector2(-fwd.y, fwd.x);
-            search.transform.position = ground + fwd * (1.5f + alt * 2.5f) + side * Mathf.Sin(sweep * 1.3f) * (0.6f + alt * 2.2f);
-            search.intensity = 1.2f + 0.3f * alt;
-            bool blink = Mathf.Repeat(Time.time * 1.2f, 1f) < 0.12f;
-            strobe.intensity = blink ? 1.4f : 0f;
-            float nb = 0.6f + 0.3f * Mathf.Sin(Time.time * 3f);
-            navR.intensity = nb; navG.intensity = nb;
-            // volume mengikuti jarak ke kamera
-            float d = CameraRig.I ? Vector2.Distance(CameraRig.I.Focus, body.position) : 0f;
-            src.volume = Mathf.Clamp01(1f - d / 40f) * 0.8f * vol * (Settings.Master / 100f) * (Settings.Sfx / 100f);
-            if (Player.I && Player.I.Evacuated) CameraRig.I.Shake(0.015f, 0.05f);
-        }
-
-        // suara rotor prosedural: noise rendah yang "dipukul" ~11 kali per detik
-        static AudioClip cached;
-        internal static void ResetStatics() { cached = null; }
-        static AudioClip RotorClip()
-        {
-            if (cached) return cached;
-            const int rate = 22050;
-            int len = rate; // 1 detik, loop mulus (11 pukulan pas)
-            var data = new float[len];
-            var rnd = new System.Random(5);
-            float lp = 0f, lp2 = 0f;
-            for (int i = 0; i < len; i++)
-            {
-                float n = (float)(rnd.NextDouble() * 2 - 1);
-                lp += (n - lp) * 0.08f;
-                lp2 += (lp - lp2) * 0.15f;
-                float ph = (i * 11f / len) % 1f;
-                float env = Mathf.Exp(-ph * 7f);
-                float hum = Mathf.Sin(i * 2f * Mathf.PI * 44f / rate) * 0.15f; // turbin
-                float whine = Mathf.Sin(i * 2f * Mathf.PI * 880f / rate) * 0.02f;
-                data[i] = Mathf.Clamp(lp2 * 6f * (0.25f + env) + hum * (0.6f + env * 0.4f) + whine, -1f, 1f) * 0.8f;
-            }
-            cached = AudioClip.Create("heli_rotor", len, 1, rate, false);
-            cached.SetData(data, 0);
-            return cached;
         }
     }
 }

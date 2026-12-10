@@ -9,7 +9,10 @@ namespace DeadZone
     public static class View
     {
         public static float TiltDeg = 34f;       // kemiringan kamera dari tegak lurus
-        public static float ViewHeight3D = 13.5f; // tinggi area tanah yang terlihat di tengah layar (unit)
+        public const float BaseHeight3D = 13.5f;  // tinggi area tanah yang terlihat di tengah layar (unit)
+        public static float Zoom = 1f, WantZoom = 1f; // >1 = kamera mundur (adegan helikopter); WantZoom diisi tiap frame
+        public static Vector2 Bias;               // geseran pandangan, diisi tiap frame
+        public static float ViewHeight3D => BaseHeight3D * Zoom;
         public static bool Tilted
         {
             get => PlayerPrefs.GetInt("dz_view3d", 1) == 1;
@@ -18,7 +21,7 @@ namespace DeadZone
         static int cached = -1;
         public static bool On { get { if (cached < 0) cached = Tilted ? 1 : 0; return cached == 1 && Active; } }
         public static bool Active; // hanya saat ada level (menu tetap 2D)
-        internal static void ResetStatics() { cached = -1; Active = false; }
+        internal static void ResetStatics() { cached = -1; Active = false; Zoom = WantZoom = 1f; Bias = Vector2.zero; }
         public static Quaternion Upright => On ? Quaternion.Euler(-TiltDeg, 0, 0) : Quaternion.identity;
     }
 
@@ -143,8 +146,11 @@ namespace DeadZone
                 View.Tilted = !View.Tilted;
                 HUD.I?.Toast(View.Tilted ? "KAMERA 3D (TEKAN V UNTUK 2D)" : "KAMERA 2D (TEKAN V UNTUK 3D)", UIKit.Grey);
             }
+            View.Zoom = target ? Mathf.Lerp(View.Zoom, View.WantZoom, 1f - Mathf.Exp(-1.6f * Time.deltaTime)) : 1f;
+            Vector2 bias = View.Bias;
+            if (Time.deltaTime > 0f) { View.WantZoom = 1f; View.Bias = Vector2.zero; }
             if (!target) { Place(basePos); return; }
-            Vector2 tp = target.position;
+            Vector2 tp = (Vector2)target.position + bias;
             Vector2 look = Vector2.zero;
             if (Game.I && Game.I.State == GameState.Playing)
             {

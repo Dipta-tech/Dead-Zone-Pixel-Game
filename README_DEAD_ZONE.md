@@ -248,3 +248,13 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **5 senjata** digambar ulang langsung HD (`Tools/art/GunsHD.cs`, `make_guns.ps1`). Ukuran di tangan diatur `GunHold.scale`.
 - **Kilatan tembakan** baru (`Tools/art/Flash.cs`, `SoldierRig.Shoot`) menempel di ujung laras; selongsong peluru diperkecil.
 - **Shader sprite** `DZSpriteUnlit`, `DZSpriteAdditive`, `DZSpriteFlash` ditulis ulang ke HLSL URP. Versi CG lama membuat item yang tampil bersamaan memakai gambar yang sama di Unity 6.6.
+
+## Update: helikopter penyelamat 3D
+
+- **Model 3D** (`World/HeliModel.cs`): badan, kabin terbuka, mesin, rotor utama & ekor, roda, tabung roket, dan penembak pintu dibangun
+  sebagai mesh dari kode. Catnya dari `Tools/art/make_heli.ps1`; shader `DZHeli` (cahaya, kaca, kilat senjata) dan `DZHeliShadow` (bayangan asli).
+- **Terbang** (`World/RescueHeli.cs`): jalur mulus di `Evac.cs`; badan menukik, miring, dan mendongak mengikuti percepatannya.
+- **Tembakan bantuan**: heli datang 14 dtk sebelum mendarat (`ArriveTime`) dan langsung menembak dengan minigun dagu, 2 minigun pintu, dan
+  salvo roket. Roketnya tidak melukai pemain. Atur kekuatannya di `Balance.HeliGunRate / HeliGunDamage / HeliRocketRadius / HeliRocketDamage`.
+- **Naik**: hero dan survivor berlari ke pintu kabin, lalu kamera mengikuti heli pergi.
+- **Efek HD** (`Tools/art/make_fx.ps1`): bola api, asap, dan pendar cahaya baru. Dipakai semua ledakan, termasuk granat dan tong.

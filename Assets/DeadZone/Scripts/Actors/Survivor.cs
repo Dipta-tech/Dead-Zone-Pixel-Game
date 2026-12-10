@@ -95,7 +95,7 @@ namespace DeadZone
         {
             var pl = Player.I;
             if (!pl || Game.I.State != GameState.Playing) { if (Time.timeScale > 0f) Pose(Time.deltaTime, Vector2.zero, following); return; }
-            if (pl.Evacuated) { gameObject.SetActive(false); return; } // ikut naik helikopter
+            if (pl.Evacuated) { BoardStep(Time.deltaTime, pl); return; } // ikut naik helikopter
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
@@ -140,6 +140,24 @@ namespace DeadZone
             Pose(dt, rb.linearVelocity, target != null);
         }
 
+        // berlari bergiliran ke pintu helikopter lalu masuk kabin
+        float boardT;
+        void BoardStep(float dt, Player pl)
+        {
+            if (!following) { gameObject.SetActive(false); return; }
+            if (rb.simulated) { rb.linearVelocity = Vector2.zero; rb.simulated = false; target = null; }
+            boardT += dt;
+            Vector2 p = transform.position, d = pl.BoardTo - p;
+            float len = d.magnitude, v = Mathf.Max(5.5f, len / 1.2f);
+            if (len < 0.15f) { gameObject.SetActive(false); return; }
+            aimDir = d / len;
+            bool go = boardT > 0.25f + kind * 0.28f;
+            if (go) transform.position = p + aimDir * Mathf.Min(len, v * dt);
+            Pose(dt, go ? aimDir * v : Vector2.zero, false);
+        }
+        public static bool AllAboard { get { foreach (var s in All) if (s && s.following && s.gameObject.activeSelf) return false; return true; } }
+        public static void HideAll() { foreach (var s in All) if (s) s.gameObject.SetActive(false); }
+
         Vector2 aimPoint;
         float aimedT;
         void Pose(float dt, Vector2 vel, bool aiming)
@@ -152,7 +170,7 @@ namespace DeadZone
         void FixedUpdate()
         {
             var pl = Player.I;
-            if (!following || !pl || pl.Dead || Game.I.State != GameState.Playing) { rb.linearVelocity = Vector2.zero; return; }
+            if (!following || !pl || pl.Dead || pl.Evacuated || Game.I.State != GameState.Playing) { rb.linearVelocity = Vector2.zero; return; }
             Vector2 pos = rb.position, pp = pl.transform.position;
             float distP = Vector2.Distance(pos, pp);
             // tertinggal jauh (terhalang pintu terkunci dll.) -> menyusul ke dekat pemain

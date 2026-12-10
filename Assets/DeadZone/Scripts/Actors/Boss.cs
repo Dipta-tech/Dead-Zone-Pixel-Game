@@ -254,7 +254,7 @@ namespace DeadZone
                     {
                         float a = i / 14f * Mathf.PI * 2f;
                         var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                        FX.I.Anim("dust", pos + dir * 2.5f, Random.Range(0, 360f), 10f, Order.Fx, Art.Lit, 2f, null, dir * 3f, 4f);
+                        FX.I.Smoke(pos + dir * 2.5f, 2.4f, new Color(0.6f, 0.55f, 0.5f, 0.7f), 11f, dir * 4f, 3.5f);
                     }
                     float reach = Balance.BossSlamRadius + Balance.BossRadius * 0.3f;
                     if (pl && !pl.Dead && Vector2.Distance(pl.transform.position, pos) - Balance.PlayerRadius <= reach)

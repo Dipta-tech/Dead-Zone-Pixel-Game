@@ -1,0 +1,112 @@
+Shader "DeadZone/Heli"
+{
+    // Helikopter 3D (mesh) di renderer 2D: menulis depth, diterangi cahaya 2D dari tanah di bawahnya + cahaya bulan,
+    // kaca mengilap, kabin menyala, dan tersambar kilat senjata (_Flash).
+    // Vertex color = warna bagian polos; uv.x = 1 -> memakai cat proyeksi samping/atas (Tools/art/HeliSkin.cs).
+    Properties
+    {
+        _SideTex("Cat samping", 2D) = "white" {}
+        _TopTex("Cat atas", 2D) = "white" {}
+        _Flash("Kilat senjata", Vector) = (0,0,0,0)
+        _Fade("Terang", Float) = 1
+    }
+    SubShader
+    {
+        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" }
+        Blend Off
+        Cull Off
+        ZWrite On
+        ZTest LEqual
+
+        Pass
+        {
+            Tags { "LightMode" = "Universal2D" }
+
+            HLSLPROGRAM
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
+            #pragma vertex vert
+            #pragma fragment frag
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
+
+            struct Attributes { float3 positionOS : POSITION; float3 normal : NORMAL; half4 color : COLOR; float2 uv : TEXCOORD0; };
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv         : TEXCOORD0;
+                half2 lightingUV  : TEXCOORD1;
+                float3 posWS      : TEXCOORD2;
+                float3 posOS      : TEXCOORD3;
+                float3 nOS        : TEXCOORD4;
+                float3 nWS        : TEXCOORD5;
+                half4 color       : COLOR;
+            };
+
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/CombinedShapeLightShared.hlsl"
+
+            TEXTURE2D(_SideTex); SAMPLER(sampler_SideTex);
+            TEXTURE2D(_TopTex);  SAMPLER(sampler_TopTex);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _Flash;
+                float _Fade;
+            CBUFFER_END
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o = (Varyings)0;
+                o.posWS = TransformObjectToWorld(v.positionOS);
+                o.positionCS = TransformWorldToHClip(o.posWS);
+                o.posOS = v.positionOS; o.nOS = v.normal;
+                o.nWS = TransformObjectToWorldDir(v.normal);
+                o.uv = v.uv; o.color = v.color;
+                float4 g = TransformWorldToHClip(float3(o.posWS.xy, 0.0)); // cahaya 2D diambil di tanah tepat di bawahnya
+                o.lightingUV = half2(ComputeScreenPos(g / g.w).xy);
+                return o;
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                half3 albedo = i.color.rgb;
+                half glass = 0, glow = 0, metal = 1 - i.color.a;
+                if (i.uv.x > 0.5)
+                {
+                    float x = (i.posOS.x + 5.6) / 8.2;
+                    float2 dx = ddx(i.posOS.xy), dy = ddy(i.posOS.xy);
+                    bool side = abs(i.nOS.y) > 0.60 * length(i.nOS);
+                    float h = saturate(-i.posOS.z / 4.1) * 0.5 + (i.nOS.y > 0 ? 0.5 : 0.0);
+                    half4 s = SAMPLE_TEXTURE2D(_SideTex, sampler_SideTex, float2(x, h));
+                    half4 t = SAMPLE_TEXTURE2D(_TopTex, sampler_TopTex, float2(x, i.posOS.y / 4.1 + 0.5));
+                    half4 p = side ? s : t;
+                    if (!side && i.nOS.z > 0) p = half4(0.05, 0.055, 0.04, 1); // perut gelap
+                    albedo = p.rgb * i.color.rgb;
+                    glass = saturate(1 - abs(p.a - 0.502) * 8);
+                    glow = saturate(1 - abs(p.a - 0.784) * 8);
+                }
+                float3 V = normalize(_WorldSpaceCameraPos.xyz - i.posWS);
+                float3 N = normalize(i.nWS);
+                if (dot(N, V) < 0) N = -N;
+
+                SurfaceData2D sd; InputData2D id;
+                InitializeSurfaceData(half3(1, 1, 1), 1.0, half4(1, 1, 1, 1), half3(0, 0, 1), sd);
+                InitializeInputData(i.uv, i.lightingUV, id);
+                half3 L2 = min(CombinedShapeLightShared(sd, id).rgb, 1.6);
+
+                float3 Lm = normalize(float3(-0.45, 0.10, -0.85));   // bulan: kiri atas
+                half nl = saturate(dot(N, Lm) * 0.75 + 0.25);
+                half up = saturate(-N.z * 0.5 + 0.5);
+                half3 light = half3(0.42, 0.50, 0.64) * nl * nl * 0.95 + half3(0.055, 0.06, 0.075) + L2 * (0.35 + 0.4 * (1 - up) + 0.25 * up);
+                // kilat senjata menerangi badan di dekat moncong
+                light += half3(1.0, 0.62, 0.25) * _Flash.w * saturate(1.0 - distance(i.posWS, _Flash.xyz) / 3.2) * 2.2;
+                half3 c = albedo * light;
+
+                float3 H = normalize(Lm + V);
+                half fres = pow(1 - saturate(dot(N, V)), 3);
+                half spec = pow(saturate(dot(N, H)), lerp(18, 90, glass)) * lerp(0.10 + 0.35 * metal, 1.1, glass);
+                c += half3(0.65, 0.78, 1.0) * spec + half3(0.16, 0.22, 0.32) * fres * (0.35 + glass);
+                c += albedo * glow * 0.9;
+                return half4(c * _Fade, 1);
+            }
+            ENDHLSL
+        }
+    }
+    Fallback Off
+}
