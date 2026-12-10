@@ -22,10 +22,13 @@ namespace DeadZone
         }
 
         View mini, full;
-        RectTransform fullRoot, miniRoot;
+        RectTransform fullRoot, miniRoot, fullFrame;
+        PixelText mapHint;
         Texture2D tex;
         Level texFor;
         bool open;
+        public static bool Open { get; private set; } // peta penuh sedang tampil: pesan HUD disembunyikan
+        internal static void ResetStatics() { Open = false; }
         const float MiniCells = 36f; // lebar area dunia yang terlihat di minimap (sel)
 
         public static MapUI Create(RectTransform hud)
@@ -43,21 +46,20 @@ namespace DeadZone
         {
             // ---- minimap: kanan atas, di bawah credit/kill
             var tr = UIKit.Rect(rt, "MiniCorner", new Vector2(1, 1), Vector2.zero, new Vector2(320, 180), new Vector2(1, 1));
-            miniRoot = UIKit.TL(tr, "Minimap", 272, 23, 46, 46);
+            miniRoot = UIKit.Rect(tr, "Minimap", new Vector2(1, 1), new Vector2(-2, -23), new Vector2(46, 46)); // pivot kanan atas
             UIKit.Fill(miniRoot, 0, 0, 46, 46, new Color(0.02f, 0.03f, 0.05f, 0.75f));
             UIKit.Fill(miniRoot, 0, 0, 46, 1, new Color(1, 1, 1, 0.25f));
             UIKit.Fill(miniRoot, 0, 45, 46, 1, new Color(1, 1, 1, 0.25f));
             UIKit.Fill(miniRoot, 0, 0, 1, 46, new Color(1, 1, 1, 0.25f));
             UIKit.Fill(miniRoot, 45, 0, 1, 46, new Color(1, 1, 1, 0.25f));
             mini = MakeView(miniRoot, 2, 2, 42, 42, 1.5f);
-            var hint = UIKit.Text(tr, "[M] PETA", 248, 71, 70, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperRight);
-            hint.transform.SetParent(miniRoot, true);
+            mapHint = UIKit.Text(tr, "[M] PETA", 248, 71, 70, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperRight);
 
             // ---- peta penuh (M)
             fullRoot = UIKit.Stretch(rt, "FullMap");
             var dim = fullRoot.gameObject.AddComponent<Image>();
             dim.sprite = Art.Frame("pixel", 0); dim.color = new Color(0.01f, 0.01f, 0.02f, 0.78f); dim.raycastTarget = false;
-            var c = UIKit.Rect(fullRoot, "Center", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320, 180));
+            var c = fullFrame = UIKit.Rect(fullRoot, "Center", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320, 180));
             UIKit.Text(c, "PETA KOTA", 0, 6, 320, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             full = MakeView(c, 10, 18, 300, 140, 3f);
             UIKit.Text(c, "PEMAIN   ZOMBIE   SURVIVOR   TARGET   HELIPAD        [M] TUTUP", 0, 166, 320, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
@@ -128,6 +130,11 @@ namespace DeadZone
             bool playing = g && g.State == GameState.Playing && Level.I && Player.I;
             if (Controls.Map && playing) open = !open;
             if (!playing) open = false;
+            Open = open;
+            float k = UIRoot.PanelPerHud; // peta lebih besar dari teks HUD supaya tetap terbaca
+            miniRoot.localScale = fullFrame.localScale = new Vector3(k, k, 1f);
+            mapHint.rectTransform.anchoredPosition = new Vector2(248, -(23 + 46 * k + 2));
+            mapHint.gameObject.SetActive(playing && !open);
             miniRoot.gameObject.SetActive(playing && !open);
             fullRoot.gameObject.SetActive(playing && open);
             if (!playing) return;
@@ -215,6 +222,6 @@ namespace DeadZone
             v.player.transform.SetAsLastSibling();
         }
 
-        void OnDestroy() { if (tex) Destroy(tex); }
+        void OnDestroy() { Open = false; if (tex) Destroy(tex); }
     }
 }

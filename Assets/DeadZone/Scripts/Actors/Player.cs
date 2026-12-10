@@ -20,6 +20,7 @@ namespace DeadZone
         public float hp, maxHp, armor, armorCap;
         public bool Dead;
         PlayerBar bar;
+        LaserSight laser;
         float dripT;
         public bool Evacuated; // sedang/sudah naik helikopter: tak bisa diserang
         public bool Inside;    // sudah di dalam kabin
@@ -40,6 +41,9 @@ namespace DeadZone
         public bool Reloading => reloadT > 0;
         public float ReloadProgress => reloadDur > 0 ? 1f - reloadT / reloadDur : 0f;
         public float SpreadDeg => Def.id == WeaponId.Shotgun ? Def.cone * 0.5f : Def.spread + (sprinting ? Balance.SprintSpread : 0f);
+        // Lebar crosshair di layar: shotgun & SMG dibatasi seukuran rifle (sebaran pelurunya tetap).
+        public float CrosshairSpread => Def.id == WeaponId.Shotgun || Def.id == WeaponId.Smg
+            ? Balance.Weapons[(int)WeaponId.Rifle].spread + (sprinting ? Balance.SprintSpread : 0f) : SpreadDeg;
         public bool Moving => moveInput.sqrMagnitude > 0.01f;
         RunState Run => Game.I.run;
 
@@ -118,6 +122,7 @@ namespace DeadZone
             foreach (var w in new[] { WeaponId.Rifle, WeaponId.Smg, WeaponId.Shotgun, WeaponId.Sniper })
                 if (run.Owns(w)) { cur = w; break; }
             rig.Equip(cur);
+            laser = LaserSight.Create(transform);
         }
 
         public void WriteBack(RunState run)
@@ -326,6 +331,29 @@ namespace DeadZone
                 for (int s = 0; s < Mathf.Min(take, 4); s++) FX.I.EjectShell(rb.position, aimDir, 1);
         }
 
+        // Laser bidik merah, khusus sniper: dari moncong lurus ke arah tembak, berhenti di zombie/tembok pertama.
+        void LateUpdate()
+        {
+            if (!laser) return;
+            bool on = cur == WeaponId.Sniper && !Dead && !Evacuated && Game.I.State == GameState.Playing
+                && reloadT <= 0f && switchT <= 0f && rig.motion.aiming;
+            if (!on) { laser.Hide(); return; }
+            ShotLine(out var tip, out var from, out var dir);
+            laser.Show(tip, from, dir, Def.range);
+        }
+
+        // moncong yang terlihat (tip), titik awal peluru, dan arah tembak. Bila moncong menembus tembok di dekat
+        // pemain, peluru berangkat dari badan menuju kursor.
+        void ShotLine(out Vector2 tip, out Vector2 from, out Vector2 dir)
+        {
+            Vector2 pos = rb.position;
+            tip = from = rig.Muzzle; dir = aimDir;
+            if (!Physics2D.Linecast(pos, from, Layers.WallMask)) return;
+            from = pos;
+            var d = aimPoint - pos;
+            if (d.sqrMagnitude > 0.5f) dir = d.normalized;
+        }
+
         static readonly List<RaycastHit2D> hitBuf = new List<RaycastHit2D>();
         static readonly HashSet<IDamageable> hitDone = new HashSet<IDamageable>();
 
@@ -339,15 +367,7 @@ namespace DeadZone
             Vector2 pos = rb.position;
             // angkat senjata & bidik titik kursor sekarang juga, baru ambil posisi moncong
             rig.Face(aimDir.x < 0); rig.motion.aiming = true; rig.motion.Raise(); rig.Tick(0f, aimPoint, rb.linearVelocity, -1f, 0f);
-            // moncong yang terlihat (visual) dan titik awal peluru. Bila moncong menembus tembok di dekat pemain,
-            // peluru berangkat dari badan menuju kursor, tapi kilatan & jejak tetap keluar dari moncong.
-            Vector2 tip = rig.Muzzle, muzzle = tip, shotDir = aimDir;
-            if (Physics2D.Linecast(pos, muzzle, Layers.WallMask))
-            {
-                muzzle = pos;
-                var d = aimPoint - pos;
-                if (d.sqrMagnitude > 0.5f) shotDir = d.normalized;
-            }
+            ShotLine(out var tip, out var muzzle, out var shotDir); // kilatan & jejak selalu keluar dari moncong (tip)
             float baseAng = Mathf.Atan2(shotDir.y, shotDir.x) * Mathf.Rad2Deg;
             float extra = sprinting ? Balance.SprintSpread : 0f;
             bool anyHit = false;

@@ -466,11 +466,11 @@ namespace DeadZone
                 bool ok = false;
                 for (int t = 0; t < 40 && !ok; t++)
                 {
-                    int w = horiz ? 5 : 2, h = horiz ? 2 : 5;
+                    int len = CarModel.Cells(CarModel.Bus), w = horiz ? len : 2, h = horiz ? 2 : len;
                     int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - w)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - h));
                     if (!Fits(x, y, w, h, false) || !Claim(x, y, w, h, start, ref reach)) continue;
-                    float rot = (horiz ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 10f;
-                    Prop(root, "Bus", Art.Image("v3/city/bus", 32f, new Vector2(0.5f, 0.5f)), new Vector2(x + w * 0.5f, y + h * 0.5f), rot, new Vector2(4.6f, 1.25f), true, Order.Prop, 1.3f);
+                    float rot = (horiz ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 8f;
+                    CarModel.Create(root, "Bus", CarModel.Bus, new Vector2(x + w * 0.5f, y + h * 0.5f), rot);
                     ok = true;
                 }
                 if (ok) break;
@@ -486,30 +486,25 @@ namespace DeadZone
                 for (int t = 0; t < 200 && placed < count; t++)
                 {
                     int kind = rnd.NextDouble() < 0.3 ? 4 : rnd.Next(10); // mobil polisi di mana-mana
-                    bool van = kind == 5 || kind == 7;
-                    bool along = rnd.NextDouble() < 0.75 ? horiz : !horiz;
-                    int len = van ? 3 : 2, w = along == horiz ? (horiz ? len : 1) : (horiz ? 1 : len), h = along == horiz ? (horiz ? 1 : len) : (horiz ? len : 1);
-                    if (!horiz && along) { w = 1; h = len; }
-                    if (horiz && along) { w = len; h = 1; }
-                    if (horiz && !along) { w = 1; h = len; }
-                    if (!horiz && !along) { w = len; h = 1; }
+                    bool hor = rnd.NextDouble() < 0.75 ? horiz : !horiz; // kebanyakan searah jalan
+                    int len = CarModel.Cells(kind), w = hor ? len : 2, h = hor ? 2 : len;
                     int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - w)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - h));
                     if (!Fits(x, y, w, h, false) || !Claim(x, y, w, h, start, ref reach)) continue;
-                    bool hor = w > h;
-                    float rot = (hor ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 22f;
+                    float rot = (hor ? 0 : 90) + (rnd.NextDouble() < 0.5 ? 180 : 0) + (float)(rnd.NextDouble() - 0.5) * 18f;
                     var pos = new Vector2(x + w * 0.5f, y + h * 0.5f);
-                    var car = Prop(root, "Car", Art.Image("v3/city/car" + kind, 32f, new Vector2(0.5f, 0.5f)), pos, rot, new Vector2(van ? 2.6f : 2.0f, 0.95f), true, Order.Prop, van ? 0.95f : 0.72f);
-                    bool burnt = kind == 6 || kind == 7;
+                    bool burnt = CarModel.Burnt(kind), broken = !burnt && kind != CarModel.Police && rnd.NextDouble() < 0.28; // mogok: kap mesin terbuka
+                    var car = CarModel.Create(root, "Car", kind, pos, rot, broken);
+                    float hoodX = CarModel.HoodX(kind), hoodH = CarModel.HoodH(kind) + 0.04f; // api & asap keluar dari ruang mesin
                     float a = rot * Mathf.Deg2Rad;
                     var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     if (burnt)
                     {
-                        if (rnd.NextDouble() < 0.6) Fire.Create(root, pos + fwd * 0.5f, 0.8f + (float)rnd.NextDouble() * 0.4f);
-                        else Fire.Create(root, pos + fwd * 0.4f, 0.35f, true, false);
-                        Ground(root, Art.Frame("scorch", 0), pos, (float)rnd.NextDouble() * 360f, 2.2f);
+                        if (rnd.NextDouble() < 0.6) Fire.Create(root, pos + fwd * hoodX * 0.6f, 0.8f + (float)rnd.NextDouble() * 0.4f, true, true, hoodH);
+                        else Fire.Create(root, pos + fwd * hoodX, 0.35f, true, false, hoodH);
+                        Ground(root, Art.Frame("scorch", 0), pos, (float)rnd.NextDouble() * 360f, 3f);
                     }
-                    else if (rnd.NextDouble() < 0.12) Fire.Create(root, pos + fwd * 0.7f, 0.55f);
-                    if (kind == 4) PoliceLights(car.transform, pos - fwd * 0.05f, fwd); // sirine masih menyala
+                    else if (rnd.NextDouble() < (broken ? 0.4 : 0.06)) Fire.Create(root, pos + fwd * hoodX, broken ? 0.3f : 0.55f, true, !broken, hoodH);
+                    if (kind == CarModel.Police) PoliceLights(car.transform, pos + fwd * CarModel.BarX, fwd); // sirine masih menyala
                     placed++;
                 }
             }
@@ -546,15 +541,14 @@ namespace DeadZone
         static int policeLights;
         static void PoliceLights(Transform car, Vector2 pos, Vector2 fwd)
         {
-            var side = new Vector2(-fwd.y, fwd.x) * 0.2f;
+            var side = new Vector2(-fwd.y, fwd.x) * 0.24f;
+            var roof = Vector3.back * (CarModel.Size(CarModel.Police).z + 0.17f);
             // lampu bar sirine (sprite) selalu berkedip; cahaya Light2D dibatasi demi performa
             var glowSpr = Art.Frame("glow", 0);
-            var br = Art.MakeSprite("SirenBulbR", car, glowSpr, Order.Prop + 3, Art.Unlit);
-            br.transform.position = pos + side * 0.6f; br.transform.localScale = Vector3.one * 0.22f; br.color = new Color(1f, 0.2f, 0.15f, 0.9f);
-            var bb = Art.MakeSprite("SirenBulbB", car, glowSpr, Order.Prop + 3, Art.Unlit);
-            bb.transform.position = pos - side * 0.6f; bb.transform.localScale = Vector3.one * 0.22f; bb.color = new Color(0.25f, 0.4f, 1f, 0.9f);
-            var st = car.GetComponentInChildren<Stack3D>();
-            if (st) { st.Attach(br); st.Attach(bb); }
+            var br = Art.MakeSprite("SirenBulbR", car, glowSpr, Order.Prop + 3, Art.Additive);
+            br.transform.position = (Vector3)(pos + side) + roof; br.transform.localScale = Vector3.one * 0.42f; br.color = new Color(1f, 0.2f, 0.15f, 0.9f);
+            var bb = Art.MakeSprite("SirenBulbB", car, glowSpr, Order.Prop + 3, Art.Additive);
+            bb.transform.position = (Vector3)(pos - side) + roof; bb.transform.localScale = Vector3.one * 0.42f; bb.color = new Color(0.25f, 0.4f, 1f, 0.9f);
             if (++policeLights > 26) { var blink = car.gameObject.AddComponent<SirenBlink>(); blink.r = br; blink.b = bb; return; }
             var a = LightKit.Make("SirenRed", car, Light2D.LightType.Point);
             a.transform.position = pos + side; a.color = new Color(1f, 0.15f, 0.12f); a.pointLightOuterRadius = 3.6f; a.falloffIntensity = 0.6f;

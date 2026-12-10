@@ -5,6 +5,7 @@ using UnityEngine.UI;
 namespace DeadZone
 {
     // HUD sesuai GDD 19.3 (koordinat piksel resolusi referensi 320x180, diangkur ke sudut layar).
+    // Digambar di kanvas sendiri yang skalanya lebih kecil dari menu (UIRoot.HudScale).
     public class HUD : MonoBehaviour
     {
         public static HUD I;
@@ -27,6 +28,9 @@ namespace DeadZone
         Image objBg, grenadeIcon;
         RectTransform blRoot;
         readonly List<(PixelText t, float life, Vector2 start)> pops = new List<(PixelText, float, Vector2)>();
+        RectTransform evacRoot;
+        const float EvacW = 140f, EvacH = 31f;
+        const float ToastW = 250f, ToastBottom = 154f; // toast panjang dipecah jadi beberapa baris
         public float EvacTime = -1f; // detik tersisa sampai helikopter tiba (-1 = sembunyi)
         float creditAcc;
 
@@ -88,9 +92,12 @@ namespace DeadZone
             UIKit.Fill(bossRoot, 89 + 142 * 0.66f, 168, 1, 8, UIKit.White);
             UIKit.Fill(bossRoot, 89 + 142 * 0.33f, 168, 1, 8, UIKit.White);
             bossRoot.gameObject.SetActive(false);
-            evacLabel = UIKit.Text(tc, "HELIKOPTER TIBA DALAM", 0, 40, 320, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
-            evacTimer = UIKit.Text(tc, "", 0, 50, 320, 24, UIKit.White, 3, TextAnchor.UpperCenter);
-            evacLabel.gameObject.SetActive(false); evacTimer.gameObject.SetActive(false);
+            // hitung mundur helikopter: kotak kecil di tepi atas layar (posisinya diatur PlaceTop)
+            evacRoot = UIKit.Rect(rt, "Evac", new Vector2(0.5f, 1), Vector2.zero, new Vector2(EvacW, EvacH), new Vector2(0.5f, 1));
+            UIKit.Fill(evacRoot, 0, 0, EvacW, EvacH, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            evacLabel = UIKit.Text(evacRoot, "HELIKOPTER TIBA DALAM", 0, 3, EvacW, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
+            evacTimer = UIKit.Text(evacRoot, "", 0, 13, EvacW, 16, UIKit.White, 2, TextAnchor.UpperCenter);
+            evacRoot.gameObject.SetActive(false);
 
             // kanan atas: credit / kills
             var tr = Corner("TopRight", new Vector2(1, 1));
@@ -125,8 +132,8 @@ namespace DeadZone
             // tengah bawah: toast, banner, hint
             var bc = Corner("BottomCenter", new Vector2(0.5f, 0));
             hint = UIKit.Text(bc, "", 10, 112, 300, 20, UIKit.White, 1, TextAnchor.UpperCenter);
-            var mid = Corner("Center", new Vector2(0.5f, 0.5f));
-            banner = UIKit.Text(mid, "", 0, 50, 320, 16, UIKit.Red, 2, TextAnchor.UpperCenter);
+            banner = UIKit.Text(rt, "", 0, 0, 320, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
+            banner.rectTransform.anchorMin = banner.rectTransform.anchorMax = banner.rectTransform.pivot = new Vector2(0.5f, 1f);
 
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
@@ -165,8 +172,10 @@ namespace DeadZone
         public void Toast(string s, Color c)
         {
             var bc = rt.Find("BottomCenter");
-            var t = UIKit.Text(bc, s, 10, 146, 300, 8, c, 1, TextAnchor.UpperCenter);
-            toasts.Add((t, 1.5f));
+            var t = UIKit.Text(bc, s, (320 - ToastW) / 2f, 146, ToastW, 8, c, 1, TextAnchor.UpperCenter, true);
+            int h = t.PreferredHeight(ToastW);
+            t.rectTransform.sizeDelta = new Vector2(ToastW, h);
+            toasts.Add((t, h > 8 ? 3f : 1.5f)); // yang lebih dari satu baris tampil lebih lama supaya sempat dibaca
             if (toasts.Count > 3) { Destroy(toasts[0].t.gameObject); toasts.RemoveAt(0); }
         }
 
@@ -194,6 +203,7 @@ namespace DeadZone
             var pl = Player.I;
             var ms = Mission.I;
             bool playing = g.State == GameState.Playing;
+            bool quiet = MapUI.Open || !playing; // peta/panel terbuka: pesan HUD disembunyikan supaya tidak bertumpuk
             crosshair.gameObject.SetActive(playing && pl && !pl.Dead);
 
             if (pl)
@@ -242,9 +252,10 @@ namespace DeadZone
                 // crosshair
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, Controls.MousePos(), null, out var lp);
                 crosshair.localPosition = new Vector3(Mathf.Round(lp.x), Mathf.Round(lp.y), 0);
-                float sp = 1f + pl.SpreadDeg / 12f;
-                crosshair.localScale = new Vector3(Mathf.Round(sp * 2) / 2f, Mathf.Round(sp * 2) / 2f, 1);
-                crossImg.sprite = Art.Frame("crosshair", pl.SpreadDeg > 6 ? 1 : 0);
+                float spread = pl.CrosshairSpread, sp = 1f + spread / 12f;
+                float cs = Mathf.Round(sp * 2) / 2f * UIRoot.PanelPerHud;
+                crosshair.localScale = new Vector3(cs, cs, 1);
+                crossImg.sprite = Art.Frame("crosshair", spread > 6 ? 1 : 0);
                 crossReloadBg.gameObject.SetActive(pl.Reloading);
                 crossReloadFill.gameObject.SetActive(pl.Reloading);
                 crossReloadFill.rectTransform.sizeDelta = new Vector2(Mathf.Round(14 * pl.ReloadProgress), 2);
@@ -280,7 +291,7 @@ namespace DeadZone
             if (showBoss) boss.Set(bs.hp / bs.MaxHP, dt);
 
             bool evac = EvacTime >= 0f && playing;
-            evacLabel.gameObject.SetActive(evac); evacTimer.gameObject.SetActive(evac);
+            evacRoot.gameObject.SetActive(evac);
             if (evac)
             {
                 int sec = Mathf.CeilToInt(EvacTime);
@@ -299,26 +310,52 @@ namespace DeadZone
                 var c = t.color; c.a = Mathf.Clamp01(life / 0.4f); t.color = c;
             }
 
+            float toastY = ToastBottom;
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
                 var (t, life) = toasts[i];
                 life -= dt;
                 if (life <= 0 || !t) { if (t) Destroy(t.gameObject); toasts.RemoveAt(i); continue; }
                 toasts[i] = (t, life);
-                int fromTop = toasts.Count - 1 - i;
-                ((RectTransform)t.transform).anchoredPosition = new Vector2(10, -146 + fromTop * 10);
-                var c = t.color; c.a = Mathf.Clamp01(life / 0.3f); t.color = c;
+                float th = t.rectTransform.sizeDelta.y; // terbaru paling bawah, yang lama naik
+                t.rectTransform.anchoredPosition = new Vector2((320 - ToastW) / 2f, -(toastY - th));
+                toastY -= th + 3f;
+                var c = t.color; c.a = quiet ? 0f : Mathf.Clamp01(life / 0.3f); t.color = c;
             }
             bannerT -= dt;
-            banner.gameObject.SetActive(bannerT > 0);
-            if (bannerT > 0) banner.rectTransform.localScale = Vector3.one * (bannerT > 1.45f ? 1.5f : 1f);
+            banner.gameObject.SetActive(bannerT > 0 && !quiet);
+            PlaceTop(evac);
             hintT -= dt;
-            hint.color = new Color(1, 1, 1, Mathf.Clamp01(hintT / 1f));
+            hint.color = new Color(1, 1, 1, quiet ? 0f : Mathf.Clamp01(hintT / 1f));
             roomT -= dt;
             roomText.color = new Color(UIKit.Grey.r, UIKit.Grey.g, UIKit.Grey.b, Mathf.Clamp01(roomT / 0.5f));
         }
 
-        // Font piksel diperkecil ke ukuran lama (~0,72x) tetapi dibulatkan supaya tiap piksel huruf
+        // Hitung mundur helikopter + pengumuman besar (banner) di sepertiga atas layar, tidak di tengah permainan.
+        // Besar banner menyesuaikan panjang teks: pendek = 1,5x teks HUD, panjang = seukuran teks HUD, dan selalu muat di layar.
+        void PlaceTop(bool evac)
+        {
+            var size = rt.rect.size;
+            float y = Mathf.Round(size.y * 0.21f);
+            roomText.rectTransform.anchoredPosition = new Vector2(size.x >= 480f ? 80f : 156f, -4f); // layar sempit: geser agar tidak menimpa panel HP
+            if (evac)
+            {
+                // di tepi atas; turun ke bawah kotak objektif bila layarnya sempit
+                bool clash = objBg.rectTransform.sizeDelta.x + 6f > (size.x - EvacW) * 0.5f;
+                float ey = clash ? 25f + objBg.rectTransform.sizeDelta.y + 3f : 14f;
+                evacRoot.anchoredPosition = new Vector2(0, -ey);
+                y = Mathf.Max(y, ey + EvacH + 5f);
+            }
+            if (bannerT <= 0) return;
+            float u = UIRoot.HudScale, full = size.x * u, w = Mathf.Max(1, banner.Width);
+            float px = Mathf.Clamp(Mathf.Floor(full * 0.55f / w), u, Mathf.Round(u * 1.5f));
+            if (bannerT > 1.48f) px += 1f; // hentakan kecil saat muncul
+            px = Mathf.Max(1f, Mathf.Min(px, Mathf.Floor(full * 0.94f / w)));
+            banner.rectTransform.localScale = new Vector3(px / u, px / u, 1f);
+            banner.rectTransform.anchoredPosition = new Vector2(0, -y);
+        }
+
+        // Teks objektif sedikit lebih kecil dari teks HUD bila layarnya cukup rapat, dibulatkan supaya tiap piksel huruf
         // jatuh tepat di piksel layar (skala pecahan biasa membuat huruf piksel terlihat blur/tidak rata).
         float objUnit = 1f, objHeadUnit = 1f;
         void SyncObjectiveScale()
@@ -327,8 +364,8 @@ namespace DeadZone
             float sf = cv ? Mathf.Max(1f, cv.scaleFactor) : 1f;
             if (Mathf.Approximately(sf, objOutlineScale)) return;
             objOutlineScale = sf;
-            objUnit = Mathf.Max(1f, Mathf.Round(0.72f * sf)) / sf;
-            objHeadUnit = Mathf.Max(1f, Mathf.Round(0.85f * sf)) / sf;
+            objUnit = Mathf.Max(1f, Mathf.Round(0.85f * sf)) / sf;
+            objHeadUnit = 1f;
             foreach (var t in objLines) t.rectTransform.localScale = new Vector3(objUnit, objUnit, 1f);
             objHeader.rectTransform.localScale = new Vector3(objHeadUnit, objHeadUnit, 1f);
         }
@@ -430,7 +467,7 @@ namespace DeadZone
             var p = dir * k;
             arrow.localPosition = new Vector3(Mathf.Round(p.x), Mathf.Round(p.y), 0);
             arrow.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            arrow.localScale = Vector3.one * (1f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f));
+            arrow.localScale = Vector3.one * UIRoot.PanelPerHud * (1f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f));
         }
     }
 }

@@ -34,6 +34,17 @@ namespace DeadZone
             sc.referencePixelsPerUnit = 16;
             go.AddComponent<GraphicRaycaster>();
             I.root = (RectTransform)go.transform;
+
+            // HUD punya kanvas sendiri (di bawah menu) dengan skala lebih kecil dari menu, lihat HudScale
+            var hgo = new GameObject("HUD Canvas", typeof(RectTransform));
+            hgo.transform.SetParent(parent, false);
+            var hc = hgo.AddComponent<Canvas>();
+            hc.renderMode = RenderMode.ScreenSpaceOverlay;
+            hc.sortingOrder = 90;
+            hc.pixelPerfect = true;
+            I.hudScaler = hgo.AddComponent<CanvasScaler>();
+            I.hudScaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            I.hudScaler.referencePixelsPerUnit = 16;
             if (!FindFirstObjectByType<EventSystem>())
             {
                 var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -43,12 +54,33 @@ namespace DeadZone
         }
 
         int lastW, lastH;
+        CanvasScaler hudScaler;
+        // Piksel layar per piksel UI. Menu memenuhi layar (kelipatan 320x180). Di atas permainan lebih kecil supaya tidak
+        // menutupi saat fullscreen: teks HUD ~1/2, sedangkan peta, crosshair, dan panel (pause/inventory) ~2/3.
+        // Selalu bulat agar font piksel tajam. 1920x1080: menu 6, panel 4, HUD 3.
+        public static int MenuScale => Mathf.Max(1, Mathf.Min(Screen.width / 320, Screen.height / 180));
+        public static int HudScale => MenuScale <= 2 ? MenuScale : Mathf.Max(2, Mathf.FloorToInt(MenuScale * 0.5f + 0.5f));
+        public static int PanelScale => MenuScale <= 2 ? MenuScale : Mathf.Max(2, Mathf.FloorToInt(MenuScale * 0.65f + 0.5f));
+        public static float PanelPerHud => (float)PanelScale / HudScale; // skala elemen seukuran panel di dalam kanvas HUD
+
         void UpdateScale()
         {
             if (Screen.width == lastW && Screen.height == lastH) return;
             lastW = Screen.width; lastH = Screen.height;
-            int s = Mathf.Max(1, Mathf.Min(Screen.width / 320, Screen.height / 180));
-            GetComponent<CanvasScaler>().scaleFactor = s;
+            GetComponent<CanvasScaler>().scaleFactor = MenuScale;
+            hudScaler.scaleFactor = HudScale;
+            if (overFrame) overFrame.localScale = OverScale;
+            if (modalFrame) modalFrame.localScale = OverScale;
+        }
+
+        // Panel yang muncul di atas permainan (pause, inventory, settings, konfirmasi) memakai PanelScale.
+        RectTransform overFrame, modalFrame;
+        static Vector3 OverScale { get { float k = (float)PanelScale / MenuScale; return new Vector3(k, k, 1f); } }
+        static RectTransform OverFrame(Transform parent)
+        {
+            var f = Frame(parent);
+            f.localScale = OverScale;
+            return f;
         }
 
         void Update() => UpdateScale();
@@ -93,7 +125,7 @@ namespace DeadZone
             CloseModal();
             modal = UIKit.Stretch(root, "Modal");
             Dim(modal, 0.55f);
-            var f = Frame(modal);
+            var f = hud ? modalFrame = OverFrame(modal) : Frame(modal);
             UIKit.Panel(f, 70, 60, 180, 60);
             UIKit.Text(f, text, 78, 70, 164, 24, UIKit.White, 1, TextAnchor.UpperCenter, true);
             UIKit.Button(f, "YA", 90, 98, 64, 14, () => { CloseModal(); yes(); }, true, UIKit.Red);
@@ -394,7 +426,7 @@ namespace DeadZone
             bool overHud = Game.I.State == GameState.Paused;
             var s = NewScreen(overHud);
             Dim(s, overHud ? 0.7f : 1f);
-            var f = Frame(s);
+            var f = overHud ? overFrame = OverFrame(s) : Frame(s);
             UIKit.Panel(f, 60, 20, 200, 140);
             UIKit.Text(f, "SETTINGS", 60, 28, 200, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
             float y = 52;
@@ -585,7 +617,7 @@ namespace DeadZone
             if (screen) Destroy(screen.gameObject);
             screen = null;
             CloseModal();
-            if (!hud) hud = HUD.Create(root);
+            if (!hud) hud = HUD.Create(hudScaler.transform);
             hud.gameObject.SetActive(true);
             back = null;
         }
@@ -594,7 +626,7 @@ namespace DeadZone
         {
             var s = NewScreen(true);
             Dim(s, 0.6f);
-            var f = Frame(s);
+            var f = overFrame = OverFrame(s);
             UIKit.Panel(f, 100, 34, 120, 112);
             UIKit.Text(f, "PAUSE", 100, 42, 120, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
             UIKit.Button(f, "LANJUTKAN", 115, 66, 90, 14, Game.I.Resume, true, UIKit.Amber);
@@ -613,7 +645,7 @@ namespace DeadZone
             if (!pl || run == null) return;
             var s = NewScreen(true);
             Dim(s, 0.72f);
-            var f = Frame(s);
+            var f = overFrame = OverFrame(s);
             UIKit.Panel(f, 8, 8, 304, 164);
             UIKit.Text(f, "INVENTORY", 16, 14, 150, 16, UIKit.Amber, 2);
             UIKit.Text(f, "[TAB] TUTUP", 206, 18, 98, 8, UIKit.Grey, 1, TextAnchor.UpperRight);
@@ -671,7 +703,7 @@ namespace DeadZone
             if (gren) UIKit.Img(f, gren, x + 1, 78, 16, 20);
             UIKit.Text(f, "X" + run.grenades, x + 21, 85, 30, 8, UIKit.White);
             var ms = Mission.I;
-            UIKit.Text(f, "KARTU", x + 48, 85, 30, 8, UIKit.Grey);
+            UIKit.Text(f, "KARTU", x + 41, 85, 30, 8, UIKit.Grey);
             UIKit.Img(f, Art.Frame("pickups", 4), x + 72, 81, 16, 16, ms && ms.redKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f));
             UIKit.Img(f, Art.Frame("pickups", 5), x + 88, 81, 16, 16, ms && ms.blueKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f));
 

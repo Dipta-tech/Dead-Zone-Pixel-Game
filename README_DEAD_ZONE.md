@@ -258,3 +258,12 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   salvo roket. Roketnya tidak melukai pemain. Atur kekuatannya di `Balance.HeliGunRate / HeliGunDamage / HeliRocketRadius / HeliRocketDamage`.
 - **Naik**: hero dan survivor berlari ke pintu kabin, lalu kamera mengikuti heli pergi.
 - **Efek HD** (`Tools/art/make_fx.ps1`): bola api, asap, dan pendar cahaya baru. Dipakai semua ledakan, termasuk granat dan tong.
+
+## Update: mobil 3D, laser sniper, crosshair
+
+- **Mobil 3D** (`World/CarModel.cs`, shader `DZCar`): sedan, hatchback, SUV, pickup, taksi, polisi, ambulans, bus, dan bangkai terbakar adalah
+  mesh dari kode, bukan lagi gambar bertumpuk. Sebagian mogok dengan kap mesin terbuka. Ukurannya lebih besar: tapak 3x2 sel (van 4x2, bus 6x2).
+- **Laser sniper** (`Actors/LaserSight.cs`): garis merah dari moncong, berhenti di zombie/benda pertama. Mati saat reload, ganti senjata, dan lari.
+- **Crosshair** shotgun & SMG sekarang seukuran rifle (`Player.CrosshairSpread`); sebaran pelurunya tidak berubah.
+- **Ukuran UI fullscreen** (`UI/UIRoot.cs`): HUD punya kanvas sendiri. Teks HUD ~1/2 ukuran menu (`HudScale`); peta, crosshair, dan panel
+  pause/inventory ~2/3 (`PanelScale`). Banner menyesuaikan panjang teks agar selalu muat, dan hitung mundur helikopter ada di tepi atas layar.

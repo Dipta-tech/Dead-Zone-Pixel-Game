@@ -19,17 +19,17 @@ namespace DeadZone
         readonly List<SpriteRenderer> flames = new List<SpriteRenderer>();
         readonly List<float> flameScale = new List<float>();
         readonly List<P> puffs = new List<P>(), embers = new List<P>();
-        float smokeT, emberT, seed;
+        float smokeT, emberT, seed, lift;
         static Sprite[] fireFrames, smokeFrames;
         static Sprite dot;
         internal static void ResetStatics() { fireFrames = smokeFrames = null; dot = null; }
 
-        public static Fire Create(Transform parent, Vector2 pos, float size, bool smoke = true, bool shadows = true)
+        public static Fire Create(Transform parent, Vector2 pos, float size, bool smoke = true, bool shadows = true, float lift = 0f)
         {
             var go = new GameObject("Fire");
             go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            var f = go.AddComponent<Fire>();
+            go.transform.position = new Vector3(pos.x, pos.y, -lift); // lift: api di atas kap mobil, cahayanya tetap di tanah
+            var f = go.AddComponent<Fire>(); f.lift = lift;
             f.size = size; f.smoke = smoke;
             f.seed = Random.value * 100f;
             if (fireFrames == null || fireFrames.Length == 0) fireFrames = Art.Strip("v3/city/fire", 32f, 0);
@@ -52,7 +52,7 @@ namespace DeadZone
             }
             // dua cahaya: inti panas kecil + pendar luas, keduanya berkedip tidak sinkron
             f.glow = LightKit.Make("FireGlow", go.transform, Light2D.LightType.Point);
-            f.glow.transform.localPosition = new Vector3(0, 0.5f * size, 0);
+            f.glow.transform.localPosition = new Vector3(0, 0.5f * size, lift);
             f.glow.color = new Color(1f, 0.52f, 0.18f);
             f.glow.pointLightOuterRadius = 3.2f + size * 3.2f;
             f.glow.pointLightInnerRadius = 0.4f;
@@ -60,7 +60,7 @@ namespace DeadZone
             f.glow.intensity = 1.0f;
             if (shadows) { f.glow.shadowsEnabled = true; f.glow.shadowIntensity = 0.75f; f.glow.shadowSoftness = 0.4f; }
             f.core = LightKit.Make("FireCore", go.transform, Light2D.LightType.Point);
-            f.core.transform.localPosition = new Vector3(0, 0.35f * size, 0);
+            f.core.transform.localPosition = new Vector3(0, 0.35f * size, lift);
             f.core.color = new Color(1f, 0.82f, 0.45f);
             f.core.pointLightOuterRadius = 1.2f + size * 0.9f;
             f.core.intensity = 0.9f;
@@ -75,7 +75,7 @@ namespace DeadZone
             float n1 = Mathf.PerlinNoise(t * 3.1f, seed), n2 = Mathf.PerlinNoise(seed, t * 7.3f);
             glow.intensity = 0.75f + n1 * 0.55f + (n2 > 0.8f ? 0.25f : 0f);
             glow.pointLightOuterRadius = (3.2f + size * 3.2f) * (0.9f + n2 * 0.2f);
-            glow.transform.localPosition = new Vector3((n1 - 0.5f) * 0.25f, 0.5f * size + (n2 - 0.5f) * 0.2f, 0);
+            glow.transform.localPosition = new Vector3((n1 - 0.5f) * 0.25f, 0.5f * size + (n2 - 0.5f) * 0.2f, lift);
             core.intensity = 0.6f + n2 * 0.6f;
             for (int i = 0; i < flames.Count; i++)
             {
