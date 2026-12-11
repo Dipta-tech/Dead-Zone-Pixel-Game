@@ -20,6 +20,7 @@ namespace DeadZone
         public string fx;          // kunci muzzle flash & suara (senjata baru memakai milik senjata lama)
         public Vector2 gripPivot;  // pivot sprite (0..1)
         public Vector2 muzzlePx;   // posisi moncong relatif grip (piksel, y ke atas)
+        public Vector2 lampPx;     // lensa senter taktis relatif grip (piksel, y ke atas); Tools/art/GunsHD.cs TacLight
         public int pierce = 1;     // jumlah musuh yang bisa ditembus satu peluru
         public int pickupAmmo;     // isi kotak amunisi untuk senjata ini
         public string desc;        // keterangan di inventory
@@ -59,31 +60,31 @@ namespace DeadZone
                 startReserve = 200, maxReserve = 400, reload = 1.2f, range = 14, spread = 1.5f, knock = 0.15f,
                 shakeAmp = 0.04f, shakeTime = 0.06f, kickPx = 1, tracer = new Color(0.95f, 0.69f, 0.2f), lightTime = 0.05f,
                 shellKind = 0, muzzleFrames = 3, muzzleSize = 1f,
-                gripPivot = new Vector2(0.203f, 0.432f), muzzlePx = new Vector2(23, 7), pickupAmmo = 40,
+                gripPivot = new Vector2(0.203f, 0.432f), muzzlePx = new Vector2(23, 7), lampPx = new Vector2(21.0f, 1.4f), pickupAmmo = 40,
                 desc = "SENJATA CADANGAN. MULAI DENGAN 200 PELURU." },
             new WeaponDef { id = WeaponId.Shotgun, name = "SHOTGUN", key = "shotgun", auto = true, damage = 10, pellets = 8, rate = 1, mag = 6,
                 startReserve = 36, maxReserve = 200, reload = 2.0f, range = 7, spread = 1.5f, cone = 24, knock = 0.35f,
                 shakeAmp = 0.12f, shakeTime = 0.10f, kickPx = 2, tracer = new Color(1f, 0.88f, 0.54f), lightTime = 0.07f,
                 shellKind = 1, muzzleFrames = 3, muzzleSize = 1.5f,
-                gripPivot = new Vector2(0.295f, 0.472f), muzzlePx = new Vector2(45, 5), pickupAmmo = 14,
+                gripPivot = new Vector2(0.295f, 0.472f), muzzlePx = new Vector2(45, 5), lampPx = new Vector2(43.5f, -0.1f), pickupAmmo = 14,
                 desc = "8 PELLET. MEMBELAH HORDE DI JARAK DEKAT." },
             new WeaponDef { id = WeaponId.Rifle, name = "RIFLE", key = "rifle", auto = true, damage = 12, pellets = 1, rate = 9, mag = 30,
                 startReserve = 150, maxReserve = 600, reload = 1.8f, range = 18, spread = 3f, knock = 0.10f,
                 shakeAmp = 0.03f, shakeTime = 0.05f, kickPx = 1, tracer = new Color(0.95f, 0.55f, 0.2f), lightTime = 0.04f,
                 shellKind = 2, muzzleFrames = 2, muzzleSize = 1f,
-                gripPivot = new Vector2(0.311f, 0.396f), muzzlePx = new Vector2(43, 8), pickupAmmo = 60,
+                gripPivot = new Vector2(0.311f, 0.396f), muzzlePx = new Vector2(43, 8), lampPx = new Vector2(32.5f, 2.9f), pickupAmmo = 60,
                 desc = "SENAPAN SERBU OTOMATIS. ANDAL DI SEMUA JARAK." },
             new WeaponDef { id = WeaponId.Smg, name = "SMG", key = "smg", fx = "rifle", auto = true, damage = 8, pellets = 1, rate = 13, mag = 35,
                 startReserve = 105, maxReserve = 280, reload = 1.4f, range = 12, spread = 5f, knock = 0.06f,
                 shakeAmp = 0.025f, shakeTime = 0.04f, kickPx = 1, tracer = new Color(1f, 0.75f, 0.35f), lightTime = 0.03f,
                 shellKind = 0, muzzleFrames = 2, muzzleSize = 0.8f,
-                gripPivot = new Vector2(0.343f, 0.404f), muzzlePx = new Vector2(32, 7), pickupAmmo = 70,
+                gripPivot = new Vector2(0.343f, 0.404f), muzzlePx = new Vector2(32, 7), lampPx = new Vector2(28.0f, 1.1f), pickupAmmo = 70,
                 desc = "13 TEMBAKAN/DTK. RINGAN TAPI KURANG AKURAT." },
             new WeaponDef { id = WeaponId.Sniper, name = "SNIPER", key = "sniper", fx = "shotgun", auto = false, damage = 95, pellets = 1, rate = 0.9f, mag = 5,
                 startReserve = 15, maxReserve = 120, reload = 2.4f, range = 26, spread = 0.3f, knock = 0.6f,
                 shakeAmp = 0.14f, shakeTime = 0.12f, kickPx = 3, tracer = new Color(0.75f, 0.95f, 1f), lightTime = 0.08f,
                 shellKind = 2, muzzleFrames = 3, muzzleSize = 1.2f,
-                gripPivot = new Vector2(0.273f, 0.225f), muzzlePx = new Vector2(44, 6), pierce = 4, pickupAmmo = 10,
+                gripPivot = new Vector2(0.273f, 0.225f), muzzlePx = new Vector2(44, 6), lampPx = new Vector2(41.0f, 8.1f), pierce = 4, pickupAmmo = 10,
                 desc = "95 DAMAGE, PELURU MENEMBUS 4 MUSUH. LAMBAT." },
         };
 

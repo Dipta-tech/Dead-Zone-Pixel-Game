@@ -113,7 +113,7 @@ public static class Walk
         return r;
     }
 
-    public static double LastCut, CopyCut = 0.3;
+    public static double LastCut, CopyCut = 0.3, CopyStride = 0.62, CopyLift = 0.8;
     public static bool Calm;   // true: hanya kaki yang bergerak (badan digerakkan rangka di game)
 
     // stride: ayunan kaki relatif panjang kaki; bobAmt: naik-turun badan relatif tinggi badan
@@ -179,7 +179,7 @@ public static class Walk
         LastCut = cut / legLen;
         // kaki rapat: jangan dipotong; kedua kaki memakai siluet utuh, yang belakang digelapkan
         bool copy = LastCut > CopyCut;
-        if (copy) { stride *= 0.62; lift *= 0.8; }
+        if (copy) { stride *= CopyStride; lift *= CopyLift; }
         int ov = Math.Max(2, H / 50);   // tumpang tindih badan-kaki agar tidak ada garis retak
         var upper = Layer(src, (x, y) => y < hip + ov);
         var legL = Layer(src, (x, y) => y >= hip && (copy || x < gap[y]));
@@ -243,6 +243,113 @@ public static class Walk
             res.Add(o);
         }
         return res;
+    }
+
+    // buang serpihan lepas (potongan tangan, titik-titik) yang tidak menyambung ke badan
+    public static Cv Clean(Cv s)
+    {
+        int w = s.w, h = s.h, best = 0; var id = new int[w * h]; var size = new List<int>(); size.Add(0); var st = new Stack<int>();
+        for (int i0 = 0; i0 < w * h; i0++)
+        {
+            if (id[i0] != 0 || Cv.A(s.p[i0]) <= 150) continue;
+            int n = size.Count, cnt = 0; size.Add(0); id[i0] = n; st.Push(i0);
+            while (st.Count > 0)
+            {
+                int i = st.Pop(), x = i % w, y = i / w; cnt++;
+                for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++)
+                    {
+                        int xx = x + k, yy = y + j; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                        int q = xx + yy * w; if (id[q] == 0 && Cv.A(s.p[q]) > 150) { id[q] = n; st.Push(q); }
+                    }
+            }
+            size[n] = cnt; if (cnt > size[best]) best = n;
+        }
+        var o = new Cv(w, h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int i = x + y * w; if (Cv.A(s.p[i]) == 0) continue;
+                bool ok = id[i] == best;
+                for (int j = -3; j <= 3 && !ok; j++) for (int k = -3; k <= 3 && !ok; k++) // tepi halus di sekitar badan
+                        if (id[i] == 0 && x + k >= 0 && x + k < w && y + j >= 0 && y + j < h && id[x + k + (y + j) * w] == best) ok = true;
+                if (ok) o.p[i] = s.p[i];
+            }
+        return o;
+    }
+    // geser ke bawah sampai telapak berada di baris yB (setelah serpihan di bawah kaki dibuang)
+    public static int Bottom(Cv s) { int a, b; Bounds(s, out a, out b); return b; }
+    public static Cv Drop(Cv s, int yB)
+    {
+        int d = yB - Bottom(s); if (d <= 0) return s; var o = new Cv(s.w, s.h);
+        for (int y = d; y < s.h; y++) for (int x = 0; x < s.w; x++) o.p[x + y * s.w] = s.p[x + (y - d) * s.w];
+        return o;
+    }
+    // hapus kotak (koordinat 0..1 dari lebar gambar)
+    public static void Erase(Cv s, double x0, double y0, double x1, double y1)
+    { for (int y = (int)(y0 * s.h); y < y1 * s.h; y++) for (int x = (int)(x0 * s.w); x < x1 * s.w; x++) s.Set(x, y, 0); }
+
+    // Jalan untuk pose jongkok / kaki lebar (tidak punya celah kaki yang bersih): gambar tidak dipotong, tetapi
+    // ditarik halus. Kaki kiri & kanan bergantian diangkat dan digeser, badan condong ke kaki tumpuan,
+    // tangan terayun bergantian, kepala menyusul.
+    public static List<Cv> Stomp(Cv src, int n, double stride, double lift, double body)
+    {
+        int yT, yB, w = src.w, h = src.h; Bounds(src, out yT, out yB); double H = yB - yT + 1, cx = CenterX(src, yT, H);
+        // garis tengah: celah kosong terlebar di antara kedua telapak
+        double split, bw; int bot = (int)(yB - H * 0.2), f = w, l = 0; var col = new int[w];
+        for (int x = 0; x < w; x++) { for (int y = bot; y <= yB; y++) if (Cv.A(src.Get(x, y)) > 60) col[x]++; if (col[x] > 2) { f = Math.Min(f, x); l = x; } }
+        int a0 = f + (l - f) / 5, a1 = l - (l - f) / 5, run = 0, bestRun = 0, bestAt = (f + l) / 2, minAt = bestAt;
+        for (int x = a0; x <= a1; x++) { if (col[x] < col[minAt]) minAt = x; if (col[x] <= 2) { if (++run > bestRun) { bestRun = run; bestAt = x - run / 2; } } else run = 0; }
+        if (bestRun >= 4) { split = bestAt; bw = Math.Max(2, bestRun * 0.5 - 2); } else { split = minAt; bw = H * 0.03; }
+        double hip = yB - H * 0.46, leg = yB - hip;
+        var L = Layer(src, (x, y) => true); var r = new List<Cv>();
+        const int Q = 2; int gw = w / Q + 2, gh = h / Q + 2; var vx = new double[gw * gh]; var vy = new double[gw * gh]; var ux = new double[gw];
+        int cs = Math.Max(1, (int)Math.Round(split / Q)); for (int i = 0; i < gw; i++) ux[i] = i * Q + (split - cs * Q) * Math.Max(0, 1 - Math.Abs(i - cs) / 8.0);
+        for (int k = 0; k < n; k++)
+        {
+            double p = 2 * Math.PI * k / n, sp = Math.Sin(p), cp = Math.Cos(p), lfL = Math.Max(0, cp), lfR = Math.Max(0, -cp);
+            double bob = -0.028 * body * H * Math.Abs(cp) + 0.012 * body * H, roll = 0.045 * body * cp, head = 0.030 * body * Math.Cos(p - 0.7);
+            for (int j = 0; j < gh; j++) for (int i = 0; i < gw; i++)
+                {
+                    double sx = ux[i], sy = j * Q, t = (sy - hip) / leg, up = Math.Max(0, Math.Min(1.1, (hip - sy) / Math.Max(1.0, hip - yT))); t = t < 0 ? 0 : t > 1 ? 1 : t;
+                    double wr = (sx - split) / (2 * bw) + 0.5; wr = wr < 0 ? 0 : wr > 1 ? 1 : wr;
+                    double tl = t * t * (3 - 2 * t), st = 1 - t, knee = tl * Math.Max(0, 1 - Math.Abs(t - 0.6) / 0.4);
+                    double dx = tl * leg * stride * sp * (1 - 2 * wr) - knee * leg * 0.10 * (lfL * (1 - wr) + lfR * wr), dy = -tl * leg * lift * (lfL * (1 - wr) + lfR * wr);
+                    double ar = Arm(sx, cx, H) * Math.Min(1, up * 3 + 0.35) * (1 - tl), sd = Math.Max(-1, Math.Min(1, (sx - cx) / (H * 0.12))); // tangan
+                    dy += st * bob + ar * 0.075 * body * H * sd * Math.Sin(p + 0.4); dx += ar * 0.03 * body * H * sd * cp;
+                    dx += H * (roll * st * (0.35 + 0.65 * up) + head * up * up); dy += st * roll * 0.5 * (sx - cx);
+                    vx[i + j * gw] = sx + dx; vy[i + j * gw] = sy + dy;
+                }
+            var o = new Cv(w, h); var side = new float[2][];
+            for (int q = 0; q < 2; q++)
+            {
+                var B = side[q] = new float[w * h * 4];
+                for (int j = 0; j + 1 < gh; j++) for (int i = q == 0 ? 0 : cs; i + 1 < gw && (q == 1 || i < cs); i++)
+                    {
+                        int a = i + j * gw; Tri(B, L, w, h, vx, vy, ux, Q, gw, a, a + 1, a + gw); Tri(B, L, w, h, vx, vy, ux, Q, gw, a + 1, a + gw + 1, a + gw);
+                    }
+            }
+            for (int i = 0; i < w * h; i++)
+            {
+                float a1b = side[1][i * 4 + 3], a0b = side[0][i * 4 + 3], a = a1b + a0b * (1 - a1b); if (a <= 0.004f) continue; float m = (1 - a1b) / a;
+                o.p[i] = Cv.C((int)(side[1][i * 4] / a + side[0][i * 4] * m), (int)(side[1][i * 4 + 1] / a + side[0][i * 4 + 1] * m), (int)(side[1][i * 4 + 2] / a + side[0][i * 4 + 2] * m), (int)(Math.Min(1, a) * 255));
+            }
+            r.Add(o);
+        }
+        return r;
+    }
+    // satu segitiga mesh: posisi tujuan (vx, vy) -> ambil warna dari posisi asal; segitiga terbalik dibuang
+    static readonly float[] tAcc = new float[4];
+    static void Tri(float[] B, float[] L, int w, int h, double[] vx, double[] vy, double[] ux, int Q, int gw, int a, int b, int c)
+    {
+        double x0 = vx[a], y0 = vy[a], x1 = vx[b], y1 = vy[b], x2 = vx[c], y2 = vy[c], ar = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (ar < 0.05) return;
+        int xa = Math.Max(0, (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2)))), xb = Math.Min(w - 1, (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
+        int ya = Math.Max(0, (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2)))), yb = Math.Min(h - 1, (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
+        for (int y = ya; y <= yb; y++) for (int x = xa; x <= xb; x++)
+            {
+                double px = x + 0.5, py = y + 0.5, l1 = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) / ar, l2 = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) / ar, l0 = 1 - l1 - l2;
+                if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
+                Sample(L, w, h, l0 * ux[a % gw] + l1 * ux[b % gw] + l2 * ux[c % gw], (l0 * (a / gw) + l1 * (b / gw) + l2 * (c / gw)) * Q, tAcc);
+                int i = (x + y * w) * 4; if (tAcc[3] < B[i + 3]) continue; B[i] = tAcc[0]; B[i + 1] = tAcc[1]; B[i + 2] = tAcc[2]; B[i + 3] = tAcc[3];
+            }
     }
 
     // potong gutter frame HD (G px tiap sisi)

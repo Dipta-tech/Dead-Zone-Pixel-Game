@@ -34,6 +34,20 @@ public static partial class ItemsHD
         g.Restore(st); Line(g, p, CA(170, 10, 10, 12), 1.2f);
     }
 
+    // Senter taktis di bawah laras: penjepit rel, tabung bergerigi, kepala corong, lensa. (x, y) = ujung kiri atas,
+    // w = panjang total. Titik tengah lensa = (x + w, y + 5.5): lihat Balance.Weapons.lampPx.
+    static void TacLight(Graphics g, float x, float y, float w)
+    {
+        Metal(g, Poly(x + 5, y - 4, x + w * 0.5f, y - 4, x + w * 0.5f, y + 3, x + 5, y + 3), GDark);                 // penjepit
+        Tube(g, x, y + 2f, w * 0.72f, 7.5f, C(52, 55, 62));                                                          // tabung baterai
+        for (float i = x + 5; i < x + w * 0.55f; i += 3.2f) Seg(g, CA(190, 12, 12, 15), 1.1f, i, y + 3, i, y + 9);   // gerigi
+        Metal(g, RR(x - 2, y + 3, 4, 5.5f, 1), C(150, 46, 30));                                                      // tombol
+        Metal(g, Poly(x + w * 0.62f, y + 2, x + w * 0.76f, y, x + w, y, x + w, y + 11, x + w * 0.76f, y + 11, x + w * 0.62f, y + 9), C(66, 70, 78)); // kepala
+        Seg(g, C(168, 176, 188), 1.4f, x + w * 0.78f, y + 1.5f, x + w - 1.5f, y + 1.5f);
+        using (var b = new SolidBrush(C(24, 25, 28))) g.FillEllipse(b, x + w - 3.2f, y, 5.6f, 11);                   // bibir lensa
+        using (var b = new SolidBrush(C(255, 244, 206))) g.FillEllipse(b, x + w - 2f, y + 1.4f, 3.8f, 8.2f);         // lensa
+    }
+
     public static Cv Gun(string id, int layer)
     {
         bool body = layer != 2, part = layer != 1;
@@ -52,7 +66,7 @@ public static partial class ItemsHD
             Tube(g, 112, 18, 8, 8, C(40, 42, 48));
             Metal(g, Poly(14, 7, 22, 7, 22, 12, 14, 12), GDark); Metal(g, Poly(102, 6, 107, 6, 109, 12, 101, 12), GDark);
             using (var b = new SolidBrush(C(120, 240, 130))) g.FillEllipse(b, 103, 7, 2.6f, 2.6f);
-            Metal(g, RR(80, 36, 26, 9, 2), GPoly); using (var b = new SolidBrush(C(255, 240, 190))) g.FillEllipse(b, 103, 38, 3.5f, 5); // senter
+            TacLight(g, 78, 39, 32);
             Screw(g, 50, 34); Screw(g, 28, 46);
         });
         if (id == "rifle") return Draw(264, 96, true, 0.05, 202, g =>
@@ -79,7 +93,7 @@ public static partial class ItemsHD
             for (float x = 154; x < 196; x += 12) using (var b = new SolidBrush(C(40, 22, 16))) g.FillRectangle(b, x, 24, 7, 3.2f);
             Metal(g, Poly(220, 9, 226, 9, 230, 24, 217, 24), GDark);                                  // pisir depan
             Metal(g, RR(238, 19, 20, 13, 2), GDark); for (float x = 242; x < 255; x += 5) Seg(g, C(14, 14, 16), 2f, x, 21, x, 30);
-            Metal(g, RR(170, 39, 32, 9, 3), GPoly); using (var b = new SolidBrush(C(255, 242, 196))) g.FillEllipse(b, 199, 40.5f, 4, 6);  // senter
+            TacLight(g, 170, 41, 42);
             Rail(g, 76, 14, 60);                                                                     // red dot
             Metal(g, Poly(88, 15, 92, 11, 116, 11, 120, 15), GDark); Metal(g, RR(86, 3, 36, 10, 3), GPoly);
             using (var b = new SolidBrush(C(190, 40, 36))) g.FillEllipse(b, 117, 4.5f, 4, 7); Hi(g, 90, 5, 112, 5, 120);
@@ -98,6 +112,7 @@ public static partial class ItemsHD
                 for (int i = 0; i < 5; i++) { Metal(g, RR(88 + i * 9, 23, 7, 10, 1.5f), C(178, 40, 30)); using (var b = new SolidBrush(C(214, 172, 80))) g.FillRectangle(b, 88 + i * 9, 30, 7, 3); }
                 Metal(g, RR(222, 8, 7, 24, 2), GDark); Metal(g, Poly(248, 5, 253, 5, 255, 11, 246, 11), GDark);
                 using (var b = new SolidBrush(C(255, 120, 50))) g.FillEllipse(b, 249, 5.5f, 3, 3); Rail(g, 92, 5, 44);
+                TacLight(g, 212, 33, 40);
             }
             if (part)
             {
@@ -124,6 +139,7 @@ public static partial class ItemsHD
             Metal(g, Poly(130, 23, 172, 25, 174, 40, 168, 49, 130, 49), GPoly);
             for (float x = 136; x < 166; x += 9) using (var b = new SolidBrush(C(14, 15, 18))) g.FillEllipse(b, x, 29, 6, 4.5f);
             Metal(g, RR(184, 28, 16, 12, 2), GDark); Metal(g, Poly(160, 13, 165, 13, 168, 25, 157, 25), GDark);
+            TacLight(g, 144, 52, 38);
             Rail(g, 62, 18, 62); Metal(g, RR(76, 6, 32, 12, 3), GPoly); using (var b = new SolidBrush(C(80, 210, 120))) g.FillEllipse(b, 103, 8, 4, 8); Hi(g, 80, 8, 99, 8, 120);
         });
         return Draw(256, 80, true, 0.05, 205, g =>                                                    // sniper
@@ -143,6 +159,7 @@ public static partial class ItemsHD
             Tube(g, 86, 9, 70, 11, C(40, 42, 48)); Tube(g, 78, 6, 16, 17, C(40, 42, 48)); Tube(g, 150, 4, 20, 20, C(40, 42, 48)); Metal(g, RR(112, 3, 11, 8, 2), GDark);
             using (var b = new SolidBrush(C(96, 170, 226))) g.FillEllipse(b, 166, 6, 5, 16); Hi(g, 90, 11, 148, 11, 110);
             Tube(g, 176, 46, 46, 4, C(60, 62, 68)); Tube(g, 178, 51, 44, 4, C(60, 62, 68)); Metal(g, RR(170, 42, 10, 14, 2), GDark); // bipod terlipat
+            TacLight(g, 196, 24, 38);                                                                  // di atas laras (bawahnya bipod)
             for (int i = 0; i < 3; i++) Seg(g, CA(110, 40, 48, 26), 5f, 20 + i * 12, 38, 14 + i * 12, 60);
         });
     }

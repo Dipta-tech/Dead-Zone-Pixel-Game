@@ -1,4 +1,4 @@
-# DEAD ZONE - generator monster: Alien Induk (boss), zombie merangkak, zombie gendut, tank militer rusak.
+# DEAD ZONE - generator monster: Alien Induk (boss), tank militer rusak. (Zombie merangkak & gendut: ZombieHD.cs.)
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/art/make_monsters.ps1
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -19,10 +19,6 @@ function S($cv, $dir, $name) {
 $mon = Out-Dir "monsters"
 foreach ($k in "idle", "roar", "wind", "attack", "jump", "run", "death") { S ([City]::Strip([Monster]::AlienSeq($k))) $mon ("alien_" + $k) }
 S ([Monster]::TentacleSeg()) $mon "tentacle"
-$L = New-Object 'System.Collections.Generic.List[Cv]'; foreach ($f in 0..3) { $L.Add([Monster]::Crawler($f, $false)) }; S ([City]::Strip($L)) $mon "crawler_walk"
-$L = New-Object 'System.Collections.Generic.List[Cv]'; foreach ($f in 0..1) { $L.Add([Monster]::Crawler($f, $true)) }; S ([City]::Strip($L)) $mon "crawler_attack"
-$L = New-Object 'System.Collections.Generic.List[Cv]'; foreach ($f in 0..3) { $L.Add([Monster]::Bloater($f, $false)) }; S ([City]::Strip($L)) $mon "bloater_walk"
-$L = New-Object 'System.Collections.Generic.List[Cv]'; foreach ($f in 0..1) { $L.Add([Monster]::Bloater($f, $true)) }; S ([City]::Strip($L)) $mon "bloater_attack"
 S ([Monster]::Gore()) $mon "gore_green"
 $city = Out-Dir "city"
 # tank militer ikut format HD v3/city (4x + gutter, filter halus)

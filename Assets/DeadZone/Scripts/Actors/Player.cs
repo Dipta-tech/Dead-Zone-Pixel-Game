@@ -15,7 +15,7 @@ namespace DeadZone
         SoldierRig rig; // badan, kepala, kaki, kedua tangan & senjata (lihat SoldierRig.cs)
         Light2D torch, spill, aura;
         bool torchOn = true;
-        float torchAng, torchVel, walkPh, batteryT = 25f, batteryFlick;
+        float torchAng, torchVel, walkPh, batteryT = 25f, batteryFlick, torchOut = 1f;
 
         public float hp, maxHp, armor, armorCap;
         public bool Dead;
@@ -49,7 +49,6 @@ namespace DeadZone
 
         // posisi relatif pusat collider
         const float Feet = -0.45f;
-        static readonly Vector2 Shoulder = new Vector2(0.1f, 0.42f); // sumber senter di mode 2D
 
         public static Player Create(Transform parent, Vector2 pos)
         {
@@ -63,7 +62,7 @@ namespace DeadZone
             return p;
         }
 
-        void OnDestroy() { if (I == this) I = null; }
+        void OnDestroy() { if (I == this) I = null; Shader.SetGlobalVector(TorchPos, Vector4.zero); }
 
         void Setup()
         {
@@ -86,25 +85,25 @@ namespace DeadZone
             visual.localPosition = new Vector3(0, Feet, 0);
             rig = SoldierRig.Create(visual, SoldierLook.Hero, WeaponId.Pistol);
 
-            // SENTER (3 lapis):
-            //  1. sorot utama: kerucut 62 derajat, inti terang 22 derajat, jangkauan 11 unit, putih hangat,
-            //     memunculkan BAYANGAN dari gedung/mobil dan kabut volumetrik tipis di dalam sorot.
-            //  2. pendar samping: kerucut lebar 140 derajat, pendek & redup (cahaya bocor dari reflektor).
-            //  3. aura: cahaya sekitar badan supaya karakter tetap terbaca di gelap.
+            // SENTER TAKTIS yang menempel di senjata (4 lapis):
+            //  1. sorot utama: kerucut lebar 118 derajat, inti terang 54 derajat, jangkauan 17 unit. Memunculkan BAYANGAN
+            //     dari gedung & mobil; kabut tipis di dalam sorot ikut terpotong bayangan itu.
+            //  2. pendar samping: kerucut 170 derajat, pendek & lembut (cahaya bocor dari reflektor).
+            //  3. aura: pantulan samar di sekitar badan supaya karakter tetap terbaca di gelap.
+            //  4. lensa, silau, dan batang cahaya di senjata itu sendiri: SoldierRig.Lamp.
             torch = LightKit.Make("Flashlight", transform, Light2D.LightType.Point);
-            torch.transform.localPosition = Shoulder;
-            torch.pointLightOuterRadius = 11f; torch.pointLightInnerRadius = 1.2f;
-            torch.pointLightOuterAngle = 62f; torch.pointLightInnerAngle = 22f;
-            torch.intensity = 1.25f; torch.color = new Color(1f, 0.95f, 0.84f);
-            torch.falloffIntensity = 0.5f;
-            torch.shadowsEnabled = true; torch.shadowIntensity = 0.92f; torch.shadowSoftness = 0.22f;
-            torch.volumetricEnabled = true; torch.volumeIntensity = 0.06f;
+            torch.pointLightOuterRadius = 17f; torch.pointLightInnerRadius = 3.5f;
+            torch.pointLightOuterAngle = 118f; torch.pointLightInnerAngle = 54f;
+            torch.color = new Color(1f, 0.965f, 0.88f);
+            torch.falloffIntensity = 0.42f;
+            torch.shadowsEnabled = true; torch.shadowIntensity = 0.94f; torch.shadowSoftness = 0.16f;
+            torch.volumetricEnabled = true; torch.volumetricShadowsEnabled = true; torch.shadowVolumeIntensity = 0.9f;
             spill = LightKit.Make("FlashlightSpill", transform, Light2D.LightType.Point);
-            spill.pointLightOuterRadius = 4.6f; spill.pointLightInnerRadius = 0.4f;
-            spill.pointLightOuterAngle = 140f; spill.pointLightInnerAngle = 50f;
-            spill.intensity = 0.3f; spill.color = new Color(1f, 0.93f, 0.8f); spill.falloffIntensity = 0.8f;
+            spill.pointLightOuterRadius = 6.5f; spill.pointLightInnerRadius = 0.5f;
+            spill.pointLightOuterAngle = 170f; spill.pointLightInnerAngle = 70f;
+            spill.color = new Color(1f, 0.95f, 0.85f); spill.falloffIntensity = 0.7f;
             aura = LightKit.Make("Aura", transform, Light2D.LightType.Point);
-            aura.pointLightOuterRadius = 2.2f; aura.intensity = 0.55f; aura.color = new Color(0.78f, 0.86f, 1f);
+            aura.pointLightOuterRadius = 3.4f; aura.pointLightInnerRadius = 0f; aura.falloffIntensity = 0.75f; aura.color = new Color(0.82f, 0.88f, 1f);
             DustMotes.Create(transform);
             // bar darah di atas kepala dihapus (HP sudah ada di HUD kiri atas)
 
@@ -247,36 +246,57 @@ namespace DeadZone
             }
         }
 
-        // Sorot senter sedikit tertinggal dari bidikan (terasa dipegang tangan), bergoyang saat berjalan,
-        // dan sesekali berkedip seperti baterai yang mulai lemah.
+        // Senter terpasang kaku di senjata: sumber cahayanya titik tanah yang di layar tepat berada di balik lensa, arahnya
+        // ikut laras (hentakan tembakan, senjata diturunkan saat lari / reload), dan sesekali berkedip seperti baterai lemah.
+        const float TorchPower = 4.8f, SpillPower = 1.5f, HazePower = 0.028f;
         void UpdateTorch(float dt)
         {
-            float target = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f;
-            torchAng = Mathf.SmoothDampAngle(torchAng, target, ref torchVel, 0.06f);
-            float sway = Moving ? Mathf.Sin(walkPh * 0.5f) * 2.2f : Mathf.Sin(Time.time * 0.9f) * 0.6f;
+            float target = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f + Mathf.Clamp(rig.LampSway * 0.55f, -16f, 16f);
+            torchAng = Mathf.SmoothDampAngle(torchAng, target, ref torchVel, 0.028f);
+            float sway = Moving ? Mathf.Sin(walkPh * 0.5f) * 1.6f : Mathf.Sin(Time.time * 0.9f) * 0.5f;
             torch.transform.rotation = Quaternion.Euler(0, 0, torchAng + sway);
-            // Mode 3D: cahaya 2D hidup di bidang tanah. Sumber senter harus di tanah tempat pemain berdiri
-            // (pusat collider, selalu di luar tembok), sedikit ke depan bidikan - bukan di "bahu" sprite yang
-            // di dunia jatuh ~0,9 unit di belakang/di dalam gedung dan membuat bayangan berantakan.
-            torch.transform.localPosition = View.On ? (Vector3)(aimDir * 0.12f) : (Vector3)Shoulder;
-            spill.transform.localPosition = torch.transform.localPosition;
+            // Cahaya 2D hidup di bidang tanah. Bila titik di balik lensa jatuh di dalam tembok/mobil (pemain mepet di depannya),
+            // sumbernya ditahan di luar benda itu supaya bayangannya tetap benar; lensa & batang cahaya tetap di senjata.
+            Vector2 body = rb.position, lens = rig.LampPoint, to = lens - body;
+            float len = to.magnitude, free = 1f;
+            if (len > 0.01f)
+            {
+                var hit = Physics2D.CircleCast(body, 0.09f, to / len, len, Layers.WallMask);
+                if (hit) free = Mathf.Clamp01((hit.distance - 0.04f) / len);
+            }
+            torchOut = free < torchOut ? free : Mathf.MoveTowards(torchOut, free, dt * 5f);
+            Vector2 src = body + to * torchOut;
+            torch.transform.position = spill.transform.position = src;
             spill.transform.rotation = torch.transform.rotation;
 
             batteryT -= dt;
-            if (batteryT <= 0) { batteryT = Random.Range(18f, 40f); batteryFlick = Random.Range(0.25f, 0.6f); }
+            if (batteryT <= 0) { batteryT = Random.Range(25f, 50f); batteryFlick = Random.Range(0.2f, 0.45f); }
             float k = 1f;
             if (batteryFlick > 0)
             {
                 batteryFlick -= dt;
-                k = Mathf.PerlinNoise(Time.time * 40f, 3f) > 0.45f ? 1f : 0.15f;
+                k = Mathf.PerlinNoise(Time.time * 40f, 3f) > 0.45f ? 1f : 0.3f;
             }
-            k *= 0.97f + Mathf.PerlinNoise(Time.time * 3f, 7f) * 0.06f;
-            float on = torchOn ? 1f : 0f;
-            torch.intensity = 1.25f * k * on;
-            spill.intensity = 0.3f * k * on;
-            torch.volumeIntensity = 0.06f * k * on * (1f - 0.85f * Mathf.Clamp01(aimDir.y * 1.6f)); // membidik ke atas: kabut sorot tidak menutupi badan & senjata
-            aura.intensity = torchOn ? 0.55f : 0.32f; // cukup terang agar senjata di tangan terbaca
+            k *= 0.98f + Mathf.PerlinNoise(Time.time * 3f, 7f) * 0.04f;
+            float on = torchOn ? k : 0f;
+            torch.intensity = TorchPower * on;
+            spill.intensity = SpillPower * on;
+            torch.volumeIntensity = HazePower * on;
+            aura.intensity = torchOn ? 1.35f : 0.5f; aura.transform.position = Vector2.Lerp(body, lens, 0.45f); // cukup terang agar badan & senjata di tangan terbaca
+            float beam = 3.4f;
+            if (torchOn)
+            {
+                var bh = Physics2D.Raycast(src, aimDir, beam, Layers.WallMask);
+                if (bh) beam = Mathf.Max(0f, bh.distance);
+                if (torchOut < 0.98f) beam *= torchOut * torchOut;
+            }
+            rig.Lamp(on, beam);
+            // shader mobil/gerbang (DZCar) menyorot sisi yang menghadap senter, jadi bentuknya terasa pejal
+            var dirv = torch.transform.up;
+            Shader.SetGlobalVector(TorchPos, new Vector4(src.x, src.y, -1.0f, on));
+            Shader.SetGlobalVector(TorchDir, new Vector4(dirv.x, dirv.y, 0f, torch.pointLightOuterRadius));
         }
+        static readonly int TorchPos = Shader.PropertyToID("_DZTorch"), TorchDir = Shader.PropertyToID("_DZTorchDir");
 
         void FixedUpdate()
         {
@@ -472,7 +492,7 @@ namespace DeadZone
             Inside = true;
             visual.gameObject.SetActive(false);
             var shadow = transform.Find("shadow"); if (shadow) shadow.gameObject.SetActive(false);
-            torch.enabled = false; spill.enabled = false; aura.enabled = false;
+            torch.enabled = false; spill.enabled = false; aura.enabled = false; rig.Lamp(0f, 0f); Shader.SetGlobalVector(TorchPos, Vector4.zero);
         }
 
         void Die()
@@ -482,7 +502,7 @@ namespace DeadZone
             rig.Die();
             AudioManager.I.Play("sfx_player_death");
             FX.I.BloodSplat(transform.position, true);
-            torch.intensity = 0.3f; spill.intensity = 0.1f; torchOn = false;
+            torch.intensity = 0.3f; spill.intensity = 0.1f; torchOn = false; Shader.SetGlobalVector(TorchPos, Vector4.zero);
             Mission.I.PlayerDied();
         }
 

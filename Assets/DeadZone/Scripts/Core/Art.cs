@@ -11,7 +11,7 @@ namespace DeadZone
     {
         static readonly Dictionary<string, Sprite[]> cache = new Dictionary<string, Sprite[]>();
         static Material lit, unlit, flash, additive;
-        internal static void ResetStatics() { cache.Clear(); hdSprites.Clear(); lit = unlit = flash = additive = null; litStand = litDown = null; }
+        internal static void ResetStatics() { cache.Clear(); hdSprites.Clear(); lit = unlit = flash = additive = null; litStand = litDown = null; softGlow = null; }
 
         // Versi HD (Tools/art/make_chars_hd.ps1) di Resources/Art/hd/<nama> dipakai bila ada.
         static readonly Dictionary<Sprite, float> hdSprites = new Dictionary<Sprite, float>(); // sprite HD -> faktor skala
@@ -174,6 +174,27 @@ namespace DeadZone
             else Debug.LogError("[DeadZone] Gambar v2 tidak ditemukan: " + name);
             cache[key] = s ? new[] { s } : new Sprite[0];
             return s;
+        }
+
+        // Pendar cahaya lembut 1 x 1 unit: terang di tengah, meluruh cepat lalu panjang (silau lampu; sprite "glow" lama rata seperti piringan).
+        static Sprite softGlow;
+        public static Sprite SoftGlow
+        {
+            get
+            {
+                if (softGlow) return softGlow;
+                const int N = 128; var px = new Color32[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(dx * dx + dy * dy), e = Mathf.Clamp01(1f - r);
+                        float a = (0.72f * Mathf.Exp(-r * r * 60f) + 0.28f * Mathf.Exp(-r * 5.5f)) * e * (2f - e);
+                        px[x + y * N] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                    }
+                var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "SoftGlow", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels32(px); t.Apply(true, true);
+                return softGlow = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N, 0, SpriteMeshType.FullRect);
+            }
         }
 
         public static Sprite Icon(string name) => Image(name, 32f, new Vector2(0.5f, 0.5f));

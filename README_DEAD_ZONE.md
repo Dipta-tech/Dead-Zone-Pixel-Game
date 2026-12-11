@@ -28,6 +28,7 @@ Tip: atur Game view ke **1920x1080** atau **Full HD** agar skala pixel-perfect p
 
 - 3 misi (Gerbang Karantina, Lab Kontainmen, Reaktor) dari denah Lampiran A GDD. Saat ini game tamat setelah misi 1;
   misi berikutnya dibuka lewat `Balance.LastMission` setelah chapter 2 (rumah sakit) jadi.
+  Save chapter 1 yang tamat tetap disimpan: CONTINUE di menu utama menampilkan "CHAPTER 2 COMING SOON".
 - Kartu akses merah/biru, pintu otomatis dan pintu berwarna, ambush yang mengunci ruangan, extraction.
 - Pistol, shotgun, rifle, granat, barel peledak berantai.
 - Walker, Runner, Tank (flow field + separation), Mutant Boss 3 fase dengan aba-aba di lantai.
@@ -281,3 +282,34 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Anti-crash**: Windows memakai Direct3D 11 (Direct3D 12 hanya cadangan) karena driver Intel Iris Xe pernah berhenti merespons di Direct3D 12.
   Garis peluru dan laser memakai sprite, bukan `LineRenderer`. Setelah mengganti Graphics API, Unity Editor perlu dibuka ulang.
 - **Memori tidak menumpuk**: mesh dan material gedung dihapus saat ganti misi (`City3DView.OnDestroy`), sisanya dibersihkan `Game.FreeUnused`.
+
+## Pembaruan: gerak zombie, lobi hidup, dan CONTINUE
+
+- **Semua zombie melangkah**: zombie gendut dan merangkak digambar ulang HD dengan anggota badan terpisah
+  (`Tools/art/ZombieHD.cs`, 16 frame jalan, 20 diam, 8 serang). Zombie jongkok dan tank memakai `Walk.Stomp`
+  (kaki bergantian diangkat, badan condong, tangan berayun). Serpihan gambar yang melayang dibuang (`Walk.Clean`).
+  Buat ulang: `powershell -ExecutionPolicy Bypass -File Tools/art/make_zombie_walk.ps1`.
+- **Lobi**: zombie memakai animasi yang sama dengan di dalam game, rupa dan jenisnya acak tiap muncul, punya bayangan,
+  mencakar saat sampai di depan tentara, dan roboh / meletus saat mati. Gambarnya dimuat di latar belakang.
+- **CONTINUE** selalu ada: belum ada save = pesan "BELUM ADA SAVE"; save misi 1 = ke armory; chapter 1 sudah tamat =
+  "CHAPTER 2 COMING SOON". Setelah chapter 2 jadi, cukup naikkan `Balance.LastMission`.
+
+## Pembaruan: senter di senjata, mobil detail, api mulus, lampu lalu lintas, gerbang 3D
+
+- **Senter menempel di senjata** (`SoldierRig.Lamp/LampPoint`, `Player.UpdateTorch`):
+  - Kelima senjata punya senter taktis (`GunsHD.TacLight`); posisi lensanya di `Balance.Weapons.lampPx`.
+  - Sorot keluar dari lensa, lebih lebar (118 derajat) dan lebih terang. Arahnya ikut laras saat menembak, lari, dan reload.
+  - Bayangan mobil dan gedung tetap memotong cahaya, termasuk kabut tipis di dalam sorotnya. Bila pemain mepet tembok,
+    sumber cahayanya ditahan di luar tembok.
+  - Atur terangnya di `Player.TorchPower`, `SpillPower`, dan `HazePower`.
+- **Mobil** (`World/CarModel.cs`, `DZCar.shader`): bingkai jendela, lekuk bodi, celah kap & pintu, gril, lampu proyektor,
+  pelek + piringan rem, spion baru. Jok, dasbor, dan setir terlihat di balik kaca. Sisi yang menghadap senter lebih terang,
+  dan bangkai terbakar sekarang hangus berkarat.
+- **Api & asap** (`Fire`, `DZFire.shader`, `DZSmoke.shader`): bentuk api dihitung tiap frame, jadi tidak patah-patah.
+  Asap bergulung naik tertiup angin dan bawahnya menyala oranye. Api di lobby memakai shader yang sama.
+- **Bayangan senter di kamera 3D** (`DZLight2D.shader`, `ShadowKit.FixPerspective`): shader lampu bawaan URP 2D menggeser bayangan
+  lebih dari 1 unit di kamera miring. Game memakai salinan yang sudah dibetulkan, jadi bayangan menempel di mobil dan gedung.
+- **Lampu lalu lintas** (`StreetModel.TrafficLight`, `TrafficSignal`): tiang 3D dengan lampu merah, kuning, dan hijau di dekat tiap gerbang
+  dan sudut jalan. Kuningnya berkedip terus karena rusak, kadang korslet.
+- **Gerbang** (`StreetModel.Leaf/Post`, `Door.Build3D`): rangka, tiang beton, engsel, dan roda berupa mesh 3D. Pagar biasa memakai
+  jaring kawat; gerbang merah & biru memakai pelat baja. Di atasnya ada gulungan kawat silet dan kawat duri.

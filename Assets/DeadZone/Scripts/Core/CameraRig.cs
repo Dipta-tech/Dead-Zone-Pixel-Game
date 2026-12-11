@@ -140,6 +140,7 @@ namespace DeadZone
         void LateUpdate()
         {
             View.Active = target && Level.I;
+            if (View.Active) ShadowKit.FixPerspective();
             Shader.SetGlobalFloat(CotId, View.On ? 1f / Mathf.Tan(View.TiltDeg * Mathf.Deg2Rad) : 0f);
             if (Controls.ToggleView && Game.I && Game.I.State == GameState.Playing)
             {

@@ -562,7 +562,8 @@ namespace DeadZone
         static void Heli(Transform root, Vector2 c, System.Random rnd)
         {
             Ground(root, Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f)), c + new Vector2(0.3f, -0.2f), (float)rnd.NextDouble() * 360f, 1.5f);
-            var h = Prop(root, "CrashedHeli", Art.Image("v3/city/heli", 32f, new Vector2(0.5f, 0.5f)), c, (float)(rnd.NextDouble() - 0.5) * 16f, new Vector2(4.4f, 2.1f), true, Order.Prop, 0.8f);
+            var h = Prop(root, "CrashedHeli", Art.Image("v3/city/heli", 32f, new Vector2(0.5f, 0.5f)), c, (float)(rnd.NextDouble() - 0.5) * 16f, new Vector2(4.4f, 2.1f), false, Order.Prop, 0.8f);
+            ShadowKit.Rect(h.transform, new Rect(c.x - 2f, c.y - 0.7f, 4f, 1.4f)); // hanya badannya; kotak sprite (dengan baling-baling) memotong cahaya di aspal kosong
             var blade = Art.Image("v3/city/blade", 32f, new Vector2(0.5f, 0.5f));
             for (int i = 0; i < 2; i++)
             {
@@ -590,7 +591,6 @@ namespace DeadZone
             root.SetParent(parent, false);
             int seed = lv.data.id * 31;
             var lampSpr = Art.Image("v3/city/lamp", 32f, new Vector2(0.5f, 0.5f));
-            var tlSpr = Art.Image("v3/city/tlight", 32f, new Vector2(0.5f, 0.5f));
             var glowSpr = Art.Frame("glow", 0);
             var used = new HashSet<Vector2Int>();
 
@@ -613,22 +613,9 @@ namespace DeadZone
                         StreetLamp(root, new Vector2(x + 0.5f, y + 0.5f), rot, lampSpr, glowSpr, Hf(x, y, seed + 9));
                         continue;
                     }
-                    // ---- lampu lalu lintas di sudut trotoar, kuning berkedip
-                    int curbs = (Road(x, y + 1) ? 1 : 0) + (Road(x + 1, y) ? 1 : 0) + (Road(x, y - 1) ? 1 : 0) + (Road(x - 1, y) ? 1 : 0);
-                    if (curbs >= 2 && Hf(x, y, seed + 12) < 0.3f)
-                    {
-                        var t = Art.MakeSprite("TrafficLight", root, tlSpr, Order.Overhead);
-                        t.transform.position = new Vector2(x + 0.5f, y + 0.6f);
-                        var l = LightKit.Make("Signal", t.transform, Light2D.LightType.Point);
-                        l.transform.localPosition = new Vector3(0, 0.3f, 0);
-                        bool red = Hf(x, y, seed + 13) < 0.4f;
-                        l.color = red ? new Color(1f, 0.18f, 0.12f) : new Color(1f, 0.7f, 0.15f);
-                        l.pointLightOuterRadius = 1.8f;
-                        var b = Art.MakeSprite("SignalBulb", l.transform, glowSpr, Order.Overhead + 1, Art.Unlit);
-                        b.color = l.color; b.transform.localScale = Vector3.one * 0.25f;
-                        var fx = t.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Blink; fx.a = l; fx.baseA = 0.9f; fx.bulb = b;
-                    }
                 }
+
+            TrafficLights(root, used, seed);
 
             // ---- papan neon di atas toko (lantai dasar fasad)
             for (int y = 1; y < H; y++)
@@ -647,6 +634,53 @@ namespace DeadZone
                     var fx = s.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.95f;
                     x += 3;
                 }
+        }
+
+        // Lampu lalu lintas 3D (rusak, kuning berkedip) di sudut trotoar: dua di tiap penyeberangan dekat gerbang, menyilang,
+        // ditambah beberapa di sudut jalan lain. Lengannya selalu menjulur ke atas jalan.
+        static void TrafficLights(Transform root, HashSet<Vector2Int> lamps, int seed)
+        {
+            var spots = new List<Vector2Int>();
+            for (int x = 1; x < W - 1; x++)
+                for (int y = 1; y < H - 1; y++)
+                    if (side[x, y] && lv.grid[x, y] == '.' && !NearDoor(x, y, 1) && (Road(x, y + 1) || Road(x + 1, y) || Road(x, y - 1) || Road(x - 1, y))) spots.Add(new Vector2Int(x, y));
+            var done = new List<Vector2Int>();
+            bool Free(Vector2Int p, int gap)
+            {
+                foreach (var q in done) if (Mathf.Abs(q.x - p.x) + Mathf.Abs(q.y - p.y) < gap) return false;
+                foreach (var q in lamps) if (Mathf.Abs(q.x - p.x) + Mathf.Abs(q.y - p.y) < 2) return false;
+                return true;
+            }
+            void Put(Vector2Int p, Vector2 to)
+            {
+                // lengan ke arah jalan yang paling searah dengan 'to'
+                Vector2 best = Vector2.zero; float bs = -9f;
+                foreach (var d in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+                    if (Road(p.x + d.x, p.y + d.y)) { float s = Vector2.Dot(d, to.normalized); if (s > bs) { bs = s; best = d; } }
+                StreetModel.TrafficLight(root, new Vector2(p.x + 0.5f, p.y + 0.5f) + best * 0.18f, best, seed + p.x * 131 + p.y * 17);
+                done.Add(p);
+            }
+            foreach (var d in lv.doors)
+            {
+                var c = d.Bounds.center; Vector2 al = d.vertical ? Vector2.up : Vector2.right, ac = d.vertical ? Vector2.right : Vector2.up;
+                float half = d.cells.Count * 0.5f; int put = 0;
+                foreach (var q in new[] { new Vector2(1, 1), new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1) })
+                {
+                    if (put >= 2) break;
+                    var want = c + al * (q.x * half) + ac * (q.y * 3.2f); float bd = 3.2f; Vector2Int bp = default;
+                    foreach (var p in spots)
+                    {
+                        var v = new Vector2(p.x + 0.5f, p.y + 0.5f); float dd = (v - want).magnitude;
+                        if (dd < bd && Vector2.Dot(v - c, ac) * q.y > 1f && Free(p, 4)) { bd = dd; bp = p; }
+                    }
+                    if (bd < 3.2f) { Put(bp, c + ac * (q.y * 3.2f) - new Vector2(bp.x + 0.5f, bp.y + 0.5f)); put++; }
+                }
+            }
+            foreach (var p in spots)
+            {
+                int curbs = (Road(p.x, p.y + 1) ? 1 : 0) + (Road(p.x + 1, p.y) ? 1 : 0) + (Road(p.x, p.y - 1) ? 1 : 0) + (Road(p.x - 1, p.y) ? 1 : 0);
+                if (curbs >= 2 && Hf(p.x, p.y, seed + 12) < 0.6f && Free(p, 7)) Put(p, new Vector2(Hf(p.x, p.y, seed + 13) - 0.5f, Hf(p.x, p.y, seed + 14) - 0.5f));
+            }
         }
 
         static void StreetLamp(Transform root, Vector2 pos, float rot, Sprite spr, Sprite glowSpr, float roll)

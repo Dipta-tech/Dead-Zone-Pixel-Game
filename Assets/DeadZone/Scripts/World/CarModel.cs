@@ -102,10 +102,10 @@ namespace DeadZone
         }
 
         // beri bahan (lihat DZCar: 1 cat, 2 kaca, 3 lampu) pada semua titik sejak indeks 'from'
-        static void Tag(MB b, int from, float mat) { for (int i = from; i < b.uv.Count; i++) b.uv[i] = new Vector2(mat, 0f); }
-        static void Box(MB b, Vector3 c, Vector3 s, Color col, float mat = 0f, float taper = 1f) { int f = b.v.Count; b.Box(c, s, col, false, taper); Tag(b, f, mat); }
-        static void Cyl(MB b, Vector3 a, Vector3 e, float ra, float rb, Color col, int seg = 8, Color? cap = null, float mat = 0f) { int f = b.v.Count; b.Cyl(a, e, ra, rb, col, seg, cap); Tag(b, f, mat); }
-        static void Ball(MB b, Vector3 c, Vector3 r, Color col, float mat = 0f, int seg = 10) { int f = b.v.Count; b.Ball(c, r, col, seg); Tag(b, f, mat); }
+        internal static void Tag(MB b, int from, float mat) { for (int i = from; i < b.uv.Count; i++) b.uv[i] = new Vector2(mat, 0f); }
+        internal static void Box(MB b, Vector3 c, Vector3 s, Color col, float mat = 0f, float taper = 1f) { int f = b.v.Count; b.Box(c, s, col, false, taper); Tag(b, f, mat); }
+        internal static void Cyl(MB b, Vector3 a, Vector3 e, float ra, float rb, Color col, int seg = 8, Color? cap = null, float mat = 0f) { int f = b.v.Count; b.Cyl(a, e, ra, rb, col, seg, cap); Tag(b, f, mat); }
+        internal static void Ball(MB b, Vector3 c, Vector3 r, Color col, float mat = 0f, int seg = 10) { int f = b.v.Count; b.Ball(c, r, col, seg); Tag(b, f, mat); }
 
         static float HalfW(Spec s, float x)
         {
@@ -193,15 +193,43 @@ namespace DeadZone
                 }
         }
 
+        // ---- garis yang mengikuti lekuk permukaan: dari (x0, u0) ke (x1, u1); u = posisi pecahan di sepanjang ring
+        static Vector3 At(Vector3[] r, float u) { int i = Mathf.Clamp((int)u, 0, r.Length - 2); return Vector3.Lerp(r[i], r[i + 1], u - i); }
+        static void Trim(MB b, System.Func<float, Vector3[]> ring, float x0, float u0, float x1, float u1, float width, Color col, float mat = 0f, float off = 0.006f, bool both = true)
+        {
+            int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(x1 - x0) / 0.12f + Mathf.Abs(u1 - u0) * 3f), 1, 40);
+            for (int sd = 0; sd < (both ? 2 : 1); sd++)
+            {
+                var pt = new Vector3[n + 1]; var nr = new Vector3[n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    float x = Mathf.Lerp(x0, x1, i / (float)n), u = Mathf.Lerp(u0, u1, i / (float)n);
+                    var r = ring(x); var ra = ring(x - 0.02f); var rb = ring(x + 0.02f); float q = sd == 0 ? u : r.Length - 1 - u;
+                    pt[i] = At(r, q); nr[i] = Vector3.Cross(At(rb, q) - At(ra, q), At(r, q + 0.12f) - At(r, q - 0.12f)).normalized;
+                    if (nr[i].sqrMagnitude < 0.5f) nr[i] = Vector3.back;
+                }
+                int f = b.v.Count;
+                for (int i = 0; i <= n; i++)
+                {
+                    var t = pt[Mathf.Min(i + 1, n)] - pt[Mathf.Max(i - 1, 0)]; var w = Vector3.Cross(nr[i], t).normalized * (width * 0.5f); var o = pt[i] + nr[i] * off;
+                    b.Add(o - w, nr[i], col); b.Add(o + w, nr[i], col);
+                    if (i > 0) { int k = f + i * 2; b.Tri(k - 2, k - 1, k + 1); b.Tri(k - 2, k + 1, k); }
+                }
+                Tag(b, f, mat);
+            }
+        }
+        // data kabin untuk shader kaca: jenis (0 = dua baris, 1 = satu baris, 2 = bus), tinggi garis jendela, x tepi atap depan
+        static float GlassData(Spec s) => (s == Coach ? 2 : s == Truck || s == Van ? 1 : 0) * 10000f + Mathf.Round(Interp(s.deck, s.wsA) * 100f) * 10f + s.wsA + 5f;
+
         static readonly Dictionary<char, string> Font = new Dictionary<char, string>
         {
             { 'P', "111/101/111/100/100" }, { 'O', "111/101/101/101/111" }, { 'L', "100/100/100/100/111" }, { 'I', "111/010/010/010/111" }, { 'S', "111/100/111/001/111" },
             { 'A', "010/101/111/101/101" }, { 'M', "10001/11011/10101/10001/10001" }, { 'B', "110/101/110/101/110" }, { 'U', "101/101/101/101/111" }, { 'N', "1001/1101/1011/1001/1001" },
-            { 'T', "111/010/010/010/010" }, { 'X', "101/101/010/101/101" }, { 'K', "101/101/110/101/101" }, { 'E', "111/100/110/100/111" }, { 'H', "101/101/111/101/101" }, { ' ', "00/00/00/00/00" },
+            { 'T', "111/010/010/010/010" }, { 'X', "101/101/010/101/101" }, { 'K', "101/101/110/101/101" }, { 'E', "111/100/110/100/111" }, { 'H', "101/101/111/101/101" }, { ' ', "00/00/00/00/00" }, { 'W', "10001/10001/10101/11011/10001" },
         };
 
         // tulisan kotak-kotak di bidang datar: c = tengah, r = arah kanan pembaca, u = arah atas
-        static void Text(MB b, string s, Vector3 c, Vector3 r, Vector3 u, float px, Color col, float mat = 0f)
+        internal static void Text(MB b, string s, Vector3 c, Vector3 r, Vector3 u, float px, Color col, float mat = 0f)
         {
             int w = -1; foreach (char ch in s) w += Font[ch].IndexOf('/') + 1;
             var o = c - r * (w * px * 0.5f) + u * (2.5f * px); var nor = Vector3.Cross(r, u); int f = b.v.Count, x = 0;
@@ -238,7 +266,9 @@ namespace DeadZone
         // ------------------------------------------------------------ rakit
         static readonly Dictionary<int, Mesh> cache = new Dictionary<int, Mesh>();
         static Material mat, shadowMat;
-        internal static void ResetStatics() { cache.Clear(); mat = shadowMat = null; }
+        static Texture2D noise;
+        public static Texture2D Noise => noise ? noise : noise = NoiseTex(); // juga dipakai api & asap
+        internal static void ResetStatics() { cache.Clear(); mat = shadowMat = null; noise = null; }
 
         static Color Paint(int kind)
         {
@@ -301,20 +331,63 @@ namespace DeadZone
                 else if (band >= 3) gl = (x > s.wsA && x < s.wsB) || (x > s.rwA && x < s.rwB && !(van && !burnt && band == 3));
                 if (!gl) return kind == Police && x > s.rwB && x < s.wsA ? White : body;
                 if (burnt) { m = 0f; return Black; }
-                m = band >= 3 && x > s.wsA ? 2.3f : 2f; return Glass;
+                m = band >= 3 && x > s.wsA ? 2.3f : 2f; var g = Glass; g.a = GlassData(s); return g;
             });
             for (int i = 0; i < b.uv.Count; i++) if (b.uv[i].x > 2.2f && b.uv[i].x < 2.5f) b.uv[i] = new Vector2(2.3f, Mathf.InverseLerp(s.wsA, s.wsB, b.v[i].x)); // koordinat retakan kaca depan
             // lis karet di kaki kabin & pilar kaca
             if (!bus) foreach (float x in s.doors) if (x > r0 && x < r1) Decal(b, cr, x - 0.007f, x + 0.007f, 0, 2, Black);
 
+            // ---- bingkai jendela: karet hitam di sekeliling kaca, lis krom di garis jendela, talang atap
+            var lite = Color.Lerp(body, G(255, 255, 255), 0.34f); var deep = Color.Lerp(body, Black, 0.55f); lite.a = deep.a = 1f;
+            var lis = burnt ? RustD : bus || van || s == Jeep || s == Truck ? Dark : Chrome;
+            int wn = s.win.GetLength(0);
+            for (int i = 0; i < wn; i++)
+            {
+                float a0 = s.win[i, 0], a1 = s.win[i, 1];
+                Trim(b, cr, a0, 2f, a1, 2f, 0.022f, Black); Trim(b, cr, a0, 0.1f, a0, 2f, 0.022f, Black); Trim(b, cr, a1, 0.1f, a1, 2f, 0.022f, Black);
+            }
+            Trim(b, cr, s.win[0, 0] - 0.02f, 0.14f, s.win[wn - 1, 1] + 0.03f, 0.14f, 0.026f, lis, 0f, 0.009f);
+            Trim(b, cr, s.rwB + 0.02f, 2.95f, s.wsA - 0.01f, 2.95f, 0.014f, deep, 1f);
+            foreach (float x in new[] { s.wsA, s.wsB - 0.012f }) Trim(b, cr, x, 3f, x, 5f, 0.026f, Black);
+            if (!van) foreach (float x in new[] { s.rwA + 0.012f, s.rwB }) Trim(b, cr, x, 3f, x, 5f, 0.026f, Black);
+
+            // ---- lekuk bodi: garis bahu (gelap di bawah, terang di atas), lis pelindung pintu, ambang samping
+            float w0 = s.axR + s.wheel + 0.07f, w1 = s.axF - s.wheel - 0.07f;
+            if (!bus)
+            {
+                Trim(b, br, -hl + 0.14f, 3.05f, hl - 0.16f, 3.05f, 0.02f, deep, 1f, 0.004f); Trim(b, br, -hl + 0.14f, 3.3f, hl - 0.16f, 3.3f, 0.014f, lite, 1f, 0.005f);
+                if (kind != Taxi && kind != Ambulance && kind != Police) Trim(b, br, w0, 1.75f, w1, 1.75f, 0.034f, Dark, 0f, 0.012f);
+                Trim(b, br, w0, 0.75f, w1, 0.75f, 0.05f, Dark, 0f, 0.008f);
+            }
+            else for (int i = 0; i < 3; i++) Trim(b, br, -hl + 0.2f, 1.25f + i * 0.35f, hl - 0.25f, 1.25f + i * 0.35f, 0.012f, deep, 1f, 0.006f);
+            if (van || bus) // rusuk atap
+                for (float x = s.rwB + 0.35f; x < s.wsA - 0.3f; x += 0.42f) Trim(b, cr, x, 3.2f, x, 5f, 0.02f, deep, 1f, 0.006f);
+            else if (kind == Red || kind == Grey) // atap kaca hitam mengilap
+                for (float x = s.wsA - 0.5f; x < s.wsA - 0.12f; x += 0.095f) Decal(b, cr, x, x + 0.096f, 4, 5, Black, 1f, 0.007f);
+
             // ---- garis pintu, kap mesin, bagasi
             foreach (float x in s.doors) Decal(b, br, x - 0.007f, x + 0.007f, 1, 5, Black);
+            if (!bus)
+            {
+                float hx0 = s.wsB + 0.055f, hx1 = hl - 0.13f;
+                Trim(b, br, s.wsB + 0.025f, 4.9f, s.wsB + 0.025f, 7f, 0.05f, Dark, 0f, 0.01f);                  // kisi udara di kaki kaca
+                Trim(b, br, hx0, 5.06f, hx1, 5.06f, 0.013f, Black);                                             // celah kap dengan spatbor
+                Trim(b, br, hx1, 5.06f, hx1 + 0.015f, 7f, 0.013f, Black);                                       // ujung depan kap
+                Trim(b, br, hx0 + 0.06f, 6.0f, hx1 - 0.03f, 5.75f, 0.022f, deep, 1f, 0.004f); Trim(b, br, hx0 + 0.06f, 6.16f, hx1 - 0.03f, 5.91f, 0.018f, lite, 1f, 0.005f); // lekuk kap
+                if (s == Sedan) Trim(b, br, -hl + 0.1f, 5.1f, s.roof[0, 0] - 0.05f, 5.1f, 0.013f, Black);       // celah tutup bagasi
+                Cyl(b, P(-hl * 0.80f, hw * 0.97f, Interp(s.deck, -hl * 0.8f) - 0.15f), P(-hl * 0.80f, hw * 1.0f + 0.004f, Interp(s.deck, -hl * 0.8f) - 0.15f), 0.052f, 0.05f, deep, 12, body, 1f); // tutup bensin
+                foreach (int sd in new[] { -1, 1 }) Box(b, P(s.axF + s.wheel + 0.11f, sd * (HalfW(s, s.axF + s.wheel + 0.11f) + 0.004f), s.sill + 0.24f), new Vector3(0.08f, 0.014f, 0.03f), Amber, burnt ? 0f : 3f); // lampu samping
+            }
             if (!bus)
             {
                 Decal(b, br, s.wsB + 0.045f, s.wsB + 0.062f, 3, 7, Black);                                    // pangkal kap mesin
                 if (s == Sedan) Decal(b, br, s.roof[0, 0] - 0.055f, s.roof[0, 0] - 0.04f, 4, 7, Black);          // tutup bagasi
                 for (int i = 0; i < s.doors.Length - 1; i++)                                                     // gagang pintu
-                    foreach (int sd in new[] { -1, 1 }) Box(b, P(s.doors[i] + 0.11f, sd * (hw * 0.99f), Interp(s.deck, s.doors[i]) - 0.125f), new Vector3(0.12f, 0.03f, 0.026f), kind == Police ? Black : Chrome);
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        float dh = Interp(s.deck, s.doors[i]) - 0.145f;
+                        Box(b, P(s.doors[i] + 0.115f, sd * (hw * 0.992f), dh), new Vector3(0.15f, 0.012f, 0.05f), deep); Box(b, P(s.doors[i] + 0.115f, sd * (hw * 0.992f + 0.012f), dh + 0.004f), new Vector3(0.12f, 0.022f, 0.022f), kind == Police || kind == Suv || kind == Pickup ? Black : Chrome);
+                    }
             }
 
             // ---- roda
@@ -327,12 +400,15 @@ namespace DeadZone
                     Cyl(b, P(ax, sd * (hw - 0.16f), hc), P(ax, y + sd * 0.004f, hc), rr, rr, burnt ? RustD : Steel, 18, Hub);
                     Cyl(b, P(ax, y, hc), P(ax, y + sd * 0.016f, hc), rr * 1.04f, rr * 0.95f, burnt ? RustD : Rim, 18, Hub); // bibir pelek
                     var hold = b.m;
-                    for (int i = 0; i < 5; i++)
+                    if (!burnt) Cyl(b, P(ax, y - sd * 0.02f, hc), P(ax, y - sd * 0.01f, hc), rr * 0.72f, rr * 0.72f, G(132, 130, 126, 0.1f), 16); // piringan rem
+                    for (int i = 0; i < (bus || van ? 8 : 10); i++)
                     {
-                        b.m = Matrix4x4.Translate(P(ax, y + sd * 0.012f, hc)) * Matrix4x4.Rotate(Quaternion.Euler(0f, i * 72f + ax * 50f, 0f));
-                        Box(b, new Vector3(rr * 0.48f, sd * 0.006f, 0f), new Vector3(rr * 0.90f, 0.02f, rr * 0.36f), burnt ? RustD : Rim);
+                        float an = bus || van ? i * 45f : (i / 2) * 72f + (i % 2 == 0 ? -11f : 11f);
+                        b.m = Matrix4x4.Translate(P(ax, y + sd * 0.012f, hc)) * Matrix4x4.Rotate(Quaternion.Euler(0f, an + ax * 50f, 0f));
+                        Box(b, new Vector3(rr * 0.52f, sd * 0.006f, 0f), new Vector3(rr * 0.88f, 0.022f, rr * (bus || van ? 0.26f : 0.15f)), burnt ? RustD : Rim);
                     }
                     b.m = hold;
+                    if (!burnt) for (int i = 0; i < 5; i++) { float an = i * Mathf.PI * 0.4f; Cyl(b, P(ax + Mathf.Cos(an) * rr * 0.19f, y + sd * 0.026f, hc + Mathf.Sin(an) * rr * 0.19f), P(ax + Mathf.Cos(an) * rr * 0.19f, y + sd * 0.038f, hc + Mathf.Sin(an) * rr * 0.19f), 0.009f, 0.008f, Hub, 5); }
                     Cyl(b, P(ax, y, hc), P(ax, y + sd * 0.03f, hc), rr * 0.28f, rr * 0.2f, burnt ? RustD : Steel, 8);
                     // bibir lengkung roda
                     float w = s == Jeep || s == Truck ? 0.07f : 0.028f, yo = hw + (w > 0.05f ? 0.03f : 0.008f);
@@ -354,24 +430,36 @@ namespace DeadZone
             Box(b, P(-hl + 0.015f, 0f, by + 0.02f), new Vector3(0.09f, s.W * 0.82f, 0.15f), bumper, bm);
             Box(b, P(hl + 0.002f, 0f, by + 0.005f), new Vector3(0.08f, s.W * 0.42f, 0.055f), Black);
             Box(b, P(hl - 0.005f, 0f, lampH - 0.015f), new Vector3(0.045f, s.W * 0.40f, 0.12f), Black);
-            for (int i = 0; i < 3; i++) Box(b, P(hl + 0.018f, 0f, lampH - 0.055f + i * 0.04f), new Vector3(0.012f, s.W * 0.40f, 0.012f), Chrome);
+            for (int i = 0; i < 4; i++) Box(b, P(hl + 0.018f, 0f, lampH - 0.06f + i * 0.03f), new Vector3(0.012f, s.W * 0.39f, 0.009f), burnt ? RustD : Steel);
+            foreach (int e in new[] { -1, 1 }) { Box(b, P(hl + 0.016f, 0f, lampH - 0.015f + e * 0.062f), new Vector3(0.026f, s.W * 0.42f, 0.014f), burnt ? RustD : Chrome); Box(b, P(hl + 0.016f, e * s.W * 0.208f, lampH - 0.015f), new Vector3(0.026f, 0.014f, 0.13f), burnt ? RustD : Chrome); }
+            if (!burnt) Cyl(b, P(hl + 0.016f, 0f, lampH - 0.012f), P(hl + 0.034f, 0f, lampH - 0.012f), 0.034f, 0.03f, Chrome, 12); // emblem
             Box(b, P(hl + 0.04f, 0f, by + 0.005f), new Vector3(0.012f, 0.26f, 0.075f), Plate); Box(b, P(-hl - 0.036f, 0f, by + 0.02f), new Vector3(0.012f, 0.26f, 0.075f), Plate);
             foreach (int sd in new[] { -1, 1 })
             {
                 float ly = sd * s.W * 0.335f;
-                Ball(b, P(hl - 0.055f, ly, lampH), new Vector3(0.085f, 0.145f, 0.066f), Chrome);
-                Ball(b, P(hl - 0.036f, ly, lampH), new Vector3(0.082f, 0.115f, 0.050f), burnt ? Black : LampW, burnt ? 0f : 3f);
+                Ball(b, P(hl - 0.058f, ly, lampH), new Vector3(0.088f, 0.152f, 0.070f), burnt ? Black : Dark);      // rumah lampu
+                if (!burnt) // dua proyektor di dalam rumah lampu + garis lampu siang
+                {
+                    foreach (int e in new[] { -1, 1 }) { Ball(b, P(hl - 0.012f, ly + e * 0.058f, lampH + 0.004f), new Vector3(0.048f, 0.047f, 0.044f), Chrome, 0f, 10); Ball(b, P(hl + 0.006f, ly + e * 0.058f, lampH + 0.004f), new Vector3(0.042f, 0.036f, 0.034f), LampW, 3f, 10); }
+                    Box(b, P(hl - 0.008f, ly, lampH - 0.048f), new Vector3(0.06f, 0.19f, 0.012f), LampW, 3f);
+                }
                 Box(b, P(hl - 0.075f, sd * s.W * 0.43f, lampH - 0.005f), new Vector3(0.07f, 0.05f, 0.05f), Amber, burnt ? 0f : 3f);
                 Cyl(b, P(hl + 0.0f, sd * s.W * 0.32f, by - 0.01f), P(hl + 0.045f, sd * s.W * 0.32f, by - 0.01f), 0.035f, 0.035f, Chrome, 10, LampW);
                 float th = bus ? 0.72f : van ? 0.62f : Interp(s.deck, -hl + 0.04f) - 0.095f;                         // lampu belakang
-                Box(b, P(-hl + 0.015f, sd * s.W * 0.36f, th), new Vector3(0.07f, s.W * 0.15f, van ? 0.2f : 0.1f), burnt ? Black : LampR, burnt ? 0f : 3f);
-                Box(b, P(-hl + 0.008f, sd * s.W * 0.255f, th), new Vector3(0.06f, s.W * 0.05f, van ? 0.2f : 0.08f), burnt ? Black : White, burnt ? 0f : 3f);
+                float tz = van ? 0.2f : 0.1f;
+                Box(b, P(-hl + 0.018f, sd * s.W * 0.335f, th), new Vector3(0.07f, s.W * 0.225f, tz + 0.03f), burnt ? Black : Dark);                                         // bingkai
+                for (int i = 0; i < 3; i++) Box(b, P(-hl + 0.012f, sd * s.W * (0.418f - i * 0.052f), th), new Vector3(0.07f, s.W * 0.043f, tz), burnt ? Black : i == 1 ? G(150, 12, 10) : LampR, burnt ? 0f : 3f);
+                Box(b, P(-hl + 0.012f, sd * s.W * 0.256f, th + tz * 0.22f), new Vector3(0.066f, s.W * 0.045f, tz * 0.5f), burnt ? Black : White, burnt ? 0f : 3f); Box(b, P(-hl + 0.012f, sd * s.W * 0.256f, th - tz * 0.27f), new Vector3(0.066f, s.W * 0.045f, tz * 0.42f), burnt ? Black : Amber, burnt ? 0f : 3f);
                 // spion
                 float mx = s.wsB - (bus ? 0f : 0.14f), mh = (bus ? 1.45f : Interp(s.deck, mx) + 0.10f), my = hw * s.inset;
                 if (!burnt || sd > 0)
                 {
-                    Cyl(b, P(mx, sd * (my - 0.03f), mh - 0.03f), P(mx + 0.02f, sd * (my + 0.1f), mh), 0.018f, 0.018f, Dark, 6);
-                    Ball(b, P(mx + 0.02f, sd * (my + 0.13f), mh + 0.01f), new Vector3(0.045f, 0.07f, bus ? 0.12f : 0.055f), bus || van ? Dark : body, bus || van ? 0f : 1f, 8);
+                    // rumah spion pipih menempel di pangkal pilar depan, cerminnya menghadap ke belakang
+                    float zz = bus ? 0.26f : van ? 0.17f : 0.095f, yy = bus || van ? 0.11f : 0.15f; var mc = bus || van || burnt ? Dark : body; float mm = mc == Dark ? 0f : 1f;
+                    if (!bus) mh -= 0.05f;
+                    Box(b, P(mx, sd * (my + 0.01f), mh - zz * 0.3f), new Vector3(0.06f, 0.06f, 0.03f), Dark);
+                    Box(b, P(mx + 0.016f, sd * (my + 0.02f + yy * 0.5f), mh), new Vector3(0.062f, yy, zz), mc, mm, 0.8f);
+                    Box(b, P(mx - 0.018f, sd * (my + 0.02f + yy * 0.5f), mh), new Vector3(0.012f, yy * 0.96f, zz * 0.94f), Dark); Box(b, P(mx - 0.025f, sd * (my + 0.02f + yy * 0.5f), mh), new Vector3(0.006f, yy * 0.84f, zz * 0.8f), G(120, 136, 150, 0f));
                 }
             }
             Cyl(b, P(-hl + 0.08f, -s.W * 0.28f, s.sill), P(-hl - 0.05f, -s.W * 0.28f, s.sill), 0.034f, 0.036f, Steel, 10, Black); // knalpot
@@ -491,7 +579,7 @@ namespace DeadZone
         }
 
         // gabungkan titik kembar (petak bertetangga) supaya mesh ringan
-        static void Weld(MB b)
+        internal static void Weld(MB b)
         {
             var map = new Dictionary<(Vector3Int, Vector3Int, Color, Vector2), int>(); var to = new int[b.v.Count]; int n = 0;
             for (int i = 0; i < b.v.Count; i++)
@@ -534,7 +622,7 @@ namespace DeadZone
             return t;
         }
 
-        static Transform Part(Transform parent, string n, Mesh mesh, Material m, int order)
+        internal static Transform Part(Transform parent, string n, Mesh mesh, Material m, int order)
         {
             var go = new GameObject(n);
             go.transform.SetParent(parent, false);
@@ -544,26 +632,22 @@ namespace DeadZone
             return go.transform;
         }
 
+        internal static Material Mat { get { if (!mat) { mat = new Material(Resources.Load<Shader>("Shaders/DZCar")) { name = "Car" }; mat.SetTexture("_NoiseTex", Noise); } return mat; } }
+        internal static Material ShadowMat { get { if (!shadowMat) { shadowMat = new Material(Resources.Load<Shader>("Shaders/DZHeliShadow")) { name = "CarShadow" }; shadowMat.SetFloat("_Alpha", 0.62f); } return shadowMat; } }
+
         // Kendaraan lengkap: mesh, bayangan di tanah, penghalang cahaya, dan collider.
         public static GameObject Create(Transform parent, string name, int kind, Vector2 pos, float rot, bool hoodUp = false)
         {
-            if (!mat)
-            {
-                mat = new Material(Resources.Load<Shader>("Shaders/DZCar")) { name = "Car" };
-                mat.SetTexture("_NoiseTex", NoiseTex());
-                shadowMat = new Material(Resources.Load<Shader>("Shaders/DZHeliShadow")) { name = "CarShadow" };
-                shadowMat.SetFloat("_Alpha", 0.62f);
-            }
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = pos; go.transform.rotation = Quaternion.Euler(0, 0, rot);
             go.layer = Layers.Wall;
             var size = Size(kind); var mesh = Get(kind, hoodUp);
-            var body = Part(go.transform, "body", mesh, mat, Order.Wall + 1);
+            var body = Part(go.transform, "body", mesh, Mat, Order.Wall + 1);
             // ban kempes / per patah: bodi sedikit oleng, tiap mobil beda
             float a = Mathf.Sin(pos.x * 12.9f + pos.y * 78.2f), c = Mathf.Sin(pos.x * 39.3f + pos.y * 11.1f), k = kind == Bus ? 0.4f : 1.3f;
             body.localRotation = Quaternion.Euler(a * k, c * k * 0.6f, 0f);
-            Part(go.transform, "shadow", Shadow(kind), shadowMat, Order.Blood + 1);
+            Part(go.transform, "shadow", Shadow(kind), ShadowMat, Order.Blood + 1);
             ShadowKit.Rect(go.transform, new Rect(pos.x - size.x * 0.5f + 0.06f, pos.y - size.y * 0.5f + 0.05f, size.x - 0.12f, size.y - 0.1f));
             var bc = go.AddComponent<BoxCollider2D>(); bc.size = new Vector2(size.x - 0.04f, size.y - 0.02f);
             go.AddComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Static;

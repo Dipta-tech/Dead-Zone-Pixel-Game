@@ -6,12 +6,11 @@ using UnityEngine.Rendering.Universal;
 namespace DeadZone
 {
     // ===================================================================== API
-    // Api berlapis (beberapa lidah api beranimasi), cahaya oranye berkedip (Perlin),
-    // kepulan asap yang naik & tertiup angin (material Lit: bagian bawah asap ikut
-    // tersinari api, bagian atas gelap), dan bara kecil yang beterbangan.
+    // Api berlapis: lidah-lidah api prosedural (Shaders/DZFire, gerakannya mengalir mulus di fps berapa pun), cahaya oranye
+    // yang berdenyut halus, asap bergulung yang membubung ke atas & tertiup angin (Shaders/DZSmoke), dan bara beterbangan.
     public class Fire : MonoBehaviour
     {
-        class P { public SpriteRenderer sr; public Vector2 v; public float life, max, s0, s1, rot; public bool on; }
+        class P { public SpriteRenderer sr; public Vector3 v; public float life, max, s0, s1, rot, ang, seed; public bool on; }
 
         public float size = 1f;
         public bool smoke = true;
@@ -19,10 +18,29 @@ namespace DeadZone
         readonly List<SpriteRenderer> flames = new List<SpriteRenderer>();
         readonly List<float> flameScale = new List<float>();
         readonly List<P> puffs = new List<P>(), embers = new List<P>();
-        float smokeT, emberT, seed, lift;
-        static Sprite[] fireFrames, smokeFrames;
-        static Sprite dot;
-        internal static void ResetStatics() { fireFrames = smokeFrames = null; dot = null; }
+        float smokeT, emberT, seed, lift, gust;
+        static Material flameMat, flameUi, smokeMat;
+        static Sprite quad, puff;
+        internal static void ResetStatics() { flameMat = flameUi = smokeMat = null; quad = puff = null; }
+
+        static Material Mat(string shader)
+        {
+            var m = new Material(Resources.Load<Shader>("Shaders/" + shader)) { name = shader };
+            m.SetTexture("_NoiseTex", CarModel.Noise);
+            return m;
+        }
+        static Sprite Quad(float unit, Vector2 pivot)
+        {
+            var t = Texture2D.whiteTexture;
+            return Sprite.Create(t, new Rect(0, 0, t.width, t.height), pivot, t.width / unit, 0, SpriteMeshType.FullRect);
+        }
+        // kanvas lidah api: 1,8 x 1,8 unit, pangkal api di tengah bawah
+        public static Sprite Flame => quad ? quad : quad = Quad(1.8f, new Vector2(0.5f, 0.03f));
+        // bahan untuk api di UI (lobby); jam animasinya diisi lewat SetUiTime
+        public static Material FlameUi { get { if (!flameUi) { flameUi = Mat("DZFire"); flameUi.SetFloat("_Ui", 1f); } return flameUi; } }
+        public static void SetUiTime(float t) => FlameUi.SetFloat("_UiT", t);
+        // data untuk shader api: benih bentuk & panas (dititipkan di warna)
+        public static Color FlameData(float seed, float heat) => new Color(seed, heat, 0f, 1f);
 
         public static Fire Create(Transform parent, Vector2 pos, float size, bool smoke = true, bool shadows = true, float lift = 0f)
         {
@@ -32,29 +50,25 @@ namespace DeadZone
             var f = go.AddComponent<Fire>(); f.lift = lift;
             f.size = size; f.smoke = smoke;
             f.seed = Random.value * 100f;
-            if (fireFrames == null || fireFrames.Length == 0) fireFrames = Art.Strip("v3/city/fire", 32f, 0);
-            if (smokeFrames == null || smokeFrames.Length == 0) smokeFrames = Art.Strip("v3/city/smoke", 32f, 16);
-            if (!dot) dot = Art.Image("v3/city/dot", 32f, new Vector2(0.5f, 0.5f));
-            int n = Mathf.Clamp(Mathf.RoundToInt(1 + size * 2.2f), 1, 6);
+            if (!flameMat) flameMat = Mat("DZFire");
+            if (!smokeMat) smokeMat = Mat("DZSmoke");
+            if (!puff) puff = Quad(1.5f, new Vector2(0.5f, 0.5f));
+            // satu api utama yang lebar, diapit beberapa lidah lebih kecil
+            int n = Mathf.Clamp(Mathf.RoundToInt(1 + size * 2f), 1, 5);
             for (int i = 0; i < n; i++)
             {
-                var sr = Art.MakeSprite("flame", go.transform, null, 46 + (i % 2), Art.Unlit);
-                float sc = Random.Range(0.55f, 1.05f) * Mathf.Lerp(0.8f, 1.1f, Mathf.Clamp01(size - 0.5f));
-                if (i == 0) sc = Mathf.Max(sc, 0.95f);
-                sr.transform.localPosition = new Vector3((i == 0 ? 0 : Random.Range(-0.45f, 0.45f)) * size, Random.Range(-0.12f, 0.12f) * size, 0);
-                sr.transform.localScale = Vector3.one * sc * size;
-                sr.flipX = Random.value < 0.5f;
-                var a = sr.gameObject.AddComponent<SpriteAnim>();
-                a.target = sr;
-                a.Play(fireFrames, Random.Range(11f, 16f));
-                a.speed = Random.Range(0.85f, 1.15f);
+                var sr = Art.MakeSprite("flame", go.transform, Flame, 46 + (i % 2), flameMat);
+                float sc = i == 0 ? Mathf.Lerp(1f, 1.15f, Mathf.Clamp01(size - 0.5f)) : Random.Range(0.5f, 0.85f);
+                float side = i == 0 ? 0f : (i % 2 == 0 ? 1f : -1f) * Random.Range(0.22f, 0.5f);
+                sr.transform.localPosition = new Vector3(side * size, (i == 0 ? 0f : Random.Range(-0.14f, 0.1f)) * size, 0);
+                sr.color = FlameData(Random.Range(0.05f, 1f), i == 0 ? 1f : Random.Range(0.75f, 1f));
                 f.flames.Add(sr); f.flameScale.Add(sc * size);
             }
-            // dua cahaya: inti panas kecil + pendar luas, keduanya berkedip tidak sinkron
+            // dua cahaya: inti panas kecil + pendar luas, keduanya berdenyut tidak sinkron
             f.glow = LightKit.Make("FireGlow", go.transform, Light2D.LightType.Point);
             f.glow.transform.localPosition = new Vector3(0, 0.5f * size, lift);
             f.glow.color = new Color(1f, 0.52f, 0.18f);
-            f.glow.pointLightOuterRadius = 3.2f + size * 3.2f;
+            f.glow.pointLightOuterRadius = 3.6f + size * 3.4f;
             f.glow.pointLightInnerRadius = 0.4f;
             f.glow.falloffIntensity = 0.65f;
             f.glow.intensity = 1.0f;
@@ -67,49 +81,54 @@ namespace DeadZone
             return f;
         }
 
+        // arah "ke atas" di dunia: menjauhi tanah di kamera 3D, ke atas layar di kamera 2D
+        static Vector3 Up => View.On ? Vector3.back : Vector3.up;
+
         void Update()
         {
             float dt = Time.deltaTime;
             if (dt <= 0) return;
-            float t = Time.time * 1.0f + seed;
-            float n1 = Mathf.PerlinNoise(t * 3.1f, seed), n2 = Mathf.PerlinNoise(seed, t * 7.3f);
-            glow.intensity = 0.75f + n1 * 0.55f + (n2 > 0.8f ? 0.25f : 0f);
-            glow.pointLightOuterRadius = (3.2f + size * 3.2f) * (0.9f + n2 * 0.2f);
+            float t = Time.time + seed;
+            float n1 = Mathf.PerlinNoise(t * 2.6f, seed), n2 = Mathf.PerlinNoise(seed, t * 6.1f), flick = 0.65f * n1 + 0.35f * n2;
+            glow.intensity = 0.8f + flick * 0.75f;
+            glow.pointLightOuterRadius = (3.6f + size * 3.4f) * (0.94f + flick * 0.12f);
             glow.transform.localPosition = new Vector3((n1 - 0.5f) * 0.25f, 0.5f * size + (n2 - 0.5f) * 0.2f, lift);
-            core.intensity = 0.6f + n2 * 0.6f;
+            core.intensity = 0.65f + n2 * 0.55f;
             for (int i = 0; i < flames.Count; i++)
             {
-                float w = 1f + (Mathf.PerlinNoise(t * 4f + i * 3.3f, i) - 0.5f) * 0.18f;
+                float w = 1f + (Mathf.PerlinNoise(t * 1.7f + i * 3.3f, i) - 0.5f) * 0.22f; // membesar-mengecil pelan
                 flames[i].transform.localScale = new Vector3(flameScale[i] * (2f - w), flameScale[i] * w, 1);
                 flames[i].transform.localRotation = View.Upright; // api "berdiri" di kamera 3D
             }
 
-            bool near = CameraRig.I && (CameraRig.I.Focus - (Vector2)transform.position).sqrMagnitude < 28f * 28f;
+            bool near = CameraRig.I && (CameraRig.I.Focus - (Vector2)transform.position).sqrMagnitude < 24f * 24f;
             if (smoke && near)
             {
                 smokeT -= dt;
-                if (smokeT <= 0) { smokeT = Random.Range(0.09f, 0.16f) / Mathf.Max(0.5f, size); SpawnPuff(); }
+                if (smokeT <= 0) { smokeT = Random.Range(0.17f, 0.27f) / Mathf.Clamp(size, 0.7f, 1.2f); SpawnPuff(); }
             }
             if (near)
             {
                 emberT -= dt;
                 if (emberT <= 0) { emberT = Random.Range(0.05f, 0.14f) / Mathf.Max(0.5f, size); SpawnEmber(); }
             }
-            Vector2 wind = new Vector2(0.45f, 0.1f);
+            // angin bertiup ke kanan, sesekali menguat
+            gust = 0.42f + 0.5f * Mathf.PerlinNoise(Time.time * 0.23f, 5.5f);
+            var wind = new Vector3(gust, 0.16f, 0f);
+            var face = View.Upright;
             foreach (var p in puffs)
             {
                 if (!p.on) continue;
                 p.life += dt;
                 float k = p.life / p.max;
                 if (k >= 1) { p.on = false; p.sr.enabled = false; continue; }
-                p.v += wind * dt * 0.6f;
-                p.sr.transform.position += (Vector3)(p.v * dt);
-                p.sr.transform.Rotate(0, 0, p.rot * dt);
-                float s = Mathf.Lerp(p.s0, p.s1, Mathf.Sqrt(k));
-                p.sr.transform.localScale = Vector3.one * s;
-                float a = k < 0.12f ? k / 0.12f : 1f - (k - 0.12f) / 0.88f;
-                float g = Mathf.Lerp(0.1f, 0.48f, Mathf.Sqrt(k)); // asap hitam pekat di bawah, memudar abu-abu di atas
-                p.sr.color = new Color(g, g, g * 1.05f, a * 0.72f);
+                p.v += wind * (dt * 0.55f);
+                var tr = p.sr.transform;
+                tr.position += p.v * dt;
+                p.ang += p.rot * dt * (1f - 0.6f * k);
+                tr.rotation = face * Quaternion.Euler(0, 0, p.ang);
+                tr.localScale = Vector3.one * Mathf.Lerp(p.s0, p.s1, Mathf.Pow(k, 0.62f));
+                p.sr.color = new Color(p.seed, 0.65f + flick * 0.5f, 0.62f, k);
             }
             foreach (var p in embers)
             {
@@ -117,45 +136,46 @@ namespace DeadZone
                 p.life += dt;
                 float k = p.life / p.max;
                 if (k >= 1) { p.on = false; p.sr.enabled = false; continue; }
-                p.v += new Vector2(Mathf.Sin((p.life + p.rot) * 9f) * 2.2f, 0.6f) * dt + wind * dt * 0.5f;
-                p.sr.transform.position += (Vector3)(p.v * dt);
-                p.sr.color = Color.Lerp(new Color(1f, 0.92f, 0.5f, 1f), new Color(1f, 0.25f, 0.05f, 0f), k);
+                float w = (p.life + p.rot) * 7f;
+                p.v += new Vector3(Mathf.Sin(w) * 2.2f, Mathf.Cos(w * 0.8f) * 0.8f, 0f) * dt + Up * (0.5f * dt) + wind * (dt * 0.7f);
+                p.sr.transform.position += p.v * dt;
+                p.sr.transform.rotation = face;
+                p.sr.color = Color.Lerp(new Color(1f, 0.86f, 0.45f, 1f), new Color(1f, 0.22f, 0.04f, 0f), k * k);
             }
         }
 
-        P Get(List<P> list, int cap, string nm, int order, Material mat)
+        P Get(List<P> list, int cap, string nm, int order, Sprite s, Material mat)
         {
             foreach (var p in list) if (!p.on) return p;
             if (list.Count >= cap) return null;
-            var q = new P { sr = Art.MakeSprite(nm, transform, null, order, mat) };
+            var q = new P { sr = Art.MakeSprite(nm, transform, s, order, mat) };
             list.Add(q);
             return q;
         }
 
         void SpawnPuff()
         {
-            var p = Get(puffs, 60, "smoke", 60 + puffs.Count % 3, Art.Lit);
+            var p = Get(puffs, 34, "smoke", 60 + puffs.Count % 3, puff, smokeMat);
             if (p == null) return;
-            p.on = true; p.life = 0; p.max = Random.Range(4.5f, 6.8f);
+            p.on = true; p.life = 0; p.max = Random.Range(3.4f, 5.2f); p.seed = Random.Range(0.05f, 1f);
             p.sr.enabled = true;
-            p.sr.sprite = smokeFrames.Length > 0 ? smokeFrames[Random.Range(0, smokeFrames.Length)] : null;
-            p.sr.transform.position = transform.position + new Vector3(Random.Range(-0.35f, 0.35f) * size, (1.0f + Random.Range(0f, 0.3f)) * size, 0);
-            p.v = new Vector2(Random.Range(-0.15f, 0.15f), Random.Range(0.55f, 0.95f) * Mathf.Lerp(0.8f, 1.2f, size - 0.5f));
-            p.s0 = 0.6f * size; p.s1 = Random.Range(2.6f, 3.8f) * size;
-            p.rot = Random.Range(-25f, 25f);
-            p.sr.transform.rotation = Quaternion.Euler(0, 0, Random.Range(0f, 360f));
+            p.sr.transform.position = transform.position + new Vector3(Random.Range(-0.22f, 0.22f) * size, 0.1f * size, 0f) + Up * (Random.Range(1.15f, 1.5f) * size);
+            p.v = new Vector3(Random.Range(-0.12f, 0.16f), Random.Range(0f, 0.12f), 0f) + Up * (Random.Range(0.75f, 1.05f) * Mathf.Lerp(0.8f, 1.2f, size - 0.5f));
+            p.s0 = 0.5f * size; p.s1 = Random.Range(1.8f, 2.5f) * Mathf.Lerp(0.8f, 1f, size) * Mathf.Max(0.55f, size);
+            p.rot = Random.Range(-22f, 22f); p.ang = Random.Range(0f, 360f);
+            p.sr.color = new Color(p.seed, 1f, 0.62f, 0f);
         }
 
         void SpawnEmber()
         {
-            var p = Get(embers, 24, "ember", 48, Art.Unlit);
+            var p = Get(embers, 24, "ember", 48, Art.SoftGlow, Art.Additive);
             if (p == null) return;
-            p.on = true; p.life = 0; p.max = Random.Range(0.9f, 1.7f);
-            p.sr.enabled = true; p.sr.sprite = dot;
-            p.sr.transform.position = transform.position + new Vector3(Random.Range(-0.4f, 0.4f) * size, Random.Range(0.3f, 0.9f) * size, 0);
-            p.v = new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(1.0f, 2.0f));
+            p.on = true; p.life = 0; p.max = Random.Range(0.9f, 1.9f);
+            p.sr.enabled = true;
+            p.sr.transform.position = transform.position + new Vector3(Random.Range(-0.4f, 0.4f) * size, 0f, 0f) + Up * (Random.Range(0.2f, 0.8f) * size);
+            p.v = new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(-0.1f, 0.2f), 0f) + Up * Random.Range(1.0f, 2.2f);
             p.rot = Random.value * 10f;
-            p.sr.transform.localScale = Vector3.one * Random.Range(0.6f, 1.2f);
+            p.sr.transform.localScale = Vector3.one * Random.Range(0.14f, 0.3f);
         }
     }
 
@@ -318,6 +338,29 @@ namespace DeadZone
             sc.castsShadows = true;
             sc.selfShadows = false;
             go.SetActive(true);
+        }
+
+        // Shader lampu URP 2D menggeser bayangan di kamera perspektif (lihat DZLight2D.shader). Material lampunya dibuat URP saat
+        // pertama dipakai, jadi tiap frame dicek dan shadernya diganti versi yang benar. Bila URP berubah, game tetap jalan.
+        static readonly List<Dictionary<uint, Material>> lightMats = new List<Dictionary<uint, Material>>();
+        static Shader fixedLight; static bool lightInit;
+        internal static void ResetStatics() { lightMats.Clear(); lightInit = false; }
+        public static void FixPerspective()
+        {
+            if (!lightInit)
+            {
+                lightInit = true;
+                fixedLight = Resources.Load<Shader>("Shaders/DZLight2D");
+                var rp = UniversalRenderPipeline.asset;
+                if (!rp || !fixedLight || !fixedLight.isSupported) return;
+                foreach (var d in rp.rendererDataList)
+                {
+                    if (!d) continue;
+                    var prop = d.GetType().GetProperty("lightMaterials", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                    if (prop?.GetValue(d) is Dictionary<uint, Material> m) lightMats.Add(m);
+                }
+            }
+            foreach (var d in lightMats) foreach (var kv in d) if (kv.Value && kv.Value.shader != fixedLight) kv.Value.shader = fixedLight;
         }
 
         // untuk objek bersprite (mobil, helikopter): bentuk otomatis dari bounds renderer

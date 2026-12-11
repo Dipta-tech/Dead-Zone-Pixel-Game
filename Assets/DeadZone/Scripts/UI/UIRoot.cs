@@ -133,6 +133,27 @@ namespace DeadZone
             modalBack = null;
         }
 
+        // Pesan dengan satu tombol KEMBALI. locked: ikon gembok di atas judul (chapter yang belum dibuat).
+        void Notice(string title, string text, bool locked)
+        {
+            CloseModal();
+            modal = UIKit.Stretch(root, "Modal");
+            Dim(modal, 0.7f);
+            var f = hud ? modalFrame = OverFrame(modal) : Frame(modal);
+            float top = locked ? 40 : 56, h = locked ? 104 : 72;
+            UIKit.Fill(f, 51, top + 1, 218, h - 2, new Color(0.04f, 0.04f, 0.06f, 1f)); // tombol menu di belakang tidak tembus
+            UIKit.Panel(f, 50, top, 220, h);
+            if (locked) { Padlock(f, 160, top + 22); top += 30; }
+            UIKit.Text(f, title, 50, top + 12, 220, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
+            UIKit.Text(f, text, 62, top + 34, 196, 16, UIKit.White, 1, TextAnchor.UpperCenter, true);
+            UIKit.Button(f, "KEMBALI", 120, top + 52, 80, 14, CloseModal);
+            modalBack = null;
+        }
+
+        // CONTINUE saat chapter 1 sudah tamat / saat belum ada save
+        public void ShowComingSoon(int chapter) => Notice("CHAPTER " + chapter + "\nCOMING SOON", "", true);
+        public void ShowNoSave() => Notice("BELUM ADA SAVE", "MULAI DARI NEW GAME DULU.", false);
+
         // ------------------------------------------------------- main menu
         public void ShowMainMenu()
         {
@@ -150,96 +171,177 @@ namespace DeadZone
             UIKit.Fill(f, 0, 0, 150, 180, new Color(0.03f, 0.03f, 0.05f, 0.55f));
             UIKit.Img(f, Art.Single("logo"), 8, 10, 168, 64);
             UIKit.Text(f, "ZOMBIE SURVIVAL", 22, 76, 140, 8, UIKit.Grey);
-            bool hasSave = RunState.HasSave();
             float y = 88; // tombol dirapatkan (jarak 16) agar KELUAR tidak menimpa teks versi di bawah
             UIKit.Button(f, "NEW GAME", 20, y, 100, 14, ShowChapterSelect, true, UIKit.Amber);
             y += 16;
-            if (hasSave) { UIKit.Button(f, "CONTINUE", 20, y, 100, 14, Game.I.Continue); y += 16; }
+            UIKit.Button(f, "CONTINUE", 20, y, 100, 14, Game.I.Continue, true, RunState.HasSave() ? (Color?)null : UIKit.Grey); y += 16;
             UIKit.Button(f, "SETTINGS", 20, y, 100, 14, () => ShowSettings(ShowMainMenu)); y += 16;
             UIKit.Button(f, "KREDIT TIM", 20, y, 100, 14, ShowCredits); y += 16;
             UIKit.Button(f, "KELUAR", 20, y, 100, 14, Game.I.Quit);
         }
 
-        // ------------------------------------------- adegan main menu (v2)
+        // ------------------------------------------- adegan main menu
         // Tentara di kanan panel menembaki zombie yang berdatangan dari kanan. Waktu unscaled (menu: timeScale 0).
-        // Koordinat frame 320x180 (y ke bawah); sprite PPU 32 digambar setengah ukuran piksel aslinya.
-        class MenuActor
+        // Koordinat frame 320x180 (y ke bawah), 1 unit dunia = 16 unit UI. Zombie memakai animasi yang sama
+        // dengan di dalam game (Enemy.RandomAnims); rupa & jenisnya diacak tiap kali muncul.
+        class MenuZombie
         {
-            public RectTransform rt; public Image img;
-            public Sprite[] walk, hurt, death;
-            public float x, y, speed, t, flash, deadT, hurtT;
-            public int hp, maxHp; public bool dead;
-            public float chest;
+            public RectTransform rt; public Image img, shadow, gore;
+            public Enemy.Anims an; public string kind;
+            public float x, y, speed, cycle, scale, chest, wait; // cycle: jarak satu putaran langkah (unit UI)
+            public float phase, flash, hurtT, deadT, atk = -1, push;
+            public int hp; public bool dead;
+        }
+        class MenuBlood { public Image img; public float x, y, vx, vy, floor, life; }
+
+        void Spawn(MenuZombie z, float delay)
+        {
+            var R = UnityEngine.Random.value;
+            z.kind = R < 0.46f ? "walker" : R < 0.70f ? "runner" : R < 0.80f ? "tank" : R < 0.90f ? "bloater" : "crawler";
+            z.an = null; // belum terlihat sampai gambarnya selesai dimuat
+            StartCoroutine(Enemy.RandomAnims(z.kind, a => { if (z.rt && a != null) Dress(z, a); }));
+            z.wait = delay; z.x = 345; z.dead = false; z.deadT = z.flash = z.hurtT = z.push = 0; z.atk = -1;
+            z.phase = UnityEngine.Random.value;
+            float v = UnityEngine.Random.Range(0.9f, 1.12f);
+            switch (z.kind)
+            {
+                case "runner": z.speed = 25 * v; z.cycle = 18; z.hp = 5; z.chest = 14; break;
+                case "tank": z.speed = 8 * v; z.cycle = 13; z.hp = 13; z.chest = 17; break;
+                case "bloater": z.speed = 9 * v; z.cycle = 12; z.hp = 10; z.chest = 16; break;
+                case "crawler": z.speed = 15 * v; z.cycle = 15; z.hp = 5; z.chest = 6; break;
+                default: z.speed = 11.5f * v; z.cycle = 15; z.hp = 6; z.chest = 16; break;
+            }
         }
 
-        static MenuActor MakeActor(RectTransform layer, string sheet, int foot, float ppu = 32f)
+        static void Dress(MenuZombie z, Enemy.Anims a)
         {
-            var frames = Art.Strip(sheet, ppu, foot);
-            if (frames.Length == 0) return null;
-            float px = Art.Size(frames[0]).y, sz = px * 16f / ppu; // 1 unit dunia = 16 unit UI
-            var rt = UIKit.Rect(layer, sheet, new Vector2(0, 1), Vector2.zero, new Vector2(sz, sz), new Vector2(0.5f, foot / px));
-            var img = rt.gameObject.AddComponent<Image>();
-            img.sprite = frames[0]; img.raycastTarget = false;
-            return new MenuActor { rt = rt, img = img, walk = frames };
+            z.an = a;
+            var sp = a.idle[0];
+            z.rt.sizeDelta = sp.rect.size * (16f / sp.pixelsPerUnit);
+            z.rt.pivot = new Vector2(sp.pivot.x / sp.rect.width, sp.pivot.y / sp.rect.height);
+            float sw = z.kind == "crawler" ? 30 : z.kind == "bloater" ? 25 : z.kind == "tank" ? 27 : 20;
+            z.shadow.rectTransform.sizeDelta = new Vector2(sw, sw * 0.32f);
         }
 
-        void Spawn(MenuActor z, float extra)
+        // satu langkah animasi zombie menu
+        void Animate(MenuZombie z, float dt, float heroX)
         {
-            z.x = 330 + extra; z.dead = false; z.hp = z.maxHp; z.t = UnityEngine.Random.value; z.flash = 0; z.hurtT = 0;
-            z.img.color = Color.white;
+            float rot = 0, sx = 1, sy = 1, alpha = 1;
+            z.img.enabled = z.shadow.enabled = z.an != null && z.wait <= 0;
+            z.gore.enabled = false;
+            if (z.wait > 0 || z.an == null) { z.wait -= dt; return; }
+            z.flash -= dt; z.hurtT -= dt;
+            z.push = Mathf.MoveTowards(z.push, 0, 14f * dt);
+            if (z.dead)
+            {
+                z.deadT += dt;
+                alpha = Mathf.Clamp01((3.2f - z.deadT) / 0.7f);
+                if (z.kind == "bloater")
+                {
+                    // membengkak sekejap lalu meletus menjadi cipratan hijau
+                    float k = Mathf.Clamp01(z.deadT / 0.16f);
+                    z.img.sprite = z.an.attack[3]; sx = sy = 1 + 0.22f * k;
+                    z.img.enabled = k < 1;
+                    z.gore.enabled = k >= 1;
+                    float g = Mathf.Min(1, (z.deadT - 0.16f) / 0.12f);
+                    z.gore.rectTransform.localScale = new Vector3(0.4f + 0.6f * g, (0.4f + 0.6f * g) * 0.5f, 1) * z.scale;
+                    z.gore.color = new Color(1, 1, 1, alpha);
+                }
+                else if (z.kind == "crawler")
+                {
+                    float k = Mathf.Clamp01(z.deadT / 0.3f);
+                    z.img.sprite = z.an.attack[k < 0.5f ? 7 : 1]; sy = 1 - 0.35f * k;
+                }
+                else
+                {
+                    // tersentak, roboh ke belakang, memantul sedikit saat menyentuh tanah
+                    float k = Mathf.Clamp01(z.deadT / 0.45f), land = Mathf.Clamp01((z.deadT - 0.45f) / 0.22f);
+                    z.img.sprite = k < 0.35f ? z.an.attack[2] : z.an.idle[0];
+                    rot = -88f * k * k + 7f * Mathf.Sin(land * Mathf.PI);
+                    sy = 1 - 0.08f * k;
+                }
+                if (z.deadT > 3.2f) { Spawn(z, UnityEngine.Random.Range(0.3f, 4f)); return; }
+            }
+            else if (z.atk >= 0)
+            {
+                // sampai di depan tentara: mencakar berulang sampai ditembak
+                z.atk += dt / (z.kind == "tank" || z.kind == "bloater" ? 1.1f : 0.8f);
+                float k = z.atk % 1f;
+                z.img.sprite = k < 0.45f ? z.an.attack[Mathf.Min(3, (int)(k / 0.45f * 4))] : k < 0.75f ? z.an.attack[4 + Mathf.Min(3, (int)((k - 0.45f) / 0.3f * 4))]
+                    : z.an.idle[(int)((k - 0.75f) / 0.25f * 4) % z.an.idle.Length];
+            }
+            else
+            {
+                float v = z.speed * (z.hurtT > 0 ? 0.25f : 1f) * dt;
+                z.x -= v; z.phase += v / (z.cycle * z.scale);
+                z.img.sprite = z.an.walk[(int)(z.phase * z.an.walk.Length) % z.an.walk.Length];
+                rot = z.kind == "runner" ? 6 : z.kind == "walker" ? 2.5f : 0;
+                if (z.x < heroX + 34) z.atk = 0;
+            }
+            if (!z.dead && z.hurtT > 0) rot -= (z.kind == "crawler" ? 3 : 9) * Mathf.Clamp01(z.hurtT / 0.12f);
+            z.img.color = z.flash > 0 && !z.dead ? new Color(1f, 0.5f, 0.5f) : new Color(1, 1, 1, alpha);
+            z.shadow.color = new Color(0, 0, 0, 0.6f * alpha);
+            var pos = new Vector2(z.x + z.push, -z.y);
+            z.rt.anchoredPosition = z.shadow.rectTransform.anchoredPosition = z.gore.rectTransform.anchoredPosition = pos;
+            z.rt.localRotation = Quaternion.Euler(0, 0, rot);
+            z.rt.localScale = new Vector3(-sx * z.scale, sy * z.scale, 1); // menghadap kiri
+            z.shadow.rectTransform.localScale = Vector3.one * z.scale;
         }
 
         IEnumerator MenuScene(RectTransform layer)
         {
             var rigUi = new SoldierRigUI(layer, SoldierLook.Hero, WeaponId.Rifle); // tentara yang sama dengan di game
-            var hero = new MenuActor { rt = rigUi.root };
+            const float heroX = 182, heroY = 132; float heroT = 0;
             // api beranimasi di atas latar (posisi sama dengan Tools/art/make_menu_bg.ps1)
-            var fireFr = Art.Strip("v3/city/fire", 32f, 0);
             var fires = new List<Image>();
             foreach (var fp in new[] { new Vector3(276, 100, 1.5f), new Vector3(262, 104, 1.0f), new Vector3(134, 94, 1.0f) })
             {
-                if (fireFr.Length == 0) break;
-                var fr = UIKit.Rect(layer, "Fire", new Vector2(0, 1), new Vector2(fp.x, -fp.y), new Vector2(24 * fp.z, 24 * fp.z), new Vector2(0.5f, 0f));
-                var fi = fr.gameObject.AddComponent<Image>(); fi.sprite = fireFr[0]; fi.raycastTarget = false;
+                var fr = UIKit.Rect(layer, "Fire", new Vector2(0, 1), new Vector2(fp.x, -fp.y), new Vector2(29 * fp.z, 29 * fp.z), new Vector2(0.5f, 0.03f));
+                var fi = fr.gameObject.AddComponent<Image>(); fi.sprite = Fire.Flame; fi.material = Fire.FlameUi; fi.raycastTarget = false;
+                fi.color = Fire.FlameData(Mathf.Repeat(fp.x * 0.0137f, 0.9f) + 0.06f, 1f);
                 fires.Add(fi);
             }
-            hero.x = 182; hero.y = 132;
             var flash = UIKit.Img(layer, SoldierArt.Flash()[0], 0, 0, 17, 17, null);
             flash.rectTransform.pivot = new Vector2(0.16f, 0.5f);
             var tracer = UIKit.Fill(layer, 0, 0, 1, 1, new Color(1f, 0.75f, 0.3f, 0f));
             tracer.rectTransform.pivot = new Vector2(0, 0.5f);
 
-            var zs = new List<MenuActor>();
-            void Z(string id, float y, float speed, int hp, float extra, string skin = null)
+            Image Sprite0(string name, Sprite sp, Vector2 size)
             {
-                MenuActor z;
-                if (skin != null)
-                {
-                    // skin v3 pose tunggal: langkah dibuat dengan ayunan prosedural
-                    z = MakeActor(layer, "v3/zs_" + skin, 3, 48f);
-                    if (z == null) return;
-                    z.hurt = new Sprite[0]; z.death = z.walk;
-                    z.chest = Art.Size(z.walk[0]).y / 48f * 16f * 0.55f;
-                }
-                else
-                {
-                    z = MakeActor(layer, "v2/z" + id + "_" + (id == "runner" ? "run" : "walk"), 2);
-                    if (z == null) return;
-                    z.hurt = Art.Strip("v2/z" + id + "_hurt", 32f, 2);
-                    z.death = Art.Strip("v2/z" + id + "_death", 32f, 2);
-                    z.chest = (id == "tank" ? 2.35f : 1.7f) * 16f * 0.6f;
-                }
-                z.y = y; z.speed = speed; z.maxHp = hp;
-                z.rt.localScale = new Vector3(-1, 1, 1); // menghadap kiri
-                Spawn(z, extra);
+                var im = UIKit.Rect(layer, name, new Vector2(0, 1), Vector2.zero, size, new Vector2(0.5f, 0.5f)).gameObject.AddComponent<Image>();
+                im.sprite = sp; im.raycastTarget = false; im.enabled = false;
+                return im;
+            }
+            var glow = Art.Frame("glow", 0);
+            var goreSpr = Art.Image("v3/monsters/gore_green", 16f, new Vector2(0.5f, 0.5f));
+            var zs = new List<MenuZombie>();
+            float[] lanes = { 110, 119, 129, 139, 149, 159 }, startX = { 262, 318, 290, 345, 274, 332 }; // menu langsung ramai saat dibuka
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                var z = new MenuZombie { y = lanes[i], scale = Mathf.Lerp(0.9f, 1.1f, (lanes[i] - 110) / 49f) }; // makin dekat makin besar
+                z.shadow = Sprite0("Shadow", glow, Vector2.one);
+                z.gore = Sprite0("Gore", goreSpr, new Vector2(44, 44));
+                z.img = Sprite0("Zombie", null, Vector2.one); z.rt = z.img.rectTransform;
+                Spawn(z, 0); z.x = startX[i];
                 zs.Add(z);
             }
-            Z("walker", 122, 9f, 4, 0, "walker_0");
-            Z("runner", 150, 20f, 3, 90, "runner_2");
-            Z("tank", 108, 6f, 9, 40, "tank_1");
-            Z("walker", 160, 8f, 4, 170, "walker_8");
-            Z("runner", 138, 18f, 3, 230);
-            Z("walker", 116, 8.5f, 4, 300, "walker_4");
+            var heroShadow = Sprite0("Shadow", glow, new Vector2(20, 6.5f));
+            heroShadow.enabled = true; heroShadow.color = new Color(0, 0, 0, 0.6f);
+            heroShadow.rectTransform.anchoredPosition = new Vector2(heroX, -heroY);
+            var blood = new List<MenuBlood>();
+            for (int i = 0; i < 28; i++) blood.Add(new MenuBlood { img = Sprite0("Blood", null, new Vector2(1.2f, 1.2f)) });
+            int bloodAt = 0;
+            void Bleed(MenuZombie z, float px, float py, int n)
+            {
+                var col = z.kind == "bloater" ? new Color(0.55f, 0.72f, 0.2f) : new Color(0.55f, 0.06f, 0.06f);
+                for (int i = 0; i < n; i++)
+                {
+                    var b = blood[bloodAt++ % blood.Count];
+                    b.x = px; b.y = py; b.vx = UnityEngine.Random.Range(8f, 46f); b.vy = UnityEngine.Random.Range(-40f, 6f);
+                    b.floor = z.y + UnityEngine.Random.Range(-1f, 2f); b.life = UnityEngine.Random.Range(0.7f, 1.3f);
+                    b.img.color = col; b.img.enabled = true;
+                }
+            }
 
             float fireT = 1f, burstLeft = 0, flashT = 0, tracerT = 0;
             Vector2 aim = Vector2.right;
@@ -247,72 +349,51 @@ namespace DeadZone
             {
                 float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
 
-                // zombie
-                foreach (var z in zs)
+                foreach (var z in zs) Animate(z, dt, heroX);
+                foreach (var b in blood)
                 {
-                    z.t += dt;
-                    bool single = z.walk.Length == 1;
-                    if (z.dead)
-                    {
-                        z.deadT += dt;
-                        int fi = Mathf.Min(z.death.Length - 1, (int)(z.deadT * 14f));
-                        z.img.sprite = z.death[fi];
-                        z.img.color = new Color(1, 1, 1, Mathf.Clamp01(3.5f - z.deadT));
-                        if (single) { float kk = Mathf.Clamp01(z.deadT / 0.42f); z.rt.localRotation = Quaternion.Euler(0, 0, -88f * kk * kk); }
-                        if (z.deadT > 3.5f) { Spawn(z, UnityEngine.Random.Range(20f, 120f)); z.rt.localRotation = Quaternion.identity; }
-                    }
-                    else
-                    {
-                        z.x -= z.speed * dt;
-                        z.hurtT -= dt;
-                        var frames = z.hurtT > 0 && z.hurt.Length > 0 ? z.hurt : z.walk;
-                        z.img.sprite = frames[(int)(z.t * (z.speed > 15 ? 16f : 9f)) % frames.Length];
-                        if (single)
-                        {
-                            float ph = z.t * (z.speed > 15 ? 14f : 7.5f);
-                            z.rt.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(ph) * 5f + (z.hurtT > 0 ? -9f : 4f));
-                        }
-                        z.flash -= dt;
-                        z.img.color = z.flash > 0 ? new Color(1f, 0.45f, 0.45f) : Color.white;
-                        if (z.x < hero.x + 22) Spawn(z, UnityEngine.Random.Range(20f, 80f)); // jangan sampai menyentuh tentara
-                    }
-                    float bobY = !z.dead && z.walk.Length == 1 ? Mathf.Abs(Mathf.Sin(z.t * (z.speed > 15 ? 14f : 7.5f))) * 0.8f : 0f;
-                    z.rt.anchoredPosition = new Vector2(Mathf.Round(z.x), -z.y + bobY);
+                    if (b.life <= 0) { b.img.enabled = false; continue; }
+                    b.life -= dt;
+                    if (b.y < b.floor) { b.vy += 170f * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
+                    var bc = b.img.color; bc.a = Mathf.Clamp01(b.life * 3f); b.img.color = bc;
+                    b.img.rectTransform.anchoredPosition = new Vector2(b.x, -b.y);
                 }
 
                 // tentara: idle + bidik zombie hidup terdekat yang sudah masuk layar
-                hero.t += dt;
-                for (int i = 0; i < fires.Count; i++) fires[i].sprite = fireFr[(int)(hero.t * (13f + i * 2f) + i * 3) % fireFr.Length];
-                hero.rt.anchoredPosition = new Vector2(hero.x, -hero.y);
-                MenuActor target = null;
-                foreach (var z in zs) if (!z.dead && z.x < 300 && (target == null || z.x < target.x)) target = z;
-                var shoulder = new Vector2(hero.x + rigUi.Pivot.x, hero.y - rigUi.Pivot.y);
+                heroT += dt;
+                Fire.SetUiTime(heroT);
+                rigUi.root.anchoredPosition = new Vector2(heroX, -heroY);
+                MenuZombie target = null;
+                foreach (var z in zs) if (!z.dead && z.wait <= 0 && z.an != null && z.x < 272 && (target == null || z.x < target.x)) target = z;
+                var shoulder = new Vector2(heroX + rigUi.Pivot.x, heroY - rigUi.Pivot.y);
                 if (target != null)
                 {
-                    var tp = new Vector2(target.x, target.y - target.chest);
+                    var tp = new Vector2(target.x, target.y - target.chest * target.scale);
                     var want = (tp - shoulder).normalized;
                     aim = Vector2.Lerp(aim, want, 1f - Mathf.Exp(-12f * dt)).normalized;
                 }
                 float ang = Mathf.Atan2(-aim.y, aim.x) * Mathf.Rad2Deg; // y frame ke bawah -> rotasi UI
-                rigUi.Tick(dt, hero.t, ang);
-                var muzzleUi = new Vector2(hero.x, -hero.y) + rigUi.Muzzle;
+                rigUi.Tick(dt, heroT, ang);
+                var muzzleUi = new Vector2(heroX, -heroY) + rigUi.Muzzle;
 
                 fireT -= dt; flashT -= dt; tracerT -= dt;
                 if (target != null && fireT <= 0)
                 {
                     if (burstLeft <= 0) burstLeft = 3;
                     burstLeft--;
-                    fireT = burstLeft > 0 ? 0.11f : UnityEngine.Random.Range(0.5f, 0.9f);
+                    fireT = burstLeft > 0 ? 0.11f : UnityEngine.Random.Range(0.8f, 1.5f);
                     flashT = 0.05f; tracerT = 0.06f;
                     rigUi.motion.Shot();
-                    var tUi = new Vector2(target.x + UnityEngine.Random.Range(-2f, 2f), -(target.y - target.chest + UnityEngine.Random.Range(-3f, 3f)));
+                    var tUi = new Vector2(target.x + UnityEngine.Random.Range(-2f, 2f), -(target.y - target.chest * target.scale + UnityEngine.Random.Range(-3f, 3f)));
                     var d = tUi - muzzleUi;
                     var trt = tracer.rectTransform;
                     trt.anchoredPosition = muzzleUi; trt.sizeDelta = new Vector2(d.magnitude, 1);
                     trt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-                    target.flash = 0.06f;
-                    if (--target.hp <= 0) { target.dead = true; target.deadT = 0; }
-                    else if (target.hurt != null && UnityEngine.Random.value < 0.4f) target.hurtT = 0.2f;
+                    target.flash = 0.06f; target.push = Mathf.Min(4f, target.push + 1.6f);
+                    bool kill = --target.hp <= 0;
+                    Bleed(target, tUi.x, -tUi.y, kill ? (target.kind == "bloater" ? 12 : 7) : 3);
+                    if (kill) { target.dead = true; target.deadT = 0; }
+                    else if (target.kind != "tank" && target.kind != "bloater") target.hurtT = 0.16f;
                 }
                 if (!flash.enabled && flashT > 0) flash.sprite = SoldierArt.Flash()[UnityEngine.Random.Range(0, 2)];
                 flash.enabled = flashT > 0;
@@ -321,9 +402,15 @@ namespace DeadZone
                 tracer.color = new Color(1f, 0.75f, 0.3f, tracerT > 0 ? 0.9f : 0f);
 
                 // urutan gambar: yang lebih bawah di depan
-                var all = new List<MenuActor>(zs) { hero };
-                all.Sort((a, b) => a.y.CompareTo(b.y));
-                for (int i = 0; i < all.Count; i++) all[i].rt.SetSiblingIndex(i);
+                int order = 0; bool heroDone = false;
+                foreach (var z in zs) { z.shadow.transform.SetSiblingIndex(order++); z.gore.transform.SetSiblingIndex(order++); }
+                heroShadow.transform.SetSiblingIndex(order++);
+                foreach (var z in zs) // zs sudah berurutan menurut y
+                {
+                    if (!heroDone && z.y > heroY) { heroDone = true; rigUi.root.SetSiblingIndex(order++); }
+                    z.rt.SetSiblingIndex(order++);
+                }
+                foreach (var b in blood) b.img.transform.SetAsLastSibling();
                 flash.transform.SetAsLastSibling(); tracer.transform.SetAsLastSibling();
                 foreach (var f in fires) f.transform.SetAsFirstSibling(); // api di belakang aktor
                 yield return null;

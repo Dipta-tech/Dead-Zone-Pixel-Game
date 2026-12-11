@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -34,21 +35,20 @@ namespace DeadZone
         Sprite skin;
         float feetY, animPh, deathT;
         bool corpsed;
-        // zombie baru (merangkak / gendut): sprite multi-frame buatan Tools/art/make_monsters.ps1
-        Sprite[] frames, atkFrames;
         static readonly Dictionary<string, Sprite[]> skins = new Dictionary<string, Sprite[]>();
         // animasi per skin (Tools/art/make_zombie_walk.ps1): hd/v3/zs_<jenis>_<n>_walk / _idle / _attack
-        class Anims { public Sprite[] walk, idle, attack; }
+        // zombie gendut & merangkak (Tools/art/ZombieHD.cs): hd/v3/zs_<jenis>_walk / _idle / _attack
+        internal class Anims { public Sprite[] walk, idle, attack; }
         static readonly Dictionary<Sprite, Anims> animOf = new Dictionary<Sprite, Anims>();
         Anims an;
         // zombie yang belum melihat pemain: mondar-mandir pelan di sekitar tempatnya
         Vector2 home, wanderTo;
         float wanderT;
         bool wandering;
-        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); animOf.Clear(); root = null; filter = default; }
+        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); animOf.Clear(); animCache.Clear(); root = null; filter = default; }
 
         // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 3 piksel asli dari dasar.
-        static Sprite[] AnimStrip(string n)
+        static Sprite[] AnimStrip(string n, float ppu)
         {
             var tex = Resources.Load<Texture2D>("Art/hd/" + n);
             if (!tex) return null;
@@ -58,16 +58,47 @@ namespace DeadZone
             var res = new Sprite[cnt];
             for (int i = 0; i < cnt; i++)
             {
-                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 6f / sz), 96f, 0, SpriteMeshType.FullRect);
+                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 6f / sz), ppu, 0, SpriteMeshType.FullRect);
                 res[i].name = n + "_" + i;
             }
             return res;
+        }
+
+        static readonly Dictionary<string, Anims> animCache = new Dictionary<string, Anims>(); // per nama skin
+        static float AnimPpu(string id) => id == "crawler" ? 128f : id == "bloater" ? 100f : 96f;
+
+        static Anims LoadAnims(string n, float ppu)
+        {
+            if (animCache.TryGetValue(n, out var got)) return got;
+            var a = new Anims { walk = AnimStrip(n + "_walk", ppu), idle = AnimStrip(n + "_idle", ppu), attack = AnimStrip(n + "_attack", ppu) };
+            return animCache[n] = a.walk != null && a.idle != null && a.attack != null && a.attack.Length >= 8 ? a : null;
+        }
+
+        // Untuk zombie di menu utama: satu skin acak, gambarnya dimuat di latar belakang supaya menu tidak tersendat.
+        internal static IEnumerator RandomAnims(string id, System.Action<Anims> done)
+        {
+            string n = "v3/zs_" + id;
+            if (id != "crawler" && id != "bloater")
+            {
+                int cnt = 0;
+                while (cnt < 32 && Resources.Load<Texture2D>("Art/" + n + "_" + cnt)) cnt++;
+                n += "_" + Random.Range(0, Mathf.Max(1, cnt));
+            }
+            if (!animCache.ContainsKey(n))
+                foreach (var part in new[] { "_walk", "_idle", "_attack" }) yield return Resources.LoadAsync<Texture2D>("Art/hd/" + n + part);
+            done(LoadAnims(n, AnimPpu(id)));
         }
 
         static Sprite[] Skins(string id)
         {
             if (skins.TryGetValue(id, out var s)) return s;
             var list = new List<Sprite>();
+            if (id == "crawler" || id == "bloater")
+            {
+                var m = LoadAnims("v3/zs_" + id, AnimPpu(id));
+                if (m != null) { list.Add(m.idle[0]); animOf[m.idle[0]] = m; }
+                return skins[id] = list.ToArray();
+            }
             for (int i = 0; i < 32; i++)
             {
                 string n = "v3/zs_" + id + "_" + i;
@@ -76,8 +107,8 @@ namespace DeadZone
                 if (st.Length > 0)
                 {
                     list.Add(st[0]);
-                    var a = new Anims { walk = AnimStrip(n + "_walk"), idle = AnimStrip(n + "_idle"), attack = AnimStrip(n + "_attack") };
-                    if (a.walk != null && a.idle != null && a.attack != null && a.attack.Length >= 8) animOf[st[0]] = a;
+                    var a = LoadAnims(n, AnimPpu(id));
+                    if (a != null) animOf[st[0]] = a;
                 }
             }
             return skins[id] = list.ToArray();
@@ -180,15 +211,7 @@ namespace DeadZone
             visual.localPosition = new Vector3(0, feetY, 0);
             var pool = Skins(def.id);
             skin = pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null; // semua zombie memakai skin v3 beranimasi penuh
-            frames = atkFrames = null;
-            if (def.id == "crawler" || def.id == "bloater")
-            {
-                float ppu = def.id == "crawler" ? 40f : 34f;
-                frames = Art.Strip("v3/monsters/" + def.id + "_walk", ppu, def.id == "crawler" ? 3 : 2);
-                atkFrames = Art.Strip("v3/monsters/" + def.id + "_attack", ppu, def.id == "crawler" ? 3 : 2);
-                skin = frames.Length > 0 ? frames[0] : null;
-            }
-            an = frames == null && skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
+            an = skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
             anim.enabled = !skin;
             if (skin) sr.sprite = an != null ? an.idle[0] : skin;
             home = pos; wandering = false; wanderT = Random.Range(0.5f, 5f);
@@ -493,31 +516,15 @@ namespace DeadZone
             bool runner = def.id == "runner", tank = def.id == "tank";
             bool crawler = def.id == "crawler", bloater = def.id == "bloater";
             if (state == S.Dead && bloater) { if (!corpsed) { corpsed = true; Pool(); } return; } // hancur tanpa mayat
-            if (frames != null && frames.Length > 0 && state != S.Dead)
+            if (crawler && state == S.Dead)
             {
-                bool atk = (state == S.WindUp || state == S.Recover) && atkFrames != null && atkFrames.Length > 0;
-                float fspd = rb ? rb.linearVelocity.magnitude : 0f;
-                if (atk) sr.sprite = atkFrames[state == S.WindUp ? 0 : atkFrames.Length - 1];
-                else sr.sprite = frames[(int)(animPh * (crawler ? 1.1f : 0.8f)) % frames.Length];
-                if (fspd < 0.12f && state != S.Chase && !atk) sr.sprite = frames[0];
-            }
-            if (crawler)
-            {
-                // merayap rendah: tanpa miring/condong, hanya sedikit naik-turun
-                if (state == S.Dead)
-                {
-                    if (corpsed) return;
-                    deathT += dt;
-                    visual.localScale = new Vector3(1f, 1f - Mathf.Clamp01(deathT / 0.3f) * 0.25f, 1f);
-                    if (deathT >= 0.35f) { visual.localRotation = Quaternion.identity; ToCorpse(); }
-                    return;
-                }
-                float spd2 = rb ? rb.linearVelocity.magnitude : 0f;
-                animPh += dt * ((state == S.Chase || state == S.Dormant) && spd2 > 0.12f ? 9f * Mathf.Clamp(spd2 / def.speed, 0.5f, 1.5f) : 1.2f);
-                float lunge = state == S.WindUp ? 0.06f : 0f;
-                visual.localRotation = Quaternion.identity;
-                visual.localScale = Vector3.one;
-                visual.localPosition = new Vector3(0, feetY + lunge, 0);
+                // sudah di tanah: ambruk rata, tanpa berputar
+                if (corpsed) return;
+                deathT += dt;
+                float q = Mathf.Clamp01(deathT / 0.3f);
+                if (an != null) sr.sprite = an.attack[q < 0.5f ? 7 : 1];
+                visual.localScale = new Vector3(1f + q * 0.06f, 1f - q * 0.35f, 1f);
+                if (deathT >= 0.35f) { visual.localRotation = Quaternion.identity; ToCorpse(); }
                 return;
             }
             if (state == S.Dead)
@@ -534,7 +541,7 @@ namespace DeadZone
             {
                 float spd = rb ? rb.linearVelocity.magnitude : 0f;
                 bool moving = (state == S.Chase || state == S.Dormant) && spd > 0.12f;
-                float freq = runner ? 14f : tank ? 5.5f : 7.5f;
+                float freq = runner ? 14f : crawler ? 12.5f : tank ? 5.5f : 7.5f;
                 animPh += dt * (moving ? freq * Mathf.Clamp(spd / Mathf.Max(0.1f, def.speed), an != null ? 0.36f : 0.5f, 1.5f) : an != null ? 2.4f : 1.7f);
                 if (an != null)
                 {
@@ -553,7 +560,7 @@ namespace DeadZone
                     {
                         var cyc = moving ? an.walk : an.idle;
                         sr.sprite = cyc[(int)(animPh / (2f * Mathf.PI) * cyc.Length) % cyc.Length];
-                        if (moving && state == S.Chase) tilt = -face * (runner ? 8f : tank ? 2f : 3.5f);
+                        if (moving && state == S.Chase) tilt = -face * (runner ? 8f : tank || bloater ? 2f : 3.5f);
                     }
                 }
                 else if (moving)
@@ -562,11 +569,11 @@ namespace DeadZone
                     tilt = Mathf.Sin(animPh) * (runner ? 6f : 4.5f) - face * (runner ? 9f : tank ? 2f : 4f);
                     sy = 1f - Mathf.Abs(Mathf.Cos(animPh)) * 0.035f;
                 }
-                else if (bloater) sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.03f; // perut kembang-kempis
                 else { tilt = Mathf.Sin(animPh) * 2.2f; sy = 1f + Mathf.Sin(animPh * 1.3f) * 0.016f; }
                 if (an == null && state == S.WindUp) { float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup)); tilt = face * 13f * k; sy = 1f + 0.05f * k; }
                 if (an == null && state == S.Recover) { float k = Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover)); tilt = -face * 17f * k; bob = 0.04f * k; }
-                if (hurtAnimT > 0) tilt += face * 9f;
+                if (crawler) tilt *= 0.25f; // merayap rendah: badan tidak condong
+                if (hurtAnimT > 0) tilt += face * (crawler ? 3f : 9f);
                 if (state == S.Emerge) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
             }
             visual.localRotation = Quaternion.Euler(0, 0, tilt);

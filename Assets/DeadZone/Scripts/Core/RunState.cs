@@ -125,7 +125,6 @@ namespace DeadZone
                 if (!File.Exists(PathSave)) return null;
                 var r = JsonUtility.FromJson<RunState>(File.ReadAllText(PathSave));
                 if (r == null || r.version != 1 || r.nextMission < 1 || r.nextMission > 3) throw new Exception("save tidak valid");
-                if (r.nextMission > Balance.LastMission) return null; // misi berikutnya belum dibuka: tidak ada yang bisa dilanjutkan
                 return r;
             }
             catch (Exception e)

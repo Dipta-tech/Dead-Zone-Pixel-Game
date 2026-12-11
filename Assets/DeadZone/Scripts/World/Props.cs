@@ -65,11 +65,11 @@ namespace DeadZone
         readonly List<SpriteRenderer> slabs = new List<SpriteRenderer>();
         readonly List<Vector3> slabHome = new List<Vector3>();
         Light2D lamp;
-        // Mode 3D: gerbang pagar berdiri (2 daun berengsel di tiang) yang berayun buka-tutup
+        // Mode 3D: gerbang pejal (StreetModel: rangka, jaring kawat / pelat baja, kawat silet) dengan 2 daun berengsel yang berayun
         GameObject root3d;
         readonly List<Transform> leaves = new List<Transform>();
         readonly List<float> leafSign = new List<float>();
-        readonly List<SpriteRenderer> parts3d = new List<SpriteRenderer>();
+        readonly List<SpriteRenderer> halos = new List<SpriteRenderer>();
         float baseAngle, openSide = 1f;
 
         public bool BlocksPath => lockCount > 0 || (kind != DoorKind.Auto && !unlockedByKey);
@@ -110,45 +110,30 @@ namespace DeadZone
 
         void Build3D()
         {
-            var panel = Art.Image("v3/city/gate3d_" + (kind == DoorKind.Auto ? 0 : kind == DoorKind.Red ? 1 : 2), 32f, new Vector2(0.5f, 0f));
-            var postSpr = Art.Image("v3/city/gate3d_post", 32f, new Vector2(0.5f, 0f));
-            if (!panel) return;
+            if (!Level.City) return;
             root3d = new GameObject("Gate3D");
             root3d.transform.SetParent(transform, false);
             baseAngle = vertical ? 90f : 0f;
-            var stand = Quaternion.Euler(-90f, 0f, 0f);       // berdiri tegak (sumbu atas sprite = atas dunia)
             int n = cells.Count;
             int nl = n >= 2 ? n / 2 : n, nr = n - nl;
             Vector2 a = vertical ? new Vector2(Bounds.center.x, Bounds.yMin) : new Vector2(Bounds.xMin, Bounds.center.y);
             Vector2 b = vertical ? new Vector2(Bounds.center.x, Bounds.yMax) : new Vector2(Bounds.xMax, Bounds.center.y);
             for (int side = 0; side < (nr > 0 ? 2 : 1); side++)
             {
-                int len = side == 0 ? nl : nr;
-                float sign = side == 0 ? 1f : -1f;
                 var pv = new GameObject(side == 0 ? "LeafA" : "LeafB").transform;
                 pv.SetParent(root3d.transform, false);
                 pv.position = side == 0 ? a : b;
                 pv.rotation = Quaternion.Euler(0, 0, baseAngle);
-                for (int j = 0; j < len; j++)
-                {
-                    var sh = Art.MakeSprite("shadow", pv, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
-                    sh.color = new Color(0, 0, 0, 0.4f);
-                    sh.transform.localPosition = new Vector3(sign * (j + 0.5f), -0.12f, 0);
-                    sh.transform.localScale = new Vector3(1.25f, 0.35f, 1f);
-                    var sr = Art.MakeSprite("panel", pv, panel, Order.Door, Art.LitDown);
-                    sr.transform.localPosition = new Vector3(sign * (j + 0.5f), 0, 0);
-                    sr.transform.localRotation = stand;
-                    if (sign < 0) sr.flipX = true;
-                    parts3d.Add(sr);
-                }
-                leaves.Add(pv); leafSign.Add(sign);
-                if (postSpr)
-                {
-                    var post = Art.MakeSprite("post", root3d.transform, postSpr, Order.Door, Art.LitDown);
-                    post.transform.position = (Vector3)(side == 0 ? a : b) + (Vector3)((side == 0 ? -1f : 1f) * (vertical ? Vector2.up : Vector2.right) * 0.08f);
-                    post.transform.rotation = stand;
-                    parts3d.Add(post);
-                }
+                var mesh = StreetModel.Leaf(kind, side == 0 ? nl : nr, side == 1);
+                CarModel.Part(pv, "leaf", mesh, CarModel.Mat, Order.Wall + 1);
+                CarModel.Part(pv, "shadow", mesh, CarModel.ShadowMat, Order.Blood + 1);
+                leaves.Add(pv); leafSign.Add(side == 0 ? 1f : -1f);
+                var post = CarModel.Part(root3d.transform, "post", StreetModel.Post(kind), CarModel.Mat, Order.Wall + 1);
+                post.position = side == 0 ? a : b; post.rotation = pv.rotation;
+                CarModel.Part(post, "shadow", StreetModel.Post(kind), CarModel.ShadowMat, Order.Blood + 1);
+                var halo = Art.MakeSprite("halo", post, Art.SoftGlow, Order.Overhead, Art.Additive);
+                halo.transform.localPosition = new Vector3(0, 0, -StreetModel.PostLampH); halo.transform.localScale = Vector3.one * 1.2f;
+                halos.Add(halo);
             }
             root3d.SetActive(false);
         }
@@ -160,16 +145,13 @@ namespace DeadZone
             if (!on) return;
             // buka menjauhi pemain (arah dipilih saat gerbang masih tertutup)
             if (anim <= 0.001f) openSide = vertical ? (pp.x < Bounds.center.x ? -1f : 1f) : (pp.y < Bounds.center.y ? 1f : -1f);
-            float k = Mathf.SmoothStep(0f, 1f, anim);
+            // berat: mulai pelan, melaju, lalu memantul sedikit di ujung bukaan
+            float k = Mathf.SmoothStep(0f, 1f, anim); if (open) k += Mathf.Sin(anim * Mathf.PI) * 0.05f * anim;
             for (int i = 0; i < leaves.Count; i++)
-                leaves[i].rotation = Quaternion.Euler(0, 0, baseAngle + leafSign[i] * openSide * 100f * k);
-            foreach (var r in parts3d)
-            {
-                // urutan gambar mengikuti posisi Y titik tengah tiap panel di tanah
-                Vector3 c = r.transform.position;
-                if (r.name == "panel") c = r.transform.parent.TransformPoint(r.transform.localPosition);
-                r.sortingOrder = DepthSort.OrderFor(c.y) - 1;
-            }
+                leaves[i].rotation = Quaternion.Euler(0, 0, baseAngle + leafSign[i] * openSide * 98f * k);
+            // lampu di puncak tiang: berdenyut saat terkunci, tenang saat boleh lewat
+            var c = StreetModel.LampColor(kind); c.a = BlocksPath ? 0.4f + 0.4f * Mathf.Abs(Mathf.Sin(Time.time * 2.6f)) : 0.45f;
+            foreach (var h in halos) { h.color = c; h.transform.rotation = View.Upright; }
         }
 
         static bool Near(Vector2 p, Rect r, float dist)

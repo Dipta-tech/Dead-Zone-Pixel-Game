@@ -36,6 +36,27 @@ namespace DeadZone
             return flash;
         }
 
+        // batang cahaya senter: kerucut 1 x 1 unit, pivot di lensa (kiri tengah), memudar ke ujung & tepi
+        static Sprite beam;
+        public static Sprite Beam()
+        {
+            if (beam) return beam;
+            const int W = 128, H = 128;
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W, v = Mathf.Abs((y + 0.5f) / H * 2f - 1f), hw = 0.035f + 0.93f * u; // setengah lebar kerucut
+                    float e = Mathf.Clamp01(1f - v / hw); e = e * e * (3f - 2f * e);
+                    float core = Mathf.Exp(-v * v / (hw * hw * 0.12f));
+                    float a = (e * 0.55f + core * 0.45f) * Mathf.Pow(1f - u, 1.7f) / (0.35f + 1.6f * u) * 0.8f;
+                    px[x + y * W] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                }
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = "LampBeam", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            t.SetPixels32(px); t.Apply(false, true);
+            return beam = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), W, 0, SpriteMeshType.FullRect);
+        }
+
         // frame 0 = berdiri, 1..n = satu siklus langkah
         public static Sprite[] Legs(SoldierLook k)
         {
@@ -106,6 +127,8 @@ namespace DeadZone
         SpriteRenderer[] all;
         SpriteRenderer muzzle; // kilatan tembakan, menempel di ujung laras
         float muzzleT;
+        // senter taktis di senjata: lensa menyala, silau, dan batang cahaya yang keluar dari lensa
+        SpriteRenderer lampLens, lampFlare, lampBeam;
         Sprite[] legFr;
         bool visible = true, dead;
         float flashT, aimDeg, deadT;
@@ -131,6 +154,10 @@ namespace DeadZone
             r.farU.color = r.farF.color = new Color(0.72f, 0.72f, 0.74f); r.farH.color = new Color(0.86f, 0.86f, 0.86f);
             r.muzzle = Art.MakeSprite("muzzleFlash", r.gun.transform, null, 13, Art.Additive);
             r.muzzle.enabled = false;
+            r.lampBeam = Art.MakeSprite("lampBeam", r.gun.transform, SoldierArt.Beam(), 14, Art.Additive);
+            r.lampFlare = Art.MakeSprite("lampFlare", r.gun.transform, Art.SoftGlow, 15, Art.Additive);
+            r.lampLens = Art.MakeSprite("lampLens", r.gun.transform, Art.SoftGlow, 16, Art.Additive);
+            r.Lamp(0f, 0f);
             r.all = new[] { r.legs, r.torso, r.head, r.farU, r.farF, r.farH, r.gun, r.mag, r.nearU, r.nearF, r.nearH };
             r.motion.weapon = w;
             r.SetGun(w);
@@ -144,6 +171,22 @@ namespace DeadZone
         {
             var d = Balance.Weapons[(int)w];
             gun.sprite = SoldierArt.Gun(d, false); mag.sprite = SoldierArt.Gun(d, true);
+            if (lampLens) lampLens.transform.localPosition = lampFlare.transform.localPosition = lampBeam.transform.localPosition = (Vector3)(d.lampPx / Balance.GunPPU);
+        }
+
+        // Nyala senter di senjata. on = 0..1 (ikut kedip baterai), reach = panjang batang cahaya yang terlihat (unit, dipotong tembok).
+        public void Lamp(float on, float reach)
+        {
+            bool vis = visible && !dead && on > 0.01f;
+            lampLens.enabled = lampFlare.enabled = vis;
+            lampBeam.enabled = vis && reach > 0.2f;
+            if (!vis) return;
+            float s = 1f / Mathf.Max(0.1f, motion.Hold.scale);
+            // silau paling kuat saat senjata mengarah ke kamera (ke bawah layar)
+            float toCam = Mathf.Clamp01(0.5f - 0.5f * Mathf.Sin(motion.pose.gun.a * Mathf.Deg2Rad));
+            lampLens.transform.localScale = new Vector3(0.34f, 0.48f, 1f) * s; lampLens.color = new Color(1f, 0.98f, 0.9f, on);
+            lampFlare.transform.localScale = Vector3.one * (0.9f + 1.1f * toCam) * s; lampFlare.color = new Color(1f, 0.93f, 0.78f, on * (0.35f + 0.35f * toCam));
+            lampBeam.transform.localScale = new Vector3(reach, Mathf.Lerp(0.8f, 1f, reach / 3.4f) * 2.6f, 1f) * s; lampBeam.color = new Color(1f, 0.94f, 0.8f, on * 0.3f);
         }
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
@@ -164,7 +207,12 @@ namespace DeadZone
         const float FlashTime = 0.075f;
 
         public void Flash() { flashT = 0.08f; motion.Hurt(); foreach (var r in all) r.sharedMaterial = Art.Flash; }
-        public void SetVisible(bool on) { if (on == visible) return; visible = on; foreach (var r in all) r.enabled = on; }
+        public void SetVisible(bool on)
+        {
+            if (on == visible) return;
+            visible = on; foreach (var r in all) r.enabled = on;
+            if (!on) lampLens.enabled = lampFlare.enabled = lampBeam.enabled = false;
+        }
 
         // ------------------------------------------------------------ bidang gambar <-> tanah
         Vector3 PlaneToWorld(Vector2 p) => transform.position + View.Upright * new Vector3(Left ? -p.x : p.x, p.y, 0f);
@@ -208,6 +256,13 @@ namespace DeadZone
                 return ToGround(PlaneToWorld(Along(p, m)));
             }
         }
+        // Titik tanah di balik lensa senter: sumber sorot Light2D, jadi cahayanya keluar tepat dari senjata di layar.
+        public Vector2 LampPoint
+        {
+            get { var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, Balance.Weapons[(int)motion.weapon].lampPx / Balance.GunPPU * p.s))); }
+        }
+        // Simpangan laras dari arah bidik (derajat, + = berlawanan jarum jam di layar): hentakan, lari, reload.
+        public float LampSway { get { float d = Mathf.DeltaAngle(aimDeg, motion.pose.gun.a); return Left ? -d : d; } }
         public Vector2 Ejector { get { var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, new Vector2(0.12f, 0.1f)))); } }
         static Vector2 Along(SoldierPose.P p, Vector2 m)
         {
@@ -250,6 +305,7 @@ namespace DeadZone
             farF.sortingOrder = 6 + o; mag.sortingOrder = 7 + o; gun.sortingOrder = 8 + o;
             farH.sortingOrder = 9 + o; nearH.sortingOrder = 10 + o; nearF.sortingOrder = 11 + o;
             muzzle.sortingOrder = p.behind ? -5 : 13;
+            lampBeam.sortingOrder = p.behind ? -8 : 14; lampFlare.sortingOrder = p.behind ? -7 : 15; lampLens.sortingOrder = p.behind ? -6 : 16;
         }
 
         static void Put(SpriteRenderer r, SoldierPose.P p)
@@ -265,7 +321,7 @@ namespace DeadZone
         {
             if (dead) return;
             dead = true; deadT = 0f;
-            SetVisible(true);
+            SetVisible(true); Lamp(0f, 0f);
             foreach (var r in all) r.sharedMaterial = Art.LitStand;
         }
 

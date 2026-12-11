@@ -118,8 +118,10 @@ namespace DeadZone
 
         public void Continue()
         {
-            run = RunState.Load();
-            if (run == null) { ShowMainMenu(); return; }
+            var saved = RunState.Load();
+            if (saved == null) { UIRoot.I.ShowNoSave(); return; }
+            if (saved.nextMission > Balance.LastMission) { UIRoot.I.ShowComingSoon(saved.nextMission); return; } // chapter 1 tamat, lanjutannya belum dibuat
+            run = saved;
             ShowArmory();
         }
 
@@ -202,7 +204,7 @@ namespace DeadZone
         public void MissionComplete(MissionResult r)
         {
             run.nextMission = Mathf.Min(4, r.number + 1);
-            if (r.number < Balance.LastMission) run.Save(); else RunState.DeleteSave(); // tamat: tidak ada yang dilanjutkan
+            if (r.number < 3) run.Save(); else RunState.DeleteSave(); // misi 3 = akhir cerita
             SetState(GameState.MissionComplete);
             AudioManager.I.PlayMusic("mus_victory");
             UIRoot.I.ShowMissionComplete(r);
