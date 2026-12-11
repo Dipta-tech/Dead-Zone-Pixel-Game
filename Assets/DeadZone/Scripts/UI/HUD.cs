@@ -59,6 +59,15 @@ namespace DeadZone
             vignette.sprite = MakeVignette();
             vignette.color = new Color(1, 0.1f, 0.1f, 0);
             vignette.raycastTarget = false;
+            // garis pindai halus layar night vision
+            nvLines = UIKit.Stretch(rt, "NightVisionLines").gameObject.AddComponent<RawImage>();
+            if (!lineTex)
+            {
+                lineTex = new Texture2D(1, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point };
+                for (int i = 0; i < 4; i++) lineTex.SetPixel(0, i, new Color(1, 1, 1, i < 2 ? 1f : 0f));
+                lineTex.Apply();
+            }
+            nvLines.texture = lineTex; nvLines.raycastTarget = false; nvLines.enabled = false;
 
             // kiri atas: health/armor (ukuran sedang) + daftar objektif bernomor
             var tl = Corner("TopLeft", new Vector2(0, 1));
@@ -104,10 +113,11 @@ namespace DeadZone
             credits = UIKit.Text(tr, "", 196, 4, 120, 8, UIKit.Amber, 1, TextAnchor.UpperRight);
             kills = UIKit.Text(tr, "", 196, 13, 120, 8, UIKit.White, 1, TextAnchor.UpperRight);
 
-            // kiri bawah: panel senjata / amunisi / granat (+N / -N melayang saat bertambah/berkurang)
+            // kiri bawah: panel senjata / amunisi / granat / night vision (+N / -N melayang saat bertambah/berkurang)
             var bl = Corner("BottomLeft", new Vector2(0, 0));
             blRoot = bl;
-            UIKit.Fill(bl, 2, 120, 118, 58, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            UIKit.Fill(bl, 2, 120, 150, 58, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            nvBack = UIKit.Fill(bl, 121, 121, 30, 40, new Color(0.3f, 1f, 0.35f, 0f));
             // ikon senjata v2 digambar seukuran piksel aslinya (tajam), di atas nama & amunisi
             weaponIcon = UIKit.Img(bl, null, 4, 124, 66, 24);
             weaponIcon.enabled = false; // aktif setelah sprite senjata diisi (Image tanpa sprite = kotak putih)
@@ -119,6 +129,10 @@ namespace DeadZone
             grenadeIcon = UIKit.Img(bl, Art.Icon("v3/city/drop_grenade"), 91, 123, 13, 17);
             grenadeCount = UIKit.Text(bl, "", 88, 141, 30, 8, UIKit.White, 1, TextAnchor.UpperCenter);
             UIKit.Text(bl, "[G]", 88, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
+            UIKit.Fill(bl, 119, 124, 1, 22, new Color(1, 1, 1, 0.12f));
+            nvIcon = UIKit.Img(bl, Art.Icon("v3/city/icon_nvg"), 126, 124, 20, 16);
+            nvText = UIKit.Text(bl, "OFF", 121, 141, 30, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
+            UIKit.Text(bl, "[N]", 121, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
 
             // kanan bawah: kartu akses
             var br = Corner("BottomRight", new Vector2(1, 0));
@@ -152,6 +166,9 @@ namespace DeadZone
             MapUI.Create(rt); // minimap kanan atas + peta penuh [M]
         }
 
+        Image nvIcon, nvBack; PixelText nvText; RawImage nvLines;
+        static Texture2D lineTex;
+        static readonly Color NvGreen = new Color(0.5f, 1f, 0.5f);
         static Sprite vignetteSprite; // dibuat sekali, dipakai ulang tiap misi
         static Sprite MakeVignette()
         {
@@ -239,6 +256,15 @@ namespace DeadZone
                 if (pl.Reloading) reload.Set(pl.ReloadProgress, dt);
                 grenadeCount.Text = "X" + g.run.grenades;
                 grenadeCount.color = g.run.grenades == 0 ? UIKit.Red : UIKit.White;
+                // slot night vision: ikon menyala hijau & latar berdenyut pelan selama dipakai
+                bool nv = NightVision.On;
+                nvIcon.sprite = Art.Icon(nv ? "v3/city/icon_nvg_on" : "v3/city/icon_nvg");
+                nvIcon.color = nv ? Color.white : new Color(0.72f, 0.76f, 0.8f, 0.9f);
+                nvText.Text = nv ? "ON" : "OFF"; nvText.color = nv ? NvGreen : UIKit.Grey;
+                nvBack.color = new Color(0.3f, 1f, 0.35f, NightVision.K * (0.16f + 0.05f * Mathf.Sin(Time.unscaledTime * 3f)));
+                nvLines.color = new Color(0f, 0.05f, 0f, 0.2f * NightVision.K); nvLines.enabled = NightVision.K > 0.01f;
+                nvLines.uvRect = new Rect(0, Time.unscaledTime * 0.05f, 1, Mathf.Max(1f, Screen.height / 4f));
+
                 if (ms)
                 {
                     cardR.color = ms.redKey ? Color.white : new Color(0.3f, 0.3f, 0.35f, 0.5f);

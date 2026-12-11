@@ -15,7 +15,7 @@ namespace DeadZone
             PixelText.ResetStatics(); MapUI.ResetStatics(); Art.ResetStatics(); SoldierArt.ResetStatics(); LightKit.ResetStatics();
             Player.ResetStatics(); PlayerBar.ResetStatics(); Enemy.ResetStatics(); Boss.ResetStatics(); BossHazard.ResetStatics(); Survivor.ResetStatics(); LaserSight.ResetStatics();
             Level.ResetStatics(); ShadowKit.ResetStatics(); CityBuilder.ResetStatics(); CarModel.ResetStatics(); StreetModel.ResetStatics(); Fire.ResetStatics(); RescueHeli.ResetStatics();
-            FX.ResetStatics(); Pickup.ResetStatics(); PostFX.ResetStatics();
+            FX.ResetStatics(); Pickup.ResetStatics(); PostFX.ResetStatics(); NightVision.ResetStatics();
         }
     }
 }

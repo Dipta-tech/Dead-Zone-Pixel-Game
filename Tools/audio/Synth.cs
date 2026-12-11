@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-public static class Synth
+public static partial class Synth
 {
     public const int SR = 44100;
     static Random rng = new Random(1);

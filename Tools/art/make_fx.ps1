@@ -23,5 +23,5 @@ Save-Fx ([BossFx]::Beam(64, 32)) (Join-Path $dir "beam.png")
 Save-Fx ([BossFx]::Spit(128, 8)) (Join-Path $dir "spit.png")
 Save-Fx ([BossFx]::Glob(128)) (Join-Path $dir "glob.png")
 Save-Fx ([BossFx]::Pool(384)) (Join-Path $dir "pool.png")
-Save-Fx ([BossFx]::Tentacle(160, 320)) (Join-Path $dir "tentacle.png")
+# v3/fx/tentacle.png digambar make_boss.ps1 (BossHD.cs) supaya senada dengan boss
 "Selesai: efek"

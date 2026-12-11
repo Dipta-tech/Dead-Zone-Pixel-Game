@@ -160,7 +160,7 @@ namespace DeadZone
             AudioManager.I.Ambience(true);
             UIRoot.I.ShowHUD();
             HUD.I?.Banner("SIAP TEMPUR!", UIKit.Amber);
-            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT\nTAB INVENTORY  -  1-5 GANTI SENJATA  -  F SENTER  -  V KAMERA 3D/2D");
+            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT\nQ / 1-5 GANTI SENJATA  -  F SENTER  -  N NIGHT VISION\nTAB INVENTORY  -  M PETA  -  V KAMERA 3D/2D");
         }
 
         public void Pause()

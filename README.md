@@ -30,7 +30,9 @@ Game membangun dirinya sendiri dari kode saat Play, jadi tidak ada objek yang pe
 | Mouse / klik kiri | Membidik / menembak |
 | Klik kanan atau G | Lempar granat |
 | R / E / Shift | Reload / buka peti / sprint |
-| 1 2 3 atau scroll | Ganti senjata |
+| Q, 1 2 3, atau scroll | Ganti senjata |
+| N | Night vision nyala / mati |
+| F / V / M | Senter / kamera 3D atau 2D / peta |
 | Esc | Pause |
 
 ## Build

@@ -13,6 +13,7 @@ Shader "DeadZone/SpriteLitStand"
         // Legacy properties. They're here so that materials using this shader can gracefully fallback to the legacy sprite shader.
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
         [HideInInspector] _Vertical("Anchor straight down", Float) = 0
+        [HideInInspector] _Knee("Light shoulder (0 = off)", Float) = 0
         [HideInInspector] _RendererColor("RendererColor", Color) = (1,1,1,1)
         [HideInInspector] _AlphaTex("External Alpha", 2D) = "white" {}
         [HideInInspector] _EnableExternalAlpha("Enable External Alpha", Float) = 0
@@ -62,6 +63,7 @@ Shader "DeadZone/SpriteLitStand"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 half _Vertical;
+                half _Knee;
             CBUFFER_END
             float _DZCot; // global: cot(kemiringan kamera) saat mode 3D, 0 saat 2D
 
@@ -85,7 +87,15 @@ Shader "DeadZone/SpriteLitStand"
 
             half4 LitFragment(Varyings input) : SV_Target
             {
-                return CommonLitFragment(input, input.color);
+                half4 c = CommonLitFragment(input, input.color);
+                // _Knee > 0: cahaya di atas batas ini dilandaikan (bukan warnanya), supaya kulit pucat tidak jadi putih polos saat disenter
+                if (_Knee > 0)
+                {
+                    half3 a = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).rgb * input.color.rgb;
+                    half l = max(c.r, max(c.g, c.b)) / max(max(a.r, max(a.g, a.b)), 0.01);
+                    if (l > _Knee) c.rgb *= (_Knee + 0.45 * (1 - exp(-(l - _Knee) / 0.45))) / l;
+                }
+                return c;
             }
             ENDHLSL
         }
@@ -123,6 +133,7 @@ Shader "DeadZone/SpriteLitStand"
             CBUFFER_START( UnityPerMaterial )
                 half4 _Color;
                 half _Vertical;
+                half _Knee;
             CBUFFER_END
 
             Varyings NormalsRenderingVertex(Attributes input)
@@ -180,6 +191,7 @@ Shader "DeadZone/SpriteLitStand"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 half _Vertical;
+                half _Knee;
             CBUFFER_END
 
             Varyings UnlitVertex(Attributes input)

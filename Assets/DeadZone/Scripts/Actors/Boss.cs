@@ -8,7 +8,7 @@ namespace DeadZone
     public class Boss : MonoBehaviour, IDamageable
     {
         public static Boss I;
-        internal static void ResetStatics() { I = null; }
+        internal static void ResetStatics() { I = null; glowOf.Clear(); }
         enum S { Hidden, Intro, Approach, Telegraph, Charging, Casting, Recovery, Stunned, Phase, Dead }
         public enum Atk { Punch, Charge, Slam, Spit, Tentacles, Spikes, Spray, Leap, Rain }
 
@@ -42,24 +42,34 @@ namespace DeadZone
         public float Air { get; private set; } // ketinggian saat melompat
         public float lashT; public Vector2 lashDir = Vector2.right; public bool slamming; // dibaca AlienLegs (tentakel)
 
-        // Alien Induk (Tools/art/make_monsters.ps1): badan 128 px, PPU 26 (~4,9 unit), dasar 6 px dari bawah frame.
-        static readonly System.Collections.Generic.Dictionary<string, string> Map = new System.Collections.Generic.Dictionary<string, string>
-            { { "walk", "idle" }, { "hurt", "roar" }, { "windup", "wind" }, { "attack", "attack" }, { "jump", "jump" }, { "run", "run" }, { "death", "death" } };
-        static Sprite[] A(string a) => Art.Strip("v3/monsters/alien_" + Map[a], 26f, 6);
+        // Raksasa mutan (Tools/art/make_boss.ps1, BossHD.cs): frame 6,8 unit, dirender 80 px/unit, diperbesar sedikit di sini (PPU 18,5).
+        // Tiap strip punya pasangan "_glow": mata, inti infeksi di dada, dan bisul asam yang menyala dalam gelap.
+        const float Ppu = 18.5f;
+        static Sprite[] A(string a)
+        {
+            var s = Art.Strip("v3/monsters/boss_" + a, Ppu, 12);
+            if (s.Length > 0 && !glowOf.ContainsKey(s[0])) { var g = Art.Strip("v3/monsters/boss_" + a + "_glow", Ppu * 0.5f, 6); for (int i = 0; i < s.Length && i < g.Length; i++) glowOf[s[i]] = g[i]; }
+            return s;
+        }
+        static readonly Dictionary<Sprite, Sprite> glowOf = new Dictionary<Sprite, Sprite>();
+        static Sprite[] Idle => A("idle");
         static Sprite[] Walk => A("walk");
-        static Sprite[] Roar => A("hurt");
-        static Sprite[] Wind => A("windup");
+        static Sprite[] Roar => A("roar");
+        static Sprite[] Wind => A("wind");
         static Sprite[] Hit => A("attack");
-        static Sprite[] SlamWind => Art.Sub(A("jump"), 0, 3);
-        static Sprite[] SlamHit => Art.Sub(A("jump"), 3, 4);
+        static Sprite[] SlamWind => A("slamwind");
+        static Sprite[] SlamHit => A("slamhit");
+        static Sprite[] Airborne => Art.Sub(SlamWind, 3, 2);
         static Sprite[] Charge => A("run");
         static Sprite[] Death => A("death");
+        SpriteRenderer glowSr; Light2D core; float glowK;
 
         void Face(Vector2 d)
         {
             if (Mathf.Abs(d.x) > 0.08f) sr.flipX = d.x < 0;
             flashSr.flipX = sr.flipX;
-            eyeGlow.transform.localPosition = new Vector3(0, Height * 0.55f, 0);
+            float sx = sr.flipX ? -1f : 1f;
+            eyeGlow.transform.localPosition = new Vector3(sx * 1.1f, Height * 0.55f, 0); // di depan wajah
         }
 
         float Speed => Balance.BossWalk * (phase >= 3 ? Balance.BossP3Speed : 1f);
@@ -67,7 +77,7 @@ namespace DeadZone
 
         public static Boss Create(Transform parent, Vector2 pos)
         {
-            var go = new GameObject("AlienInduk");
+            var go = new GameObject("BossZombie");
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.layer = Layers.Enemy;
@@ -85,15 +95,16 @@ namespace DeadZone
             b.visual = new GameObject("Visual").transform;
             b.visual.SetParent(go.transform, false);
             b.visual.localPosition = new Vector3(0, Feet, 0);
-            b.sr = Art.MakeSprite("sprite", b.visual, Walk.Length > 0 ? Walk[0] : null, Order.Boss);
+            b.sr = Art.MakeSprite("sprite", b.visual, Walk.Length > 0 ? Walk[0] : null, Order.Boss, Art.LitBoss);
             b.flashSr = Art.MakeSprite("flash", b.sr.transform, null, Order.Boss + 1, Art.Flash);
             b.flashSr.enabled = false;
+            b.glowSr = Art.MakeSprite("glow", b.sr.transform, null, Order.Boss + 1, Art.Additive);
             b.anim = b.sr.gameObject.AddComponent<SpriteAnim>();
             b.anim.target = b.sr;
             b.eyeGlow = LightKit.Make("EyeGlow", b.visual, Light2D.LightType.Point);
-            b.eyeGlow.color = new Color(0.75f, 1f, 0.3f); b.eyeGlow.pointLightOuterRadius = 4.5f; b.eyeGlow.intensity = 1.0f;
-            var aura = LightKit.Make("AlienAura", go.transform, Light2D.LightType.Point);
-            aura.color = new Color(0.7f, 0.25f, 1f); aura.pointLightOuterRadius = 7f; aura.intensity = 0.55f; aura.falloffIntensity = 0.6f;
+            b.eyeGlow.color = new Color(1f, 0.45f, 0.12f); b.eyeGlow.pointLightOuterRadius = 4.2f; b.eyeGlow.intensity = 0.8f;
+            b.core = LightKit.Make("CoreGlow", go.transform, Light2D.LightType.Point); // inti infeksi menerangi tanah di sekelilingnya
+            b.core.color = new Color(0.72f, 1f, 0.32f); b.core.pointLightOuterRadius = 6.5f; b.core.intensity = 0.7f; b.core.falloffIntensity = 0.6f;
             go.AddComponent<Billboard>().target = b.sr.transform;
             b.legs = AlienLegs.Create(b, b.sr);
             var hb = new GameObject("Hurtbox");
@@ -104,8 +115,8 @@ namespace DeadZone
             b.hurtbox.size = new Vector2(3.6f, Height * 0.8f);
             b.hurtbox.offset = new Vector2(0, Feet + Height * 0.47f);
             var ds = go.AddComponent<DepthSort>();
-            ds.renderers = new[] { b.sr, b.flashSr };
-            ds.offsets = new[] { 0, 1 };
+            ds.renderers = new[] { b.sr, b.glowSr, b.flashSr };
+            ds.offsets = new[] { 0, 1, 2 };
             ds.feet = b.visual;
             b.Face(Vector2.left);
             go.SetActive(false);
@@ -159,7 +170,8 @@ namespace DeadZone
                     break;
                 case S.Approach:
                     face = toP;
-                    anim.Play(Walk, 7f);
+                    float v = rb.linearVelocity.magnitude; // kaki melangkah seirama kecepatan badan
+                    if (v > 0.3f) anim.Play(Walk, Mathf.Clamp(v / 2.5f * 8f, 5f, 12f)); else anim.Play(Idle, 7f);
                     cdT -= dt;
                     if (cdT <= 0 && !pl.Dead) ChooseAttack(edge, pos, pp, toP);
                     break;
@@ -187,6 +199,18 @@ namespace DeadZone
                     break;
             }
             if (state != S.Charging) Face(face);
+        }
+
+        // lapisan menyala mengikuti frame badan; berdenyut, makin ganas tiap fase, memutih saat bersiap menyerang
+        void LateUpdate()
+        {
+            if (!glowSr) return;
+            glowSr.sprite = sr.sprite && glowOf.TryGetValue(sr.sprite, out var g) ? g : null; glowSr.flipX = sr.flipX;
+            bool rage = state == S.Telegraph || state == S.Charging || state == S.Phase || state == S.Casting;
+            glowK = Mathf.MoveTowards(glowK, state == S.Dead ? 0f : rage ? 1.35f : 0.85f + 0.12f * phase, Time.deltaTime * (state == S.Dead ? 0.45f : 2.5f));
+            float k = glowK * (0.88f + 0.12f * Mathf.Sin(Time.time * (3f + phase * 1.5f)));
+            glowSr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(k * 0.75f) * sr.color.a);
+            core.intensity = 0.75f * k;
         }
 
         void ChooseAttack(float edge, Vector2 pos, Vector2 pp, Vector2 toP)
@@ -286,7 +310,7 @@ namespace DeadZone
         Vector2 leapFrom, leapTo;
 
         void At(float time, System.Action a) => cues.Add(new Cue { at = time, run = a });
-        Vector3 Mouth(Vector2 pos) => new Vector3(pos.x, pos.y + Feet, 0f) + (View.On ? new Vector3(0f, 0f, -2.2f) : new Vector3(0f, 2f, 0f));
+        Vector3 Mouth() => sr.transform.TransformPoint(new Vector3(sr.flipX ? -0.6f : 0.6f, 3.25f, 0f)); // letak mulut di frame mengaum
         Vector2 Target() => Player.I ? (Vector2)Player.I.transform.position : rb.position + lockedDir * 5f;
 
         // titik acak di sekitar c yang tidak di dalam tembok
@@ -314,7 +338,7 @@ namespace DeadZone
                             At(i * 0.16f, () =>
                             {
                                 Vector2 c = Target();
-                                AcidGlob.Lob(Mouth(rb.position), k % 3 == 0 ? c : Around(c, 2.5f, 5.5f), 1.05f, Balance.BossSpitRadius, Balance.BossSpitDmg, Balance.BossPoolLife);
+                                AcidGlob.Lob(Mouth(), k % 3 == 0 ? c : Around(c, 2.5f, 5.5f), 1.05f, Balance.BossSpitRadius, Balance.BossSpitDmg, Balance.BossPoolLife);
                                 AudioManager.I.Play("sfx_crawler_hiss", 0.5f, 0.15f, rb.position, 1.3f);
                             });
                         }
@@ -374,7 +398,7 @@ namespace DeadZone
                         for (int i = 0; i < 10; i++) { var d = Random.insideUnitCircle.normalized; FX.I.Smoke(pos + d * 1.5f, 2.2f, new Color(0.6f, 0.55f, 0.5f, 0.6f), 12f, d * 5f, 3.5f); }
                         CameraRig.I.Shake(0.15f, 0.2f);
                         AudioManager.I.Play("sfx_boss_roar", 0.8f, 0.05f, pos, 1.35f);
-                        anim.Play(Roar, 8f);
+                        anim.Play(Airborne, 6f);
                         break;
                     }
                 case Atk.Rain: // hujan asam di seluruh area pertempuran
@@ -444,14 +468,15 @@ namespace DeadZone
             float len = wall.collider ? wall.distance : Balance.BossSprayLen;
             emitT -= dt;
             int guard = 0;
-            while (emitT <= 0f && guard++ < 4)
+            while (emitT <= 0f && guard++ < 10)
             {
-                emitT += 0.016f;
-                var v = (Vector2)(Quaternion.Euler(0, 0, Random.Range(-6f, 6f)) * d) * Random.Range(24f, 31f);
-                float life = len / v.magnitude * Random.Range(0.85f, 1.05f);
-                var sr = FX.I.Anim("v3/fx/spit", pos + d * 1.6f, Random.Range(0, 360f), 8f / Mathf.Max(0.08f, life), Order.Fx + 1, Art.Unlit, Random.Range(0.18f, 0.32f), null, v);
-                sr.transform.rotation = View.Upright * Quaternion.Euler(0, 0, Random.Range(0, 360f));
-                sr.transform.position += View.On ? new Vector3(0, 0, -0.9f) : new Vector3(0, 0.4f, 0);
+                float late = Mathf.Min(-emitT, 0.12f); emitT += 0.016f; // tetes yang seharusnya sudah keluar dimajukan: alirannya rata di FPS berapa pun
+                // dari mulut, melesat turun ke ujung garis sapuan di tanah
+                Vector3 m = Mouth(), end = pos + (Vector2)(Quaternion.Euler(0, 0, Random.Range(-6f, 6f)) * d) * (len * Random.Range(0.85f, 1.02f));
+                float life = Mathf.Max(0.08f, len / Random.Range(24f, 31f)); Vector3 v = (end - m) / life;
+                var fx = FX.I.Anim("v3/fx/spit", m, 0f, 8f / life, Order.Fx + 1, Art.Unlit, Random.Range(0.18f, 0.32f), null, v, 0f, v.z);
+                fx.transform.position = m + v * Mathf.Min(late, life * 0.9f);
+                fx.transform.rotation = View.Upright * Quaternion.Euler(0, 0, Random.Range(0, 360f));
             }
             sprayPoolT -= dt;
             if (sprayPoolT <= 0f)
@@ -486,7 +511,7 @@ namespace DeadZone
                 for (int i = 0; i < 6; i++)
                 {
                     var p = rb.position + (Vector2)(Quaternion.Euler(0, 0, i * 60f + 20f) * Vector2.right) * Random.Range(7f, 9f);
-                    if (BossHazard.Open(p)) AcidGlob.Lob(Mouth(rb.position), p, 0.95f, 2f, Balance.BossRainDmg, 3f, 3f);
+                    if (BossHazard.Open(p)) AcidGlob.Lob(Mouth(), p, 0.95f, 2f, Balance.BossRainDmg, 3f, 3f);
                 }
             t = Balance.BossSlamRecover + 0.35f;
         }
@@ -531,7 +556,7 @@ namespace DeadZone
                     SlamImpact(pos, Balance.BossSlamRadius, Balance.BossSlamDmg);
                     break;
                 case Atk.Charge:
-                    anim.Play(Charge, 18f);
+                    anim.Play(Charge, ChargeSpeed / 4f * 8f);
                     state = S.Charging;
                     chargeDist = 0; chargeHit = false;
                     break;
@@ -725,42 +750,45 @@ namespace DeadZone
             HUD.I?.Toast("PERBEKALAN JATUH: 500 PELURU AR, 150 SHOTGUN, 90 SNIPER, ARMOR MAX, 20 GRANAT", UIKit.Amber);
         }
     }
-    // 6 kaki tentakel Alien Induk: rantai segmen di tanah yang berayun bergantian saat berjalan (tripod),
-    // menyabet ke arah serangan, terangkat lalu menghantam saat slam, dan lemas saat mati.
+    // 6 tentakel yang menembus punggung boss: melengkung naik lalu turun ke tanah seperti kaki laba-laba, bergantian menapak saat
+    // berjalan, menyabet ke arah serangan, terangkat lalu menghantam saat slam, dan lemas saat mati.
+    // Tiap tentakel satu pita (LineRenderer) bertekstur otot berduri (Tools/art/BossHD.cs: TentacleStrip).
     public class AlienLegs : MonoBehaviour
     {
-        const int Legs = 6, Segs = 12;
-        static readonly float[] BaseAng = { 18f, 62f, 118f, 162f, 228f, 312f };
+        const int Legs = 6, Pts = 26;
+        static readonly float[] BaseAng = { -20f, 22f, 64f, 116f, 158f, 200f }; // semua dari belakang & samping, wajah tidak tertutup
+        const float RootY = -0.85f, Len = 4.4f, RootH = 2.9f, Arch = 3.7f; // RootH = tinggi pangkal di punggung, Arch = puncak lengkung
         Boss boss;
         SpriteRenderer body;
-        Rigidbody2D rb;
-        readonly SpriteRenderer[,] seg = new SpriteRenderer[Legs, Segs];
+        readonly LineRenderer[] lr = new LineRenderer[Legs];
+        readonly Vector3[] pts = new Vector3[Pts];
         readonly float[] curl = new float[Legs];
-        readonly Transform[] roots = new Transform[Legs];
+        Material mat;
         float walkPh, deadT;
         Vector2 lastPos;
-        const float RootY = -0.75f, Len = 4.2f;
 
         public static AlienLegs Create(Boss b, SpriteRenderer body)
         {
             var l = b.gameObject.AddComponent<AlienLegs>();
-            l.boss = b; l.body = body; l.rb = b.GetComponent<Rigidbody2D>();
-            var spr = Art.Image("v3/monsters/tentacle", 24f, new Vector2(0.5f, 0.5f));
+            l.boss = b; l.body = body;
+            l.mat = new Material(Art.LitBoss) { name = "DZTentacle", mainTexture = Resources.Load<Texture2D>("Art/hd/v3/monsters/tentacle") };
+            l.mat.SetFloat("_Vertical", 1f); // cahaya diambil di tanah tepat di bawah tiap titik
             for (int i = 0; i < Legs; i++)
             {
-                var root = new GameObject("Tentacle" + i).transform;
-                root.SetParent(b.transform, false);
-                l.roots[i] = root;
-                for (int k = 0; k < Segs; k++)
-                {
-                    var sr = Art.MakeSprite("seg", root, spr, Order.Boss - 2, Art.Lit);
-                    l.seg[i, k] = sr;
-                }
+                var r = new GameObject("Tentacle" + i).AddComponent<LineRenderer>();
+                r.transform.SetParent(b.transform, false);
+                r.sharedMaterial = l.mat; r.useWorldSpace = true; r.positionCount = Pts; r.alignment = LineAlignment.View;
+                r.textureMode = LineTextureMode.Stretch; r.numCornerVertices = 3;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                r.widthCurve = new AnimationCurve(new Keyframe(0f, 1.05f, 0f, -0.6f), new Keyframe(0.5f, 0.62f, -0.85f, -0.85f), new Keyframe(1f, 0.16f, -0.9f, 0f));
+                l.lr[i] = r;
                 l.curl[i] = Random.Range(-1f, 1f);
             }
             l.lastPos = b.transform.position;
             return l;
         }
+
+        void OnDestroy() { if (mat) Destroy(mat); }
 
         void LateUpdate()
         {
@@ -775,16 +803,13 @@ namespace DeadZone
             walkPh += moved * 2.4f + dt * 0.9f;
             int bo = body ? body.sortingOrder : Order.Boss;
             float lashAng = Mathf.Atan2(boss.lashDir.y, boss.lashDir.x) * Mathf.Rad2Deg;
-            float limp = Mathf.Clamp01(deadT / 1.2f);
+            float limp = Mathf.Clamp01(deadT / 1.2f), side = body && body.flipX ? 1f : -1f;
             for (int i = 0; i < Legs; i++)
             {
-                roots[i].localPosition = View.On ? new Vector3(0, 0, -boss.Air) : new Vector3(0, boss.Air * 0.5f, 0);
                 int group = i % 2;
-                float swing = Mathf.Sin(walkPh + group * Mathf.PI) * 24f * moveK;
-                float lift = Mathf.Max(0f, Mathf.Sin(walkPh + group * Mathf.PI)) * moveK;
-                float a = BaseAng[i] + swing;
-                float len = Len;
-                // menyabet: 2 tentakel terdekat dengan arah serangan meluncur lurus ke target
+                float step = Mathf.Sin(walkPh + group * Mathf.PI) * moveK, swing = step * 22f, lift = Mathf.Max(0f, step);
+                float a = BaseAng[i] + swing, len = Len;
+                // menyabet: tentakel terdekat dengan arah serangan meluncur lurus ke target
                 if (boss.lashT > 0f && !dead)
                 {
                     float diff = Mathf.Abs(Mathf.DeltaAngle(a, lashAng));
@@ -792,26 +817,26 @@ namespace DeadZone
                 }
                 if (boss.slamming && !dead) lift = Mathf.Max(lift, 0.9f); // terangkat sebelum menghantam
                 if (dead) { len *= 1f + 0.08f * limp; lift = 0f; }
-                float rad = a * Mathf.Deg2Rad;
-                Vector2 p = new Vector2(Mathf.Cos(rad) * 0.9f, RootY + Mathf.Sin(rad) * 0.45f);
-                float t0 = Time.time * (dead ? 0f : 2.2f);
-                bool front = Mathf.Sin(rad) < -0.1f;
-                for (int k = 0; k < Segs; k++)
+                float rad = a * Mathf.Deg2Rad, t0 = Time.time * (dead ? 0f : 2.2f);
+                // pangkal menempel di punggung gambar badan (ikut melompat), tersebar sedikit supaya tidak keluar dari satu titik
+                Vector3 root = body.transform.TransformPoint(new Vector3(side * 0.55f + Mathf.Cos(rad) * 0.45f, Mathf.Lerp(RootH + Mathf.Sin(rad) * 0.35f, 0.9f, limp), 0f));
+                Vector2 p = pos + new Vector2(side * 0.3f, RootY);
+                for (int k = 0; k < Pts; k++)
                 {
-                    float t = k / (float)(Segs - 1);
+                    float t = k / (float)(Pts - 1);
                     float wave = Mathf.Sin(t0 + i * 1.3f - t * 3.2f) * 16f * t * (1f - limp);
                     float curlA = (curl[i] * 50f + (dead ? 60f * curl[i] : 0f)) * t * t;
                     float ar = (a + wave + curlA) * Mathf.Deg2Rad;
-                    // perspektif 3/4: komponen y dipendekkan agar tentakel tampak menapak di tanah
-                    p += new Vector2(Mathf.Cos(ar), Mathf.Sin(ar) * 0.62f) * (len / Segs);
-                    var sr = seg[i, k];
-                    float sc = Mathf.Lerp(0.95f, 0.22f, t);
-                    sr.transform.localPosition = new Vector3(p.x, p.y + lift * Mathf.Sin(t * Mathf.PI) * 0.9f, 0);
-                    sr.transform.localScale = new Vector3(sc, sc * 0.85f, 1f);
-                    sr.sortingOrder = front ? bo + 2 : bo - 2 - (k > 6 ? 1 : 0);
-                    float dark = dead ? Mathf.Lerp(1f, 0.45f, limp) : 1f;
-                    sr.color = new Color(dark, dark, dark, 1f);
+                    if (k > 0) p += new Vector2(Mathf.Cos(ar), Mathf.Sin(ar) * 0.75f) * (len / (Pts - 1));
+                    float h = Arch * (1f - Mathf.Pow(t, 2.2f)) * (1f - 0.9f * limp) + lift * 1.1f * t * t + 0.1f + boss.Air;
+                    Vector3 q = View.On ? new Vector3(p.x, p.y, -h) : new Vector3(p.x, p.y + h * 0.62f, 0f);
+                    pts[k] = Vector3.Lerp(root, q, Mathf.SmoothStep(0f, 1f, t / 0.4f));
                 }
+                var r = lr[i];
+                r.SetPositions(pts);
+                r.sortingOrder = bo - 2;
+                float dark = dead ? Mathf.Lerp(1f, 0.5f, limp) : 1f;
+                r.startColor = r.endColor = new Color(dark, dark, dark, body.color.a);
             }
         }
     }

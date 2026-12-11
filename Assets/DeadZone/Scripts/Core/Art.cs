@@ -248,6 +248,17 @@ namespace DeadZone
             }
         }
 
+        // boss: sama dengan LitStand, tapi terang senter dilandaikan (_Knee) supaya detail kulitnya tetap terlihat
+        static Material litBoss;
+        public static Material LitBoss
+        {
+            get
+            {
+                if (!litBoss) { var st = LitStand; if (st == Lit) return Lit; litBoss = new Material(st) { name = "DZSpriteLitBoss" }; litBoss.SetFloat("_Knee", 0.3f); }
+                return litBoss;
+            }
+        }
+
         public static Material Unlit => unlit ? unlit : (unlit = Mat("Shaders/DZSpriteUnlit", "DeadZone/SpriteUnlit"));
         public static Material Flash => flash ? flash : (flash = Mat("Shaders/DZSpriteFlash", "DeadZone/SpriteFlash"));
         public static Material Additive => additive ? additive : (additive = Mat("Shaders/DZSpriteAdditive", "DeadZone/SpriteAdditive"));

@@ -65,17 +65,45 @@ namespace DeadZone
         readonly List<SpriteRenderer> slabs = new List<SpriteRenderer>();
         readonly List<Vector3> slabHome = new List<Vector3>();
         Light2D lamp;
-        // Mode 3D: gerbang pejal (StreetModel: rangka, jaring kawat / pelat baja, kawat silet) dengan 2 daun berengsel yang berayun
+        // Mode 3D: gerbang geser pejal (StreetModel: rangka, jaring kawat / pelat baja, kawat silet). Dua daunnya berjalan di rel yang
+        // dipasang sedikit di depan muka gedung, jadi saat terbuka menyusuri dinding luar dan tidak pernah masuk ke bangunan.
         GameObject root3d;
         readonly List<Transform> leaves = new List<Transform>();
         readonly List<float> leafSign = new List<float>();
+        readonly List<Vector3> leafHome = new List<Vector3>();
+        readonly List<float> leafRun = new List<float>();
         readonly List<SpriteRenderer> halos = new List<SpriteRenderer>();
-        float baseAngle, openSide = 1f;
+        float baseAngle;
+        int slideSide; // sisi muka gedung tempat rel dipasang (+1/-1 pada sumbu tegak lurus gerbang)
+        public const float PlaneGap = 0.32f;
 
         public bool BlocksPath => lockCount > 0 || (kind != DoorKind.Auto && !unlockedByKey);
         public Vector2 Center => Bounds.center;
 
-        public static Door Create(Transform parent, List<Vector2Int> cells, bool vertical, DoorKind kind)
+        // Bidang geser: sel lorong di samping bukaan yang sepanjang dinding luarnya kosong. side = arah, face = koordinat muka dinding,
+        // strip = sel yang dilewati daun (dikosongkan dari mobil, lampu jalan, puing oleh CityBuilder).
+        public static bool SlidePlan(Level lv, List<Vector2Int> cells, bool vertical, out int side, out float face, List<Vector2Int> strip)
+        {
+            int n = cells.Count, run = (n + 1) / 2; var o = cells[0];
+            foreach (int s in vertical ? new[] { 1, -1 } : new[] { -1, 1 })
+                for (int k = 1; k <= 4; k++)
+                {
+                    Vector2Int Cell(int a, int d) => vertical ? new Vector2Int(o.x + s * d, o.y + a) : new Vector2Int(o.x + a, o.y + s * d);
+                    bool Wall(Vector2Int c) { char q = lv.At(c.x, c.y); return q == '#' || q == ' '; }
+                    if (Wall(Cell(-1, k))) continue; // masih di samping gedung
+                    bool ok = true; strip.Clear();
+                    for (int i = 0; i < run && ok; i++)
+                        foreach (int a in new[] { -1 - i, n + i })
+                        {
+                            var c = Cell(a, k); if (Level.IsSolidChar(lv.At(c.x, c.y)) || !Wall(Cell(a, k - 1))) ok = false; strip.Add(c);
+                        }
+                    if (!ok) break;
+                    int edge = (vertical ? o.x : o.y) + s * k; side = s; face = s > 0 ? edge : edge + 1; return true;
+                }
+            side = vertical ? 1 : -1; face = (vertical ? o.x : o.y) + 0.5f - side * PlaneGap; strip.Clear(); return false;
+        }
+
+        public static Door Create(Level lv, Transform parent, List<Vector2Int> cells, bool vertical, DoorKind kind)
         {
             var go = new GameObject("Door " + kind);
             go.transform.SetParent(parent, false);
@@ -84,6 +112,14 @@ namespace DeadZone
             d.cells = cells; d.vertical = vertical; d.kind = kind;
             var a = cells[0]; var b = cells[cells.Count - 1];
             d.Bounds = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x) + 1, Mathf.Max(a.y, b.y) + 1);
+            Vector3 shift = Vector3.zero;
+            if (Level.City)
+            {
+                SlidePlan(lv, cells, vertical, out d.slideSide, out float face, new List<Vector2Int>());
+                var c0 = d.Bounds.center; float plane = face + d.slideSide * PlaneGap;
+                d.Bounds.center = vertical ? new Vector2(plane, c0.y) : new Vector2(c0.x, plane);
+                shift = d.Bounds.center - c0;
+            }
             go.transform.position = d.Bounds.center;
             d.col = go.AddComponent<BoxCollider2D>();
             d.col.size = vertical ? new Vector2(0.6f, d.Bounds.height) : new Vector2(d.Bounds.width, 0.6f);
@@ -93,7 +129,7 @@ namespace DeadZone
             foreach (var c in cells)
             {
                 var sr = Art.MakeSprite("slab", go.transform, spr, Order.Door);
-                sr.transform.position = Level.Center(c.x, c.y);
+                sr.transform.position = (Vector3)Level.Center(c.x, c.y) + shift;
                 if (vertical) sr.transform.rotation = Quaternion.Euler(0, 0, 90);
                 d.slabs.Add(sr);
                 d.slabHome.Add(sr.transform.localPosition);
@@ -118,19 +154,23 @@ namespace DeadZone
             int nl = n >= 2 ? n / 2 : n, nr = n - nl;
             Vector2 a = vertical ? new Vector2(Bounds.center.x, Bounds.yMin) : new Vector2(Bounds.xMin, Bounds.center.y);
             Vector2 b = vertical ? new Vector2(Bounds.center.x, Bounds.yMax) : new Vector2(Bounds.xMax, Bounds.center.y);
+            Vector2 along = (b - a).normalized, back = vertical ? new Vector2(-slideSide, 0f) : new Vector2(0f, -slideSide); // back = menjauh dari ruangan, ke mulut lorong
+            var face = Quaternion.Euler(0, 0, baseAngle); int arm = vertical ? -slideSide : slideSide;
+            var rail = CarModel.Part(root3d.transform, "rail", StreetModel.Rail(n, Mathf.Max(nl, nr)), CarModel.Mat, Order.Blood + 1);
+            rail.position = a; rail.rotation = face;
             for (int side = 0; side < (nr > 0 ? 2 : 1); side++)
             {
                 var pv = new GameObject(side == 0 ? "LeafA" : "LeafB").transform;
                 pv.SetParent(root3d.transform, false);
                 pv.position = side == 0 ? a : b;
-                pv.rotation = Quaternion.Euler(0, 0, baseAngle);
+                pv.rotation = face;
                 var mesh = StreetModel.Leaf(kind, side == 0 ? nl : nr, side == 1);
                 CarModel.Part(pv, "leaf", mesh, CarModel.Mat, Order.Wall + 1);
                 CarModel.Part(pv, "shadow", mesh, CarModel.ShadowMat, Order.Blood + 1);
-                leaves.Add(pv); leafSign.Add(side == 0 ? 1f : -1f);
-                var post = CarModel.Part(root3d.transform, "post", StreetModel.Post(kind), CarModel.Mat, Order.Wall + 1);
-                post.position = side == 0 ? a : b; post.rotation = pv.rotation;
-                CarModel.Part(post, "shadow", StreetModel.Post(kind), CarModel.ShadowMat, Order.Blood + 1);
+                leaves.Add(pv); leafSign.Add(side == 0 ? -1f : 1f); leafHome.Add(pv.localPosition); leafRun.Add((side == 0 ? nl : nr) - StreetModel.LeafLip);
+                var post = CarModel.Part(root3d.transform, "post", StreetModel.Post(kind, arm), CarModel.Mat, Order.Wall + 1);
+                post.position = (side == 0 ? a + along * 0.2f : b - along * 0.2f) + back * StreetModel.PostBack; post.rotation = face;
+                CarModel.Part(post, "shadow", StreetModel.Post(kind, arm), CarModel.ShadowMat, Order.Blood + 1);
                 var halo = Art.MakeSprite("halo", post, Art.SoftGlow, Order.Overhead, Art.Additive);
                 halo.transform.localPosition = new Vector3(0, 0, -StreetModel.PostLampH); halo.transform.localScale = Vector3.one * 1.2f;
                 halos.Add(halo);
@@ -138,17 +178,15 @@ namespace DeadZone
             root3d.SetActive(false);
         }
 
-        void Update3D(Vector2 pp)
+        void Update3D()
         {
             bool on = View.On && root3d;
             if (root3d && root3d.activeSelf != on) root3d.SetActive(on);
             if (!on) return;
-            // buka menjauhi pemain (arah dipilih saat gerbang masih tertutup)
-            if (anim <= 0.001f) openSide = vertical ? (pp.x < Bounds.center.x ? -1f : 1f) : (pp.y < Bounds.center.y ? 1f : -1f);
-            // berat: mulai pelan, melaju, lalu memantul sedikit di ujung bukaan
-            float k = Mathf.SmoothStep(0f, 1f, anim); if (open) k += Mathf.Sin(anim * Mathf.PI) * 0.05f * anim;
-            for (int i = 0; i < leaves.Count; i++)
-                leaves[i].rotation = Quaternion.Euler(0, 0, baseAngle + leafSign[i] * openSide * 98f * k);
+            // berat: mulai pelan, melaju, lalu memantul sedikit di penahan ujung rel
+            float k = Mathf.SmoothStep(0f, 1f, anim); if (open) k -= Mathf.Max(0f, Mathf.Sin((anim - 0.8f) * 5f * Mathf.PI)) * 0.02f;
+            var axis = vertical ? Vector3.up : Vector3.right;
+            for (int i = 0; i < leaves.Count; i++) leaves[i].localPosition = leafHome[i] + axis * (leafSign[i] * leafRun[i] * k);
             // lampu di puncak tiang: berdenyut saat terkunci, tenang saat boleh lewat
             var c = StreetModel.LampColor(kind); c.a = BlocksPath ? 0.4f + 0.4f * Mathf.Abs(Mathf.Sin(Time.time * 2.6f)) : 0.45f;
             foreach (var h in halos) { h.color = c; h.transform.rotation = View.Upright; }
@@ -189,7 +227,7 @@ namespace DeadZone
             lockedMsgCooldown -= Time.deltaTime;
             if (!locked)
             {
-                if (kind == DoorKind.Auto) want = Near(pp, Bounds, 2.2f) || EnemyNear(1.6f);
+                if (kind == DoorKind.Auto) want = Near(pp, Bounds, 2.8f) || EnemyNear(2f);
                 else
                 {
                     bool red = kind == DoorKind.Red;
@@ -208,7 +246,7 @@ namespace DeadZone
                             HUD.I?.Toast(red ? "BUTUH KARTU AKSES LV 1" : "BUTUH KARTU AKSES LV 2", red ? UIKit.Red : UIKit.Blue);
                         }
                     }
-                    want = unlockedByKey && (Near(pp, Bounds, 2.5f) || EnemyNear(1.6f));
+                    want = unlockedByKey && (Near(pp, Bounds, 2.8f) || EnemyNear(2f));
                 }
             }
             if (want) closeTimer = 1f; else closeTimer -= Time.deltaTime;
@@ -218,21 +256,22 @@ namespace DeadZone
             if (target != open)
             {
                 open = target;
-                col.enabled = !open;
-                if (Vector2.Distance(pp, Bounds.center) < 12f) AudioManager.I.Play("sfx_door_open", 0.7f, 0.05f, Bounds.center);
+                if (Vector2.Distance(pp, Bounds.center) < 12f) AudioManager.I.Play(Level.City ? "sfx_gate_slide" : "sfx_door_open", 0.8f, 0.04f, Bounds.center);
                 Level.I.MarkFlowDirty();
             }
             bool g3 = View.On && root3d;
-            anim = Mathf.MoveTowards(anim, open ? 1 : 0, Time.deltaTime / (g3 ? 0.45f : 0.25f));
+            anim = Mathf.MoveTowards(anim, open ? 1 : 0, Time.deltaTime / (g3 ? 0.7f : 0.25f));
+            bool solid = !open || (g3 && anim < 0.3f); // daun harus sudah menyingkir sebelum bisa dilewati
+            if (col.enabled != solid) col.enabled = solid;
             int n = slabs.Count;
             for (int i = 0; i < n; i++)
             {
                 float side = i < n / 2 ? -1f : 1f;
                 var axis = vertical ? Vector3.up : Vector3.right;
                 slabs[i].transform.localPosition = slabHome[i] + axis * side * anim * (n / 2f);
-                slabs[i].enabled = !g3 && anim < 0.99f;
+                slabs[i].enabled = !g3 && (Level.City || anim < 0.99f);
             }
-            Update3D(pp);
+            Update3D();
             if (lamp) lamp.intensity = unlockedByKey ? 0.25f : 0.7f + Mathf.Sin(Time.time * 4f) * 0.15f;
         }
     }

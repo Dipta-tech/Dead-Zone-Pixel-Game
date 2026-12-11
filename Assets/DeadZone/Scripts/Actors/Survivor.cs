@@ -130,7 +130,7 @@ namespace DeadZone
                 if (cd <= 0 && reloadT <= 0f && aimedT > 0.12f)
                 {
                     Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.9f, 1.15f);
-                    if (++shots >= Gun.mag) { shots = 0; reloadT = Gun.reload; AudioManager.I.Play("sfx_reload_" + Gun.Fx, 0.35f, 0.05f, pos); }
+                    if (++shots >= Gun.mag) { shots = 0; reloadT = Gun.reload; AudioManager.I.Play("sfx_reload_" + Gun.key, 0.4f, 0.05f, pos); }
                 }
             }
             else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;

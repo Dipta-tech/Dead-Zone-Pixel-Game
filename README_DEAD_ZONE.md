@@ -19,8 +19,10 @@ Tip: atur Game view ke **1920x1080** atau **Full HD** agar skala pixel-perfect p
 | R | Reload |
 | E | Buka peti perbekalan |
 | Shift | Sprint |
+| Q | Ganti ke senjata berikutnya |
 | 1 / 2 / 3, scroll | Ganti senjata |
 | F | Senter |
+| N | Night vision nyala / mati |
 | V | Kamera 3D miring <-> 2D atas (tersimpan) |
 | Esc | Pause / kembali |
 
@@ -135,7 +137,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 - **Objektif bernomor** di kiri atas di bawah bar HP/armor: selesai = hijau (V), aktif = kuning berkedip (>), berikutnya = abu-abu.
 - **4 survivor** (`Actors/Survivor.cs`) tidak bisa mati, ikut formasi, menembak sendiri: RAKA pistol, DIMAS shotgun,
   YOGA AR, BAYU sniper (tembus 4 zombie).
-- **ALIEN INDUK** (`Actors/Boss.cs`): alien ungu raksasa, 6 kaki tentakel beranimasi (`AlienLegs`), HP 3200, bar boss di atas.
+- **Boss** (`Actors/Boss.cs`): mutan raksasa dengan 6 tentakel punggung (`AlienLegs`), bar boss di atas. Gambarnya dibuat `make_boss.ps1`.
   Mati -> menjatuhkan 500 peluru AR, 150 shotgun, 90 sniper, armor penuh, 20 granat, 3 kotak darah.
 - **Zombie baru**: crawler (perempuan rambut panjang merangkak, cepat & rendah) dan bloater (gendut, meledak saat mati -
   melukai pemain & zombie di sekitarnya).
@@ -215,7 +217,7 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   - Hasil: `Resources/Art/hd/v3/zs_*_walk.png`.
 - **Gerbang pagar 3D** (`PropsHD.GatePanel/GatePost`, `Door.Build3D`):
   - Di mode 3D, pintu antar area jadi gerbang berdiri dengan 2 daun berengsel di tiang.
-  - Gerbang berayun membuka menjauhi pemain, lalu menutup lagi.
+  - (Sekarang gerbang bergeser, lihat pembaruan terakhir.)
   - Jenisnya: pagar kawat (pintu biasa), gerbang baja merah (kartu LV 1), dan biru (kartu LV 2).
   - Mode 2D tetap memakai pintu geser lama.
 - **Bayangan senter**:
@@ -313,3 +315,16 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   dan sudut jalan. Kuningnya berkedip terus karena rusak, kadang korslet.
 - **Gerbang** (`StreetModel.Leaf/Post`, `Door.Build3D`): rangka, tiang beton, engsel, dan roda berupa mesh 3D. Pagar biasa memakai
   jaring kawat; gerbang merah & biru memakai pelat baja. Di atasnya ada gulungan kawat silet dan kawat duri.
+
+## Pembaruan: boss baru, gerbang geser, suara reload, night vision
+
+- **Boss zombie baru** (`Tools/art/BossHD.cs`, `make_boss.ps1`, hasil `Resources/Art/hd/v3/monsters/boss_*.png`):
+  - Model 3D yang dirender jadi 9 animasi: diam, jalan, lari, mengaum, ancang-ancang, cakar, angkat tangan, hantam, dan mati.
+  - Tiap strip punya pasangan `_glow` untuk mata, inti infeksi di dada, dan bisul. Lapisan ini menyala dalam gelap dan makin terang tiap fase.
+  - Tentakel punggung berupa pita bertekstur (`AlienLegs`). Terang senter di kulit boss dilandaikan lewat `_Knee` di `DZSpriteStand.shader`.
+- **Gerbang geser** (`Door.SlidePlan`, `Level.FindSlideCells`, `StreetModel.Leaf/Rail/Post`): daun gerbang bergeser di rel di depan tembok gedung.
+  Jalur gesernya dijaga kosong dari mobil, lampu, dan puing.
+- **Suara reload** (`Tools/audio/Foley.cs`): suara sendiri untuk tiap senjata, mengikuti gerakan tangan. Berhenti bila senjata diganti.
+  Buat ulang hanya suara ini: `make_audio.ps1 -Only reload`.
+- **Night vision** (`Core/NightVision.cs`): tombol N, statusnya di kiri bawah di samping granat. Atur terangnya di `Ambient` dan `Gain`.
+- **Lampu lalu lintas** (`StreetModel.TrafficLight`): kotak kuning tiga lampu di tiang lurus, dengan kotak penyeberangan dan tombolnya.

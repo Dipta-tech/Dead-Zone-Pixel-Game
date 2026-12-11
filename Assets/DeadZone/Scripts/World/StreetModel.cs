@@ -6,7 +6,7 @@ using MB = DeadZone.HeliModel.MB;
 namespace DeadZone
 {
     // Perabot jalan 3D yang dibangun dari kode: gerbang antar-area (rangka, jaring kawat / pelat baja, kawat silet melingkar
-    // di atasnya) dan tiang lampu lalu lintas. Ruang model sama dengan CarModel: tinggi h = -z, digambar shader DZCar.
+    // di atasnya, bergeser di rel) dan tiang lampu lalu lintas. Ruang model sama dengan CarModel: tinggi h = -z, digambar shader DZCar.
     public static class StreetModel
     {
         static Color G(int r, int g, int b, float matte = 1f) => new Color(r / 255f, g / 255f, b / 255f, matte);
@@ -18,7 +18,7 @@ namespace DeadZone
 
         public const float GateH = 1.95f, CoilR = 0.18f;
 
-        static void Box(MB b, Vector3 c, Vector3 s, Color col, float mat = 0f) => CarModel.Box(b, c, s, col, mat);
+        static void Box(MB b, Vector3 c, Vector3 s, Color col, float mat = 0f, float taper = 1f) => CarModel.Box(b, c, s, col, mat, taper);
         static void Tube(MB b, Vector3 a, Vector3 e, float r, Color col, int seg = 6, float mat = 0f) => CarModel.Cyl(b, a, e, r, r, col, seg, null, mat);
 
         // kawat tipis tanpa tutup ujung (3 sisi): ribuan batang tetap ringan
@@ -89,14 +89,15 @@ namespace DeadZone
 
         static Color Paint(DoorKind k) => k == DoorKind.Red ? G(172, 28, 22) : k == DoorKind.Blue ? G(28, 72, 176) : Galv;
 
-        // Satu daun gerbang: engsel di x = 0, memanjang ke +x sejauh len sel (mirror: ke -x).
+        // Satu daun gerbang geser: ujung luar di x = 0 (tepi bukaan), memanjang ke +x sejauh len sel (mirror: ke -x). Tipis dan tanpa
+        // penyangga menyamping supaya bisa lewat di celah antara tiang pemandu dan muka gedung.
         public static Mesh Leaf(DoorKind kind, int len, bool mirror)
         {
             int key = (int)kind * 100 + len * 2 + (mirror ? 1 : 0);
             if (cache.TryGetValue(key, out var me) && me) return me;
             var b = new MB(); float sg = mirror ? -1f : 1f; bool fence = kind == DoorKind.Auto;
             var body = Paint(kind); float bm = fence ? 0f : 1f; var dark = fence ? GalvD : Color.Lerp(body, Black, 0.5f); dark.a = 1f;
-            float x0 = 0.07f, x1 = len - 0.03f, lo = 0.12f, t = fence ? 0.075f : 0.10f, mid = fence ? 1.02f : 1.08f;
+            float x0 = -LeafTail, x1 = len - 0.02f, lo = 0.19f, t = fence ? 0.075f : 0.10f, mid = fence ? 1.02f : 1.08f;
             float X(float x) => sg * x;
             void B(float x, float y, float h, float sx, float sy, float sh, Color c, float m = 0f) => Box(b, P(X(x), y, h), new Vector3(sx, sy, sh), c, m);
             float cx = (x0 + x1) * 0.5f, w = x1 - x0;
@@ -104,22 +105,19 @@ namespace DeadZone
             // ---- rangka luar & palang tengah
             B(cx, 0f, lo, w, t, t, body, bm); B(cx, 0f, GateH, w, t, t, body, bm); B(cx, 0f, mid, w, t * 0.8f, t * 0.8f, body, bm);
             int bays = Mathf.Max(1, Mathf.RoundToInt(len / 1.5f)); float bay = w / bays;
+            foreach (int sd in new[] { -1, 1 }) B(cx, sd * 0.11f, GateH, w, 0.045f, 0.06f, body, bm); // rangka puncak kembar berpalang: pejal dilihat dari atas
+            for (float x = x0 + 0.02f; x < x1; x += 0.38f) B(x, 0f, GateH, 0.04f, 0.24f, 0.045f, dark, fence ? 0f : bm);
             for (int i = 0; i <= bays; i++)
             {
                 float x = x0 + i * bay;
                 B(x, 0f, (lo + GateH) * 0.5f, t, t * 1.05f, GateH - lo, body, bm);
-                // lengan V penahan kawat silet di puncak tiang
-                foreach (int sd in new[] { -1, 1 }) Tube(b, P(X(x), 0f, GateH), P(X(x), sd * 0.23f, GateH + 0.34f), 0.018f, GalvD, 5);
-                if (i == 0) continue;
-                // penyangga kaki depan-belakang + roda: gerbang tetap terbaca pejal dari samping
-                foreach (int sd in new[] { -1, 1 })
-                {
-                    Tube(b, P(X(x), 0f, 0.80f), P(X(x), sd * 0.50f, 0.12f), 0.026f, dark, 6);
-                    if (i == bays) CarModel.Cyl(b, P(X(x - 0.035f), sd * 0.50f, 0.09f), P(X(x + 0.035f), sd * 0.50f, 0.09f), 0.09f, 0.09f, Rubber, 12);
-                    else { Box(b, P(X(x), sd * 0.50f, 0.06f), new Vector3(0.24f, 0.24f, 0.12f), Concrete); Box(b, P(X(x), sd * 0.50f, 0.125f), new Vector3(0.18f, 0.18f, 0.012f), Yellow, 1f); }
-                }
-                Tube(b, P(X(x), -0.50f, 0.12f), P(X(x), 0.50f, 0.12f), 0.024f, dark, 6);
+                Tube(b, P(X(x), 0f, GateH), P(X(x), 0f, GateH + CoilR * 2f + 0.08f), 0.016f, GalvD, 5); // pasak penahan kawat silet
+                // roda di bawah daun, berjalan di alur rel
+                float wx = i == 0 ? x + 0.22f : i == bays ? x - 0.22f : x;
+                CarModel.Cyl(b, P(X(wx), -0.03f, WheelR + 0.02f), P(X(wx), 0.03f, WheelR + 0.02f), WheelR, WheelR, Rubber, 14, Galv);
+                foreach (int sd in new[] { -1, 1 }) B(wx, sd * 0.042f, 0.13f, 0.07f, 0.014f, 0.16f, dark);
             }
+            for (int k = 0; k < 5; k++) B(x1 - 0.012f, 0f, 0.42f + k * 0.34f, 0.03f, t * 1.15f, 0.17f, k % 2 == 0 ? Yellow : Black, 1f); // bibir depan berpita bahaya
 
             for (int i = 0; i < bays; i++)
             {
@@ -173,9 +171,9 @@ namespace DeadZone
                 else B(x1 - 0.13f, sd * (t * 0.5f + 0.07f), mid + 0.02f, 0.05f, 0.02f, 0.06f, Yellow);                                              // gembok
             }
 
-            // ---- kawat silet: gulungan besar di tengah lengan V + dua baris kawat duri di ujung lengan
+            // ---- kawat silet: gulungan besar di atas rangka + kawat duri lurus yang mengikat puncaknya
             Coil(b, Mathf.Min(X(x0), X(x1)), Mathf.Max(X(x0), X(x1)), 0f, GateH + CoilR + 0.05f, CoilR, 0.15f, key);
-            foreach (int sd in new[] { -1, 1 }) BarbedLine(b, P(X(x0), sd * 0.23f, GateH + 0.34f), P(X(x1), sd * 0.23f, GateH + 0.34f));
+            BarbedLine(b, P(X(x0), 0f, GateH + CoilR * 2f + 0.07f), P(X(x1), 0f, GateH + CoilR * 2f + 0.07f));
             CarModel.Weld(b);
             return cache[key] = Build(b, "Gate" + key);
         }
@@ -188,72 +186,102 @@ namespace DeadZone
             return me;
         }
 
-        // Tiang gerbang: pondasi beton, tiang baja berpita bahaya, engsel, topi, dan lampu tanda di puncak.
-        public static Mesh Post(DoorKind kind)
+        public const float LeafTail = 0.15f, LeafLip = 0.2f, PostBack = 0.46f;
+        const float WheelR = 0.075f;
+
+        // Rel di tanah: membentang di bukaan (0..n) dan sepanjang muka gedung di kedua sisinya, dengan penahan di ujung.
+        public static Mesh Rail(int n, int leaf)
         {
-            int key = 1000 + (int)kind;
+            int key = 3000 + n * 20 + leaf; if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); float a = -leaf + 0.02f, e = n + leaf - 0.02f, c = (a + e) * 0.5f, len = e - a;
+            Box(b, P(c, 0f, 0.006f), new Vector3(len, 0.17f, 0.012f), G(58, 60, 62, 0.8f));
+            foreach (int sd in new[] { -1, 1 }) Box(b, P(c, sd * 0.052f, 0.016f), new Vector3(len, 0.022f, 0.022f), GalvD);
+            for (float x = a + 0.3f; x < e; x += 0.8f) Box(b, P(x, 0f, 0.007f), new Vector3(0.10f, 0.26f, 0.014f), Dark);
+            foreach (float x in new[] { a + 0.04f, e - 0.04f }) for (int k = 0; k < 4; k++) Box(b, P(x, 0f, 0.05f + k * 0.1f), new Vector3(0.09f, 0.16f, 0.1f), k % 2 == 0 ? Yellow : Black, 1f);
+            CarModel.Weld(b); return cache[key] = b.Build("GateRail" + key);
+        }
+
+        // Tiang pemandu: berdiri di mulut bukaan menempel sudut gedung, di belakang jalur daun (arm = arah daun di sumbu y).
+        // Rol penjepit menahan daun tetap tegak, lampu tanda di puncak.
+        public static Mesh Post(DoorKind kind, int arm)
+        {
+            int key = 1000 + (int)kind * 2 + (arm > 0 ? 1 : 0);
             if (cache.TryGetValue(key, out var me) && me) return me;
             var b = new MB(); var body = kind == DoorKind.Auto ? GalvD : Color.Lerp(Paint(kind), Black, 0.25f); body.a = kind == DoorKind.Auto ? 0.3f : 1f; float m = kind == DoorKind.Auto ? 0f : 1f;
             const float H = 2.55f;
-            Box(b, P(0, 0, 0.13f), new Vector3(0.52f, 0.52f, 0.26f), Concrete); Box(b, P(0, 0, 0.28f), new Vector3(0.42f, 0.42f, 0.05f), Concrete);
-            Box(b, P(0, 0, 0.32f), new Vector3(0.32f, 0.32f, 0.03f), GalvD);
-            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) CarModel.Cyl(b, P(sx * 0.125f, sy * 0.125f, 0.33f), P(sx * 0.125f, sy * 0.125f, 0.37f), 0.02f, 0.016f, Galv, 6);
-            Box(b, P(0, 0, H * 0.5f + 0.15f), new Vector3(0.21f, 0.21f, H - 0.3f), body, m);
-            for (int i = 0; i < 6; i++) Box(b, P(0, 0, 0.62f + i * 0.1f), new Vector3(0.222f, 0.222f, 0.1f), i % 2 == 0 ? Yellow : Black, 1f);
-            foreach (float h in new[] { 0.42f, 1.75f }) { Box(b, P(0, 0, h), new Vector3(0.27f, 0.27f, 0.10f), Dark); CarModel.Cyl(b, P(0.0f, -0.16f, h - 0.1f), P(0.0f, -0.16f, h + 0.1f), 0.035f, 0.035f, Galv, 8); }
-            Box(b, P(0, 0, H), new Vector3(0.30f, 0.30f, 0.06f), Dark); Box(b, P(0, 0, H + 0.05f), new Vector3(0.2f, 0.2f, 0.05f), Dark);
-            CarModel.Cyl(b, P(0, 0, H + 0.07f), P(0, 0, H + 0.13f), 0.085f, 0.085f, Dark, 12);
+            Box(b, P(0, 0, 0.09f), new Vector3(0.36f, 0.36f, 0.18f), Concrete); Box(b, P(0, 0, 0.195f), new Vector3(0.28f, 0.28f, 0.03f), GalvD);
+            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) CarModel.Cyl(b, P(sx * 0.115f, sy * 0.115f, 0.2f), P(sx * 0.115f, sy * 0.115f, 0.24f), 0.016f, 0.013f, Galv, 6);
+            Box(b, P(0, 0, H * 0.5f + 0.1f), new Vector3(0.18f, 0.18f, H - 0.2f), body, m);
+            for (int i = 0; i < 6; i++) Box(b, P(0, 0, 0.62f + i * 0.1f), new Vector3(0.192f, 0.192f, 0.1f), i % 2 == 0 ? Yellow : Black, 1f);
+            foreach (float h in new[] { 0.42f, 1.72f }) // lengan rol
+            {
+                Box(b, P(0, 0, h), new Vector3(0.23f, 0.23f, 0.10f), Dark); Box(b, P(0, arm * (PostBack - 0.12f) * 0.5f, h), new Vector3(0.07f, PostBack - 0.12f, 0.06f), Dark);
+                CarModel.Cyl(b, P(0, arm * (PostBack - 0.10f), h - 0.07f), P(0, arm * (PostBack - 0.10f), h + 0.07f), 0.045f, 0.045f, Rubber, 12, Galv);
+            }
+            Box(b, P(0, -arm * 0.13f, 1.28f), new Vector3(0.15f, 0.09f, 0.28f), Dark); // kotak motor
+            Box(b, P(0, 0, H), new Vector3(0.26f, 0.26f, 0.06f), Dark); Box(b, P(0, 0, H + 0.05f), new Vector3(0.18f, 0.18f, 0.05f), Dark);
+            CarModel.Cyl(b, P(0, 0, H + 0.07f), P(0, 0, H + 0.13f), 0.08f, 0.08f, Dark, 12);
             var lc = LampColor(kind) * 1.5f; lc.a = 1f;
-            CarModel.Ball(b, P(0, 0, H + 0.17f), new Vector3(0.075f, 0.075f, 0.10f), lc, 3f, 12);
-            foreach (float a in new[] { 0f, 60f, 120f }) { var d = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad), 0f) * 0.095f; Tube(b, P(d.x, d.y, H + 0.1f), P(0, 0, H + 0.29f), 0.008f, Dark, 4); Tube(b, P(-d.x, -d.y, H + 0.1f), P(0, 0, H + 0.29f), 0.008f, Dark, 4); }
+            CarModel.Ball(b, P(0, 0, H + 0.17f), new Vector3(0.072f, 0.072f, 0.10f), lc, 3f, 12);
+            foreach (float a in new[] { 0f, 60f, 120f }) { var d = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad), 0f) * 0.09f; Tube(b, P(d.x, d.y, H + 0.1f), P(0, 0, H + 0.29f), 0.008f, Dark, 4); Tube(b, P(-d.x, -d.y, H + 0.1f), P(0, 0, H + 0.29f), 0.008f, Dark, 4); }
             CarModel.Weld(b);
-            return cache[key] = b.Build("GatePost" + (int)kind);
+            return cache[key] = b.Build("GatePost" + key);
         }
         public const float PostLampH = 2.72f;
         public static Color LampColor(DoorKind k) => k == DoorKind.Red ? new Color(1f, 0.16f, 0.1f) : k == DoorKind.Blue ? new Color(0.16f, 0.42f, 1f) : new Color(1f, 0.6f, 0.12f);
 
         // ------------------------------------------------------------ lampu lalu lintas
-        public const float PoleH = 2.75f, ArmLen = 1.55f;
-        static float ArmH(float k) => PoleH - 0.28f + 0.30f * Mathf.Sin(k * 1.45f);
-        static Mesh Pole()
+        // Bentuk klasik: tiang tegak, kotak tiga lampu berdiri di puncaknya, kotak penyeberang dan tombolnya di sisi tiang,
+        // Semua bagian menempel pada tiang, jadi mudah dikenali dari sudut kamera.
+        const float HeadH = 2.22f, LensR = 0.122f, LensV = 0.160f, LensGap = 0.375f, HeadY = -0.15f; // LensV > LensR: kamera melihat dari atas, lensa dibuat agak tinggi supaya tampak bulat
+        static readonly Color Pole0 = G(44, 60, 56, 0.45f), Body0 = G(238, 176, 22), Face = G(20, 22, 22);
+        static float LensH(int i) => HeadH + (1 - i) * LensGap;
+
+        static Mesh Pole(int side)
         {
-            const int key = 2000; if (cache.TryGetValue(key, out var me) && me) return me;
-            var b = new MB(); var steel = G(74, 80, 84, 0.45f);
-            CarModel.Cyl(b, P(0, 0, 0), P(0, 0, 0.05f), 0.2f, 0.19f, Concrete, 14);
-            CarModel.Cyl(b, P(0, 0, 0.05f), P(0, 0, 0.34f), 0.125f, 0.085f, steel, 12); CarModel.Cyl(b, P(0, 0, 0.34f), P(0, 0, PoleH), 0.062f, 0.048f, steel, 12);
-            CarModel.Ball(b, P(0, 0, PoleH + 0.01f), new Vector3(0.06f, 0.06f, 0.05f), steel);
-            for (int i = 0; i < 4; i++) CarModel.Cyl(b, P(0, 0, 0.52f + i * 0.13f), P(0, 0, 0.65f + i * 0.13f), 0.066f, 0.066f, i % 2 == 0 ? Yellow : Black, 12, null, 1f); // pita tiang
-            Vector3 q = P(0, 0, ArmH(0f)); // lengan melengkung ke atas jalan + batang penguat
-            for (int i = 1; i <= 8; i++) { float k = i / 8f; var p = P(ArmLen * k, 0, ArmH(k)); Tube(b, q, p, 0.034f, steel, 8); q = p; }
-            Tube(b, P(0, 0, PoleH - 0.62f), P(ArmLen * 0.42f, 0, ArmH(0.42f)), 0.016f, steel, 6);
-            CarModel.Cyl(b, P(0, 0, PoleH - 0.33f), P(0, 0, PoleH - 0.22f), 0.08f, 0.08f, Dark, 10); CarModel.Cyl(b, P(0, 0, PoleH - 0.67f), P(0, 0, PoleH - 0.58f), 0.075f, 0.075f, Dark, 10);
-            Box(b, P(0.11f, 0f, 1.12f), new Vector3(0.11f, 0.14f, 0.22f), Yellow, 1f); CarModel.Cyl(b, P(0.165f, 0f, 1.1f), P(0.185f, 0f, 1.1f), 0.032f, 0.028f, Galv, 10); // tombol penyeberang
-            Box(b, P(-0.15f, 0f, 1.0f), new Vector3(0.16f, 0.24f, 0.42f), steel); Box(b, P(-0.235f, 0f, 1.0f), new Vector3(0.012f, 0.2f, 0.37f), Dark);                    // panel listrik
-            CarModel.Weld(b); return cache[key] = b.Build("TrafficPole");
+            int key = 2000 + (side > 0 ? 1 : 0); if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); const float top = 3.02f;
+            CarModel.Cyl(b, P(0, 0, 0), P(0, 0, 0.06f), 0.22f, 0.21f, Concrete, 16);
+            CarModel.Cyl(b, P(0, 0, 0.06f), P(0, 0, 0.12f), 0.16f, 0.15f, Pole0, 16); CarModel.Cyl(b, P(0, 0, 0.12f), P(0, 0, 0.46f), 0.125f, 0.085f, Pole0, 16); CarModel.Cyl(b, P(0, 0, 0.46f), P(0, 0, 0.51f), 0.1f, 0.1f, Pole0, 16);
+            CarModel.Cyl(b, P(0, 0, 0.51f), P(0, 0, top), 0.06f, 0.052f, Pole0, 14); CarModel.Ball(b, P(0, 0, top + 0.03f), new Vector3(0.075f, 0.075f, 0.07f), Pole0, 0f, 14);
+            for (int i = 0; i < 2; i++) CarModel.Cyl(b, P(0, 0, 0.70f + i * 0.17f), P(0, 0, 0.78f + i * 0.17f), 0.064f, 0.064f, White, 14, null, 1f); // pita pantul
+            // tombol penyeberang + kotak orang berdiri/berjalan, di sisi jalan
+            float x = side * 0.06f;
+            Box(b, P(x, -0.07f, 1.06f), new Vector3(0.13f, 0.09f, 0.20f), Body0, 1f); CarModel.Cyl(b, P(x, -0.112f, 1.04f), P(x, -0.135f, 1.04f), 0.036f, 0.032f, Galv, 14); Box(b, P(x, -0.117f, 1.12f), new Vector3(0.09f, 0.006f, 0.035f), White, 1f);
+            x = side * 0.22f; Box(b, P(side * 0.08f, 0f, 1.36f), new Vector3(0.18f, 0.05f, 0.05f), Pole0);
+            Box(b, P(x, -0.03f, 1.36f), new Vector3(0.28f, 0.13f, 0.42f), Body0, 1f); Box(b, P(x, -0.097f, 1.36f), new Vector3(0.235f, 0.012f, 0.365f), Face, 1f);
+            var man = new Color(1.5f, 0.22f, 0.14f); // orang merah: jangan menyeberang
+            CarModel.Ball(b, P(x, -0.106f, 1.475f), new Vector3(0.028f, 0.008f, 0.037f), man, 3f, 12); Box(b, P(x, -0.106f, 1.365f), new Vector3(0.062f, 0.008f, 0.125f), man, 3f);
+            foreach (int sd in new[] { -1, 1 }) { Box(b, P(x + sd * 0.047f, -0.106f, 1.372f), new Vector3(0.018f, 0.008f, 0.115f), man, 3f); Box(b, P(x + sd * 0.018f, -0.106f, 1.25f), new Vector3(0.025f, 0.008f, 0.11f), man, 3f); }
+            CarModel.Weld(b); return cache[key] = b.Build("TrafficPole" + key);
         }
 
-        const float LensR = 0.115f, LensGap = 0.295f;
-        static float LensH(int i) => -0.10f - LensR - 0.03f - i * LensGap; // relatif titik gantung
-        // Kepala lampu: menghadap -y (ke kamera), titik gantung di (0,0,0). Merah, kuning, hijau dari atas ke bawah.
+        // Kotak tiga lampu (merah, kuning, hijau) menghadap -y, menempel di depan tiang. Titik nol = kaki tiang.
         static Mesh Head()
         {
-            const int key = 2001; if (cache.TryGetValue(key, out var me) && me) return me;
-            var b = new MB(); float top = -0.08f, hh = LensGap * 3f + 0.06f, c = top - hh * 0.5f;
-            Tube(b, P(0, 0, 0.02f), P(0, 0, top), 0.022f, Dark, 6);
-            Box(b, P(0, 0.07f, c), new Vector3(0.50f, 0.018f, hh + 0.16f), Yellow, 1f); Box(b, P(0, 0.06f, c), new Vector3(0.45f, 0.018f, hh + 0.11f), Black, 1f); // papan latar
-            Box(b, P(0, 0.02f, c), new Vector3(0.30f, 0.17f, hh), G(30, 33, 32, 0.8f), 1f);
+            const int key = 2005; if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); const float w = 0.36f, d = 0.19f; float lo = LensH(2) - 0.2f, hi = LensH(0) + 0.2f;
+            foreach (float h in new[] { lo + 0.07f, hi - 0.07f }) { Box(b, P(0, HeadY * 0.4f, h), new Vector3(0.07f, 0.14f, 0.05f), Pole0); CarModel.Cyl(b, P(0, 0, h - 0.035f), P(0, 0, h + 0.035f), 0.075f, 0.075f, Pole0, 14); }
+            for (int i = 0; i < 3; i++) // tiga modul dengan celah sambungan, sudut dibulatkan
+            {
+                float h = LensH(i), mh = LensGap - 0.014f;
+                Box(b, P(0, HeadY, h), new Vector3(w - 0.07f, d, mh), Body0, 1f); Box(b, P(0, HeadY, h), new Vector3(w, d - 0.07f, mh), Body0, 1f);
+                foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) CarModel.Cyl(b, P(sx * (w * 0.5f - 0.035f), HeadY + sy * (d * 0.5f - 0.035f), h - mh * 0.5f), P(sx * (w * 0.5f - 0.035f), HeadY + sy * (d * 0.5f - 0.035f), h + mh * 0.5f), 0.035f, 0.035f, Body0, 10, null, 1f);
+            }
+            Box(b, P(0, HeadY, HeadH), new Vector3(w - 0.05f, d - 0.03f, hi - lo - 0.03f), Face, 1f);
+            Box(b, P(0, HeadY, hi + 0.005f), new Vector3(w - 0.07f, d - 0.05f, 0.05f), Body0, 1f, 0.8f); Box(b, P(0, HeadY, lo - 0.005f), new Vector3(w - 0.09f, d - 0.06f, 0.04f), Body0, 1f);
+            float f = HeadY - d * 0.5f;
             for (int i = 0; i < 3; i++)
             {
-                float h = LensH(i);
-                var off = i == 0 ? G(92, 14, 12, 0.2f) : i == 1 ? G(112, 70, 12, 0.2f) : G(10, 66, 42, 0.2f);
-                CarModel.Cyl(b, P(0, -0.06f, h), P(0, -0.085f, h), LensR + 0.022f, LensR + 0.016f, Black, 18);
-                CarModel.Ball(b, P(0, -0.075f, h), new Vector3(LensR, 0.035f, LensR), off, 0f, 16);
-                for (int k = 0; k < 9; k++) // topi pelindung di atas tiap lampu
+                float h = LensH(i); var off = i == 0 ? G(128, 20, 16, 0.2f) : i == 1 ? G(138, 88, 14, 0.2f) : G(14, 96, 58, 0.2f);
+                CarModel.Ball(b, P(0, f - 0.002f, h), new Vector3(LensR + 0.022f, 0.02f, LensV + 0.022f), Face, 0f, 22);
+                CarModel.Ball(b, P(0, f - 0.012f, h), new Vector3(LensR, 0.03f, LensV), off, 0f, 20);
+                for (int k = 0; k < 10; k++) // topi pelindung melengkung di atas tiap lampu
                 {
-                    float a0 = Mathf.PI * (0.02f + k * 0.96f / 9f), a1 = Mathf.PI * (0.02f + (k + 1) * 0.96f / 9f), r = LensR + 0.026f;
-                    Vector3 Q(float a, float y) => P(Mathf.Cos(a) * r, y, h + Mathf.Sin(a) * r);
-                    float l0 = 0.05f + 0.07f * Mathf.Sin(a0), l1 = 0.05f + 0.07f * Mathf.Sin(a1); // pendek: kamera melihat dari atas
-                    b.Quad(Q(a0, -0.06f), Q(a1, -0.06f), Q(a1, -0.06f - l1), Q(a0, -0.06f - l0), G(22, 24, 24), false, P(Mathf.Cos((a0 + a1) * 0.5f), 0, Mathf.Sin((a0 + a1) * 0.5f)));
+                    float a0 = Mathf.PI * (0.06f + k * 0.088f), a1 = Mathf.PI * (0.06f + (k + 1) * 0.088f), r = LensR + 0.022f;
+                    Vector3 Q(float a, float y, float rr) => P(Mathf.Cos(a) * rr, y, h + Mathf.Sin(a) * (rr + LensV - LensR));
+                    float l0 = 0.02f + 0.030f * Mathf.Sin(a0), l1 = 0.02f + 0.030f * Mathf.Sin(a1); var nr = P(Mathf.Cos((a0 + a1) * 0.5f), 0, Mathf.Sin((a0 + a1) * 0.5f));
+                    b.Quad(Q(a0, f, r), Q(a1, f, r), Q(a1, f - l1, r), Q(a0, f - l0, r), Body0, false, nr); b.Quad(Q(a0, f, r - 0.012f), Q(a1, f, r - 0.012f), Q(a1, f - l1, r - 0.012f), Q(a0, f - l0, r - 0.012f), Face, false, -nr);
                 }
             }
             CarModel.Weld(b); return cache[key] = b.Build("TrafficHead");
@@ -263,32 +291,28 @@ namespace DeadZone
         {
             int key = 2010 + i; if (cache.TryGetValue(key, out var me) && me) return me;
             var b = new MB(); var col = i == 0 ? new Color(1.6f, 0.20f, 0.12f) : i == 1 ? new Color(1.9f, 1.05f, 0.14f) : new Color(0.16f, 1.6f, 0.7f);
-            CarModel.Ball(b, P(0, -0.08f, LensH(i)), new Vector3(LensR * 0.97f, 0.038f, LensR * 0.97f), col, 3f, 16);
+            CarModel.Ball(b, P(0, HeadY - 0.112f, LensH(i)), new Vector3(LensR * 0.98f, 0.034f, LensV * 0.98f), col, 3f, 20);
             return cache[key] = b.Build("TrafficLens" + i);
         }
 
-        // dir = arah lengan (ke atas jalan). Semua lampu rusak: hanya kuning yang berkedip.
+        // dir = arah jalan dari trotoar. Semua lampu rusak: hanya kuning yang berkedip. Kepala lampu selalu ke selatan (ke kamera),
+        // hanya menyerong sedikit ke arah jalan.
         public static void TrafficLight(Transform parent, Vector2 pos, Vector2 dir, int seed)
         {
             var rnd = new System.Random(seed); float R() => (float)rnd.NextDouble();
             var go = new GameObject("TrafficLight"); go.transform.SetParent(parent, false); go.transform.position = pos;
-            float yaw = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + (R() - 0.5f) * 14f;
-            var pole = CarModel.Part(go.transform, "pole", Pole(), CarModel.Mat, Order.Wall + 1); pole.localRotation = Quaternion.Euler(0, 0, yaw);
-            var ps = CarModel.Part(go.transform, "shadow", Pole(), CarModel.ShadowMat, Order.Blood + 1); ps.localRotation = pole.localRotation;
-            // kepala menghadap kamera, agak mendongak & miring (bekas tertabrak)
-            var head = new GameObject("head").transform; head.SetParent(go.transform, false); head.localPosition = pole.localRotation * P(ArmLen, 0, ArmH(1f));
-            head.localRotation = Quaternion.Euler(0f, 0f, (R() - 0.5f) * 22f) * Quaternion.Euler(36f, (R() - 0.5f) * 12f, 0f); head.localScale = Vector3.one * 1.3f;
-            // lengan menjulur ke utara melintas di depan lampunya sendiri (dilihat dari kamera): kepala dipasang berdiri di ujung lengan
-            if (dir.y > 0.5f) head.localPosition += head.localRotation * P(0f, 0f, 1.3f * (LensGap * 3f + 0.16f));
-            CarModel.Part(head, "box", Head(), CarModel.Mat, Order.Wall + 1);
-            CarModel.Part(head, "shadow", Head(), CarModel.ShadowMat, Order.Blood + 1);
+            int side = dir.x > 0.3f ? 1 : dir.x < -0.3f ? -1 : R() < 0.5f ? 1 : -1;
+            var rot = new GameObject("body").transform; rot.SetParent(go.transform, false); rot.localRotation = Quaternion.Euler(0, 0, side * (3f + R() * 6f)); rot.localScale = Vector3.one * 1.12f;
+            foreach (var me in new[] { Pole(side), Head() })
+            {
+                CarModel.Part(rot, "model", me, CarModel.Mat, Order.Wall + 1); CarModel.Part(rot, "shadow", me, CarModel.ShadowMat, Order.Blood + 1);
+            }
             var fx = go.AddComponent<TrafficSignal>();
-            for (int i = 0; i < 3; i++) { fx.lens[i] = CarModel.Part(head, "lens" + i, Lens(i), CarModel.Mat, Order.Wall + 2).GetComponent<MeshRenderer>(); fx.lensPos[i] = P(0, -0.16f, LensH(i)); }
-            var hp = head.TransformPoint(P(0, -0.12f, LensH(1)));
+            for (int i = 0; i < 3; i++) { fx.lens[i] = CarModel.Part(rot, "lens" + i, Lens(i), CarModel.Mat, Order.Wall + 2).GetComponent<MeshRenderer>(); fx.lensPos[i] = P(0, HeadY - 0.18f, LensH(i)); }
             fx.light2d = LightKit.Make("Signal", go.transform, Light2D.LightType.Point);
-            fx.light2d.transform.position = new Vector3(hp.x, hp.y - 0.35f, 0f);
+            fx.light2d.transform.position = new Vector3(pos.x, pos.y - 0.6f, 0f);
             fx.light2d.pointLightOuterRadius = 4.2f; fx.light2d.pointLightInnerRadius = 0.3f; fx.light2d.falloffIntensity = 0.6f;
-            fx.halo = Art.MakeSprite("halo", head, Art.SoftGlow, Order.Overhead, Art.Additive);
+            fx.halo = Art.MakeSprite("halo", rot, Art.SoftGlow, Order.Overhead, Art.Additive);
             fx.phase = R() * 1.1f;
             fx.Apply(1, 1f);
         }

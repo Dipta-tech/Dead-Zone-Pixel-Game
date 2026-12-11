@@ -1,4 +1,4 @@
-# DEAD ZONE - generator monster: Alien Induk (boss), tank militer rusak. (Zombie merangkak & gendut: ZombieHD.cs.)
+# DEAD ZONE - generator cipratan hijau & tank militer rusak. (Boss: make_boss.ps1 / BossHD.cs.) (Zombie merangkak & gendut: ZombieHD.cs.)
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/art/make_monsters.ps1
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -17,8 +17,6 @@ function S($cv, $dir, $name) {
     [IO.File]::WriteAllText($meta, (($tmpl -replace 'guid: \w+', "guid: $guid").Replace("`r`n", "`n").TrimEnd() + "`n"))
 }
 $mon = Out-Dir "monsters"
-foreach ($k in "idle", "roar", "wind", "attack", "jump", "run", "death") { S ([City]::Strip([Monster]::AlienSeq($k))) $mon ("alien_" + $k) }
-S ([Monster]::TentacleSeg()) $mon "tentacle"
 S ([Monster]::Gore()) $mon "gore_green"
 $city = Out-Dir "city"
 # tank militer ikut format HD v3/city (4x + gutter, filter halus)

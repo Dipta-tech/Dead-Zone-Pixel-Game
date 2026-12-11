@@ -40,6 +40,8 @@ namespace DeadZone
         }
 
         public static bool Inventory => K != null && K.tabKey.wasPressedThisFrame;
+        public static bool NextWeapon => K != null && K.qKey.wasPressedThisFrame;
+        public static bool NightVision => K != null && K.nKey.wasPressedThisFrame;
         public static bool Flashlight => K != null && K.fKey.wasPressedThisFrame;
         public static bool Map => K != null && K.mKey.wasPressedThisFrame;
         public static bool ToggleView => K != null && K.vKey.wasPressedThisFrame;

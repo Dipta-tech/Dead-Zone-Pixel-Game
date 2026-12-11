@@ -39,6 +39,7 @@ namespace DeadZone
         public FlowField bossFlow; // rintangan diperbesar 2 sel untuk badan boss yang besar
         public readonly List<Room> rooms = new List<Room>();
         public readonly List<Door> doors = new List<Door>();
+        public readonly HashSet<Vector2Int> slideCells = new HashSet<Vector2Int>(); // jalur daun gerbang geser: harus kosong
         public readonly List<SpawnVent> vents = new List<SpawnVent>();
         public readonly List<Keycard> keycards = new List<Keycard>();
         public readonly List<Crate> crates = new List<Crate>();
@@ -118,7 +119,7 @@ namespace DeadZone
                 rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
             BuildTiles();
-            if (City) CityBuilder.PlaceProps(this, transform);
+            if (City) { FindSlideCells(); CityBuilder.PlaceProps(this, transform); }
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
@@ -442,6 +443,20 @@ namespace DeadZone
             }
         }
 
+        void FindSlideCells()
+        {
+            var strip = new List<Vector2Int>();
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                {
+                    char c = grid[x, y]; if ((c != 'D' && c != 'R' && c != 'B') || At(x - 1, y) == c || At(x, y - 1) == c) continue;
+                    bool vertical = At(x, y + 1) == c; var cells = new List<Vector2Int>();
+                    for (int i = 0; At(x + (vertical ? 0 : i), y + (vertical ? i : 0)) == c; i++) cells.Add(new Vector2Int(x + (vertical ? 0 : i), y + (vertical ? i : 0)));
+                    if (Door.SlidePlan(this, cells, vertical, out _, out _, strip)) slideCells.UnionWith(strip);
+                    else Debug.LogWarning("[DeadZone] Gerbang tanpa ruang geser di " + cells[0]);
+                }
+        }
+
         Door MakeDoor(Transform parent, int x, int y, char c, bool[,] done)
         {
             bool vertical = At(x, y + 1) == c;
@@ -454,7 +469,7 @@ namespace DeadZone
                 if (vertical) cy++; else cx++;
             }
             var kind = c == 'R' ? DoorKind.Red : c == 'B' ? DoorKind.Blue : DoorKind.Auto;
-            return Door.Create(parent, cells, vertical, kind);
+            return Door.Create(this, parent, cells, vertical, kind);
         }
 
         // ---------------------------------------------------------- flow field

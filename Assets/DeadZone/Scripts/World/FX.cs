@@ -12,7 +12,7 @@ namespace DeadZone
         internal static void ResetStatics() { I = null; beam = null; }
         Transform root;
 
-        class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector2 vel; public float drag; }
+        class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector3 vel; public float drag; }
         class Tracer { public SpriteRenderer sr; public float t, life; public Color c; }
         class Flash { public Light2D l; public float t, life, intensity; }
         class Shell { public bool air; public SpriteRenderer sr; public Vector2 vel; public float spin, t; public float z, vz; public Vector2 pos; }
@@ -45,7 +45,7 @@ namespace DeadZone
 
         // ------------------------------------------------------------ animasi
         public SpriteRenderer Anim(string sheet, Vector2 pos, float angle = 0f, float fps = 20f, int order = Order.Fx,
-            Material mat = null, float scale = 1f, Color? color = null, Vector2 vel = default, float drag = 0f)
+            Material mat = null, float scale = 1f, Color? color = null, Vector2 vel = default, float drag = 0f, float velZ = 0f)
         {
             OneShot s = shotPool.Count > 0 ? shotPool.Pop() : NewShot();
             s.sr.gameObject.SetActive(true);
@@ -57,7 +57,7 @@ namespace DeadZone
             var frames = Art.Frames(sheet);
             s.anim.Play(frames, fps, false, true);
             s.life = frames.Length / fps;
-            s.vel = vel; s.drag = drag;
+            s.vel = new Vector3(vel.x, vel.y, velZ); s.drag = drag;
             shots.Add(s);
             return s.sr;
         }
@@ -216,9 +216,9 @@ namespace DeadZone
             {
                 var s = shots[i];
                 s.life -= dt;
-                if (s.vel != Vector2.zero)
+                if (s.vel != Vector3.zero)
                 {
-                    s.sr.transform.position += (Vector3)(s.vel * dt);
+                    s.sr.transform.position += s.vel * dt;
                     s.vel *= Mathf.Exp(-s.drag * dt);
                 }
                 if (s.life <= 0) { s.sr.gameObject.SetActive(false); shots.RemoveAt(i); shotPool.Push(s); }

@@ -129,6 +129,12 @@ namespace DeadZone
             src.Play();
         }
 
+        // hentikan suara yang sedang diputar dengan awalan nama ini
+        public void Stop(string prefix)
+        {
+            foreach (var s in pool) if (s.isPlaying && s.clip && s.clip.name.StartsWith(prefix)) s.Stop();
+        }
+
         public void PlayMusic(string key, bool withCombatLayer = false, float fade = 0.8f)
         {
             if (curMusic == key) return;

@@ -83,7 +83,6 @@ namespace DeadZone
             var facW = new Tile[5][]; var facN = new Tile[5][]; var glow = new Tile[5][];
             for (int p = 0; p < 5; p++) { facW[p] = Tiles("v3/city/facade" + p, true); facN[p] = Tiles("v3/city/facade" + p, false); glow[p] = Tiles("v3/city/glow" + p, false); }
             var cornice = Tiles("v3/city/cornice", false)[0];
-            var gate = Tiles("v3/city/gate", false);
             var barrier = Tiles("v3/city/barrier", true);
             var decor = Tiles("v3/city/decor", false);
             var shadows = Array.ConvertAll(Art.Frames("shadow"), s => Level.T(s, false));
@@ -169,10 +168,7 @@ namespace DeadZone
                     if (c == '%') { int m = 0; if (lv.At(x, y + 1) == '%') m |= 1; if (lv.At(x + 1, y) == '%') m |= 2; if (lv.At(x, y - 1) == '%') m |= 4; if (lv.At(x - 1, y) == '%') m |= 8; coverTM.SetTile(p, barrier[m]); continue; }
                     if (IsDoor(c))
                     {
-                        trackTM.SetTile(p, gate[0]);
-                        bool vertical = lv.At(x, y + 1) == c || lv.At(x, y - 1) == c;
-                        if (vertical) trackTM.SetTransformMatrix(p, Matrix4x4.Rotate(Quaternion.Euler(0, 0, 90)));
-                        continue;
+                        continue; // rel gerbang geser digambar Door (StreetModel.Rail)
                     }
                     bool n = Bld(x, y + 1) || lv.At(x, y + 1) == '%';
                     bool w = Bld(x - 1, y) || lv.At(x - 1, y) == '%';
@@ -349,7 +345,7 @@ namespace DeadZone
             for (int i = x - 1; i < x + w + 1; i++)
                 for (int j = y - 1; j < y + h + 1; j++)
                 {
-                    if (!InG(i, j) || lv.grid[i, j] != '.') return false;
+                    if (!InG(i, j) || lv.grid[i, j] != '.' || lv.slideCells.Contains(new Vector2Int(i, j))) return false;
                     bool fp = i >= x && i < x + w && j >= y && j < y + h;
                     if (fp && !allowSide && side[i, j]) return false;
                 }
@@ -597,7 +593,7 @@ namespace DeadZone
             for (int x = 0; x < W; x++)
                 for (int y = 0; y < H; y++)
                 {
-                    if (!side[x, y] || lv.grid[x, y] != '.' || NearDoor(x, y, 2)) continue;
+                    if (!side[x, y] || lv.grid[x, y] != '.' || NearDoor(x, y, 2) || lv.slideCells.Contains(new Vector2Int(x, y))) continue;
                     // ---- lampu jalan: lengan menjulur dari sisi gedung ke arah jalan
                     float rot = float.NaN;
                     if (Bld(x, y + 1) && Road(x, y - 1) && (x + Hs(y, 1, seed) % 7) % 7 == 0) rot = 180f;
@@ -636,14 +632,20 @@ namespace DeadZone
                 }
         }
 
+        static bool NearSlide(int x, int y)
+        {
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (lv.slideCells.Contains(new Vector2Int(x + dx, y + dy))) return true;
+            return false;
+        }
+
         // Lampu lalu lintas 3D (rusak, kuning berkedip) di sudut trotoar: dua di tiap penyeberangan dekat gerbang, menyilang,
-        // ditambah beberapa di sudut jalan lain. Lengannya selalu menjulur ke atas jalan.
+        // ditambah beberapa di sudut jalan lain. Berdiri di tepi trotoar, kotak penyeberangnya di sisi jalan.
         static void TrafficLights(Transform root, HashSet<Vector2Int> lamps, int seed)
         {
             var spots = new List<Vector2Int>();
             for (int x = 1; x < W - 1; x++)
                 for (int y = 1; y < H - 1; y++)
-                    if (side[x, y] && lv.grid[x, y] == '.' && !NearDoor(x, y, 1) && (Road(x, y + 1) || Road(x + 1, y) || Road(x, y - 1) || Road(x - 1, y))) spots.Add(new Vector2Int(x, y));
+                    if (side[x, y] && lv.grid[x, y] == '.' && !NearDoor(x, y, 1) && !NearSlide(x, y) && (Road(x, y + 1) || Road(x + 1, y) || Road(x, y - 1) || Road(x - 1, y))) spots.Add(new Vector2Int(x, y));
             var done = new List<Vector2Int>();
             bool Free(Vector2Int p, int gap)
             {
@@ -653,7 +655,7 @@ namespace DeadZone
             }
             void Put(Vector2Int p, Vector2 to)
             {
-                // lengan ke arah jalan yang paling searah dengan 'to'
+                // sisi jalan yang paling searah dengan 'to'
                 Vector2 best = Vector2.zero; float bs = -9f;
                 foreach (var d in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
                     if (Road(p.x + d.x, p.y + d.y)) { float s = Vector2.Dot(d, to.normalized); if (s > bs) { bs = s; best = d; } }
@@ -667,13 +669,13 @@ namespace DeadZone
                 foreach (var q in new[] { new Vector2(1, 1), new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1) })
                 {
                     if (put >= 2) break;
-                    var want = c + al * (q.x * half) + ac * (q.y * 3.2f); float bd = 3.2f; Vector2Int bp = default;
+                    var want = c + al * (q.x * half) + ac * (q.y * 3.2f); const float reach = 4.6f; float bd = reach; Vector2Int bp = default; // sisi jalur geser gerbang: digeser ke ujungnya
                     foreach (var p in spots)
                     {
                         var v = new Vector2(p.x + 0.5f, p.y + 0.5f); float dd = (v - want).magnitude;
                         if (dd < bd && Vector2.Dot(v - c, ac) * q.y > 1f && Free(p, 4)) { bd = dd; bp = p; }
                     }
-                    if (bd < 3.2f) { Put(bp, c + ac * (q.y * 3.2f) - new Vector2(bp.x + 0.5f, bp.y + 0.5f)); put++; }
+                    if (bd < reach) { Put(bp, c + ac * (q.y * 3.2f) - new Vector2(bp.x + 0.5f, bp.y + 0.5f)); put++; }
                 }
             }
             foreach (var p in spots)

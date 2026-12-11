@@ -15,6 +15,7 @@ namespace DeadZone
         SoldierRig rig; // badan, kepala, kaki, kedua tangan & senjata (lihat SoldierRig.cs)
         Light2D torch, spill, aura;
         bool torchOn = true;
+        NightVision nightVision;
         float torchAng, torchVel, walkPh, batteryT = 25f, batteryFlick, torchOut = 1f;
 
         public float hp, maxHp, armor, armorCap;
@@ -66,6 +67,7 @@ namespace DeadZone
 
         void Setup()
         {
+            nightVision = gameObject.AddComponent<NightVision>();
             rb = gameObject.AddComponent<Rigidbody2D>();
             rb.gravityScale = 0; rb.freezeRotation = true;
             rb.interpolation = RigidbodyInterpolation2D.Interpolate;
@@ -166,6 +168,7 @@ namespace DeadZone
             if (k >= 0 && k < WeaponCount) Equip((WeaponId)k);
             float sc = Controls.Scroll;
             if (Mathf.Abs(sc) > 0.1f) CycleWeapon(sc > 0 ? -1 : 1);
+            if (Controls.NextWeapon) CycleWeapon(1); // Q: senjata berikutnya yang dimiliki
 
             // reload
             if (Controls.Reload) StartReload();
@@ -226,6 +229,8 @@ namespace DeadZone
             rig.motion.aiming = !(sprinting && lowerT > 0.45f); // lari: senjata diturunkan, terangkat lagi saat menembak
             rig.Tick(dt, aimPoint, rb.linearVelocity, Reloading ? ReloadProgress : -1f, 0f);
 
+            if (Controls.NightVision) nightVision.Toggle(); // N
+
             // senter: F nyala/mati
             if (Controls.Flashlight)
             {
@@ -279,9 +284,10 @@ namespace DeadZone
             }
             k *= 0.98f + Mathf.PerlinNoise(Time.time * 3f, 7f) * 0.04f;
             float on = torchOn ? k : 0f;
-            torch.intensity = TorchPower * on;
-            spill.intensity = SpillPower * on;
-            torch.volumeIntensity = HazePower * on;
+            float dim = 1f - 0.72f * NightVision.K; // penguat cahaya sudah menerangkan: senter diredam supaya tidak silau
+            torch.intensity = TorchPower * on * dim;
+            spill.intensity = SpillPower * on * dim;
+            torch.volumeIntensity = HazePower * on * dim;
             aura.intensity = torchOn ? 1.35f : 0.5f; aura.transform.position = Vector2.Lerp(body, lens, 0.45f); // cukup terang agar badan & senjata di tangan terbaca
             float beam = 3.4f;
             if (torchOn)
@@ -323,6 +329,7 @@ namespace DeadZone
             if (w == cur || !Run.Owns(w)) return false;
             cur = w;
             switchT = Balance.SwitchTime;
+            if (reloadT > 0) AudioManager.I.Stop("sfx_reload_"); // ganti senjata membatalkan isi ulang
             reloadT = 0; autoReloadT = -1;
             rig.Equip(w);
             AudioManager.I.Play("sfx_weapon_switch", 0.7f);
@@ -337,7 +344,7 @@ namespace DeadZone
             reloadDur = w.reload / Run.ReloadDiv;
             reloadT = reloadDur;
             autoReloadT = -1;
-            AudioManager.I.Play("sfx_reload_" + w.Fx, 0.8f, 0.02f, null, w.reload / reloadDur);
+            AudioManager.I.Play("sfx_reload_" + w.key, 1f, 0.015f, null, w.reload / reloadDur);
         }
 
         void FinishReload()
@@ -502,7 +509,7 @@ namespace DeadZone
             rig.Die();
             AudioManager.I.Play("sfx_player_death");
             FX.I.BloodSplat(transform.position, true);
-            torch.intensity = 0.3f; spill.intensity = 0.1f; torchOn = false; Shader.SetGlobalVector(TorchPos, Vector4.zero);
+            torch.intensity = 0.3f; spill.intensity = 0.1f; torchOn = false; nightVision.TurnOff(); Shader.SetGlobalVector(TorchPos, Vector4.zero);
             Mission.I.PlayerDied();
         }
 

@@ -1,9 +1,10 @@
 # DEAD ZONE - generate ulang SFX & musik (asli dicadangkan di Tools/audio_original).
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/audio/make_audio.ps1
+# Hanya suara isi ulang: tambahkan -Only reload
+param([string]$Only = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$src = Get-Content -Raw (Join-Path $PSScriptRoot 'Synth.cs')
-Add-Type -TypeDefinition $src -Language CSharp
+Add-Type -Path (Join-Path $PSScriptRoot 'Synth.cs'), (Join-Path $PSScriptRoot 'Foley.cs')
 $out = Join-Path $root 'Assets/DeadZone/Resources/Audio'
 $sr = [Synth]::SR
 
@@ -12,6 +13,17 @@ function W($name, $data) {
     [Synth]::Save($p, $data, $sr)
     Write-Host ('  ' + $name + '  ' + [Math]::Round($data.Length / $sr, 2) + ' s')
 }
+
+Write-Host 'Isi ulang...'
+W 'sfx_reload_pistol' ([Synth]::ReloadPistol())
+W 'sfx_reload_rifle' ([Synth]::ReloadRifle())
+W 'sfx_reload_smg' ([Synth]::ReloadSmg())
+W 'sfx_reload_shotgun' ([Synth]::ReloadShotgun())
+W 'sfx_reload_sniper' ([Synth]::ReloadSniper())
+W 'sfx_gate_slide' ([Synth]::GateSlide())
+W 'sfx_nv_on' ([Synth]::NightVisionOn())
+W 'sfx_nv_off' ([Synth]::NightVisionOff())
+if ($Only -eq 'reload') { return }
 
 Write-Host 'Zombie...'
 for ($i = 1; $i -le 3; $i++) { W ('sfx_walker_groan_' + $i) ([Synth]::Groan($i - 1)) }
