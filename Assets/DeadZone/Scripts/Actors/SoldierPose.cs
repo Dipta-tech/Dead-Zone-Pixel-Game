@@ -13,8 +13,8 @@ namespace DeadZone
         static SoldierLook Tan(string n) { return new SoldierLook { name = n, w = 115, h = 212, foot = 57, ppu = 140, nearX = 27, nearY = 54, farX = 91, farY = 57, hipX = 58, hipY = 108, neckX = 64, neckY = 42, upper = 31.8f, fore = 26f, armK = 1f }; }
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
-        // 0 RAKA (pistol), 1 DIMAS (shotgun), 2 YOGA (rifle), 3 BAYU (sniper)
-        public static readonly SoldierLook[] Survivors = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3") };
+        // 0 RAKA (pistol), 1 DIMAS (shotgun), 2 YOGA (rifle), 3 BAYU (sniper), 4 SERSAN BIMA (M60, Tools/art/make_rambo.ps1)
+        public static readonly SoldierLook[] Survivors = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3"), Tan("surv_4") };
     }
 
     // Titik genggam tiap senjata, dalam unit relatif ke genggaman utama (x = searah laras, y = ke atas).
@@ -24,7 +24,7 @@ namespace DeadZone
         public float scale = 0.92f; // ukuran di tangan (ikon & pickup tidak berubah)
         public int reload;      // 0 = ganti magasin, 1 = isi selongsong satu-satu (shotgun)
         public float action;    // lama gerakan pompa / baut setelah menembak (detik), 0 = tidak ada
-        // urutan = WeaponId: pistol, shotgun, rifle, smg, sniper
+        // urutan = WeaponId: pistol, shotgun, rifle, smg, sniper, m60, scar
         public static readonly GunHold[] All =
         {
             new GunHold { hold = 0.31f, barrelY = 0.125f, foreX = 0.015f, foreY = -0.045f, magX = -0.03f, magY = -0.16f, kick = 0.05f, rise = 9f, scale = 0.72f },
@@ -32,6 +32,8 @@ namespace DeadZone
             new GunHold { hold = 0.17f, barrelY = 0.143f, foreX = 0.40f, foreY = 0.065f, magX = 0.25f, magY = -0.07f, kick = 0.035f, rise = 2.2f },
             new GunHold { hold = 0.21f, barrelY = 0.125f, foreX = 0.36f, foreY = 0.055f, magX = 0.24f, magY = -0.09f, kick = 0.025f, rise = 1.8f, scale = 0.86f },
             new GunHold { hold = 0.17f, barrelY = 0.107f, foreX = 0.37f, foreY = 0.04f, magX = 0.21f, magY = -0.01f, kick = 0.13f, rise = 9f, action = 0.62f },
+            new GunHold { hold = 0.15f, barrelY = 0.163f, foreX = 0.40f, foreY = 0.08f, magX = 0.19f, magY = -0.09f, kick = 0.045f, rise = 2.6f, scale = 0.95f },
+            new GunHold { hold = 0.17f, barrelY = 0.154f, foreX = 0.40f, foreY = 0.09f, magX = 0.183f, magY = -0.05f, kick = 0.032f, rise = 1.7f, scale = 0.9f },
         };
     }
 
@@ -60,6 +62,8 @@ namespace DeadZone
         // ---- keluaran
         public P torso, head, farU, farF, farH, gun, mag, nearU, nearF, nearH;
         public bool behind;          // senjata di belakang badan (membidik ke atas)
+        public bool rear;            // tampak belakang: badan & kepala memakai gambar punggung (menjauhi kamera)
+        public float fs = 1f;        // senjata memendek ke arah laras saat menunjuk menjauhi kamera
         public bool magOn;
         public float pivotX, pivotY; // sumbu laras: garis bidik selalu melewati titik ini
 
@@ -82,16 +86,19 @@ namespace DeadZone
         {
             Pivot(k, out pivotX, out pivotY);
             float walk = Cl(move, 0, 1), run = Cl(move - 1f, 0, 1);
+            rear = wave < 0.3f && toss < 0f && aim > (rear ? 33f : 41f); // histeresis: tidak berkedip di batas sudut
             // ---- badan: condong ikut bidikan, naik-turun tiap langkah, napas saat diam
             float up = aim / 90f;
             float bob = walk * (0.016f + 0.012f * run) * Cos(2 * phase) + (1 - walk) * 0.006f * Sin(time * 2.1f);
             float lean = -up * 5f - 2f - run * 7f - walk * 1.5f + walk * Sin(phase) * 1.3f + kick * g.rise * 0.35f + hurt * 7f + (1 - walk) * Sin(time * 2.1f - 0.6f) * 0.5f;
             if (wave > 0) lean += Sin(time * 5f) * 2f * wave;
             float hx = (k.hipX - k.foot) / k.ppu, hy = (k.h - k.hipY) / k.ppu;
+            if (rear) lean = lean * 0.35f + Cl(60f - aim, -28f, 26f) * -0.10f; // punggung tetap tegak
             torso.x = hx; torso.y = hy + bob; torso.a = lean; torso.s = 1;
             float nkx, nky; OnTorso(k, k.neckX, k.neckY, out nkx, out nky);
             head.x = nkx; head.y = nky; head.s = 1;
             head.a = lean * 0.35f + Cl(aim * L(0.12f, 0.30f, ready), -13, 17) - (1 - ready) * 4f + (1 - walk) * Sin(time * 0.7f) * 1.5f * (1 - ready) + hurt * 8f;
+            if (rear) head.a = lean * 0.5f + Cl(aim - 70f, -35f, 18f) * 0.09f + walk * Sin(phase) * 0.8f; // dilihat dari belakang: kepala tidak mendongak ke samping
             if (reload >= 0) head.a -= 9f * Sm(0.02f, 0.15f, reload) * (1 - Sm(0.8f, 0.97f, reload)); // melirik magasin
 
             // ---- senjata
@@ -114,10 +121,11 @@ namespace DeadZone
             a += walk * Sin(phase * 2 + 0.6f) * (0.7f + run * 1.6f) + (1 - walk) * Sin(time * 2.1f - 1f) * 0.5f;
             dropY += bob * 0.9f + walk * Sin(phase + 0.4f) * 0.005f;
             hold -= kick * g.kick;
-            float dx = Cos(a * D2R), dy = Sin(a * D2R), gs = g.scale, barrelY = g.barrelY * gs, magX = g.magX * gs, magY = g.magY * gs;
+            fs = 1f - 0.24f * Sm(35f, 85f, a);
+            float dx = Cos(a * D2R), dy = Sin(a * D2R), gs = g.scale, barrelY = g.barrelY * gs, magX = g.magX * gs * fs, magY = g.magY * gs;
             float px = pivotX - TorsoShift(lean), py = pivotY + dropY;
             gun.x = px + dx * hold + dy * barrelY; gun.y = py + dy * hold - dx * barrelY; gun.a = a; gun.s = gs;
-            behind = a > 40f && wave < 0.5f;
+            behind = rear || a > 40f && wave < 0.5f;
 
             // ---- tangan kanan (dekat) di genggaman; baut sniper ditarik setelah menembak
             float nhx = gun.x, nhy = gun.y;
@@ -125,7 +133,7 @@ namespace DeadZone
             nearH.x = nhx; nearH.y = nhy; nearH.a = a; nearH.s = 1;
 
             // ---- tangan kiri (jauh): penyangga laras, magasin, pompa, granat, melambai
-            float fx = g.foreX * gs, fy = g.foreY * gs, slide = 0;
+            float fx = g.foreX * gs * fs, fy = g.foreY * gs, slide = 0;
             if (g.reload == 1 && cyc > 0) slide = -0.11f * cyc;                    // pompa shotgun
             float hxL = gun.x + dx * (fx + slide) - dy * fy, hyL = gun.y + dy * (fx + slide) + dx * fy, hA = a;
             mag.x = gun.x + dx * slide; mag.y = gun.y + dy * slide; mag.a = a; mag.s = gs; magOn = true;
@@ -176,6 +184,21 @@ namespace DeadZone
             float nSx, nSy; OnTorso(k, k.nearX, k.nearY, out nSx, out nSy);
             Arm(k, nSx, nSy, ref nearU, ref nearF, ref nearH, -1f);
             Arm(k, farSx, farSy, ref farU, ref farF, ref farH, toss >= 0 || wave > 0.3f ? 1f : -1f);
+            if (rear) // dari belakang: kedua siku turun di sisi badan, lengan bawah tertutup punggung
+            {
+                Elbow(k, ref nearU, ref nearF, nearH, -112f, 1f);
+                Elbow(k, ref farU, ref farF, farH, -62f, Sm(52f, 78f, aim));
+            }
+        }
+
+        static void Elbow(SoldierLook k, ref P u, ref P f, P hand, float deg, float t)
+        {
+            if (t <= 0f) return;
+            float d = deg - u.a; while (d > 180f) d -= 360f; while (d < -180f) d += 360f;
+            u.a += d * t; u.s = L(u.s, 0.9f, t);
+            float l1 = k.upper / k.ppu * k.armK * u.s, l2 = k.fore / k.ppu * k.armK + 0.045f;
+            f.x = u.x + Cos(u.a * D2R) * l1; f.y = u.y + Sin(u.a * D2R) * l1;
+            f.a = (float)Math.Atan2(hand.y - f.y, hand.x - f.x) / D2R; f.s = Cl(Dist(f.x, f.y, hand.x, hand.y) / l2, 0.6f, 1.5f);
         }
 
         static float TorsoShift(float lean) { return Sin(lean * D2R) * 0.28f; }

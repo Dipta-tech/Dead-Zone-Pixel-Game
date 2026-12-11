@@ -66,6 +66,44 @@ public static class Soldier
         if (d.tint != null) for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) if (Cv.A(f.p[x + y * d.w]) > 0) f.p[x + y * d.w] = d.tint(f.p[x + y * d.w], x, y);
         return f;
     }
+    // figur tampak belakang: hanya badan & kepala yang dipakai, jadi cukup dipotong dari lembar lalu dibersihkan
+    public static Cv BackFigure(Cv sheet, SoldierDef d)
+    {
+        var f = new Cv(d.w, d.h);
+        for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) { uint c = sheet.Get(x + d.ox, y + d.oy); f.p[x + y * d.w] = y > d.torsoBottom + 6 || Cv.A(c) < 130 ? 0 : Cv.WithA(c, 255); }
+        Islands(f, 60);
+        if (d.tint != null) for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) if (Cv.A(f.p[x + y * d.w]) > 0) f.p[x + y * d.w] = d.tint(f.p[x + y * d.w], x, y);
+        return f;
+    }
+    // poligon dalam koordinat lembar -> koordinat figur
+    static double[] Rel(int ox, int oy, params double[] p) { for (int i = 0; i < p.Length; i += 2) { p[i] -= ox; p[i + 1] -= oy; } return p; }
+    // ukuran kanvas & letak pinggang sama dengan figur depannya, jadi sendi (SoldierLook) tetap berlaku.
+    // Pangkal bahu dibiarkan menempel di badan; lengan bawahnya dibuang (diganti ruas lengan rangka).
+    public static SoldierDef BackDef(string n)
+    {
+        var a = Def(n); int ox, oy;
+        if (n == "hero")
+        {
+            ox = 356; oy = 242;
+            return new SoldierDef { name = n, ox = ox, oy = oy, w = a.w, h = a.h, neckY = 24, torsoBottom = 110, legsTop = 100,
+                head = Rel(ox, oy, 394, 238, 436, 238, 436, 270, 431, 276, 415, 276, 411, 271, 404, 270, 399, 265, 395, 260),
+                armN = Rel(ox, oy, 350, 326, 369, 326, 371, 334, 379, 336, 383, 345, 381, 358, 374, 380, 350, 380),
+                armF = Rel(ox, oy, 426, 322, 434, 318, 444, 309, 462, 300, 462, 400, 436, 400, 432, 350) };
+        }
+        if (n == "surv_1" || n == "surv_3")
+        {
+            ox = 340; oy = 14;
+            return new SoldierDef { name = n, ox = ox, oy = oy, w = a.w, h = a.h, neckY = 26, torsoBottom = 116, legsTop = 104, tint = a.tint,
+                head = Rel(ox, oy, 374, 8, 426, 8, 426, 32, 419, 44, 412, 51, 405, 48, 398, 46, 389, 45, 381, 39, 375, 33),
+                armN = Rel(ox, oy, 300, 0, 301, 0, 301, 1),
+                armF = Rel(ox, oy, 400, 100, 412, 99, 424, 92, 440, 84, 470, 140, 408, 142) };
+        }
+        ox = 130; oy = 245;
+        return new SoldierDef { name = n, ox = ox, oy = oy, w = a.w, h = a.h, neckY = 32, torsoBottom = 118, legsTop = 108, tint = a.tint, cut = Rel(ox, oy, 200, 230, 245, 230, 245, 284, 208, 284, 208, 264, 200, 258),
+            head = Rel(ox, oy, 168, 256, 199, 256, 203, 270, 207, 274, 207, 281, 198, 283, 190, 286, 180, 285, 174, 279, 168, 276),
+            armN = Rel(ox, oy, 100, 302, 134, 302, 141, 309, 147, 312, 146, 330, 143, 346, 141, 378, 100, 400),
+            armF = Rel(ox, oy, 206, 326, 214, 322, 222, 314, 240, 310, 240, 390, 216, 390, 211, 345) };
+    }
     // buang serpihan piksel lepas
     static void Islands(Cv f, int min)
     {

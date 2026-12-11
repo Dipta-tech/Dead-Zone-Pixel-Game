@@ -112,7 +112,7 @@ namespace DeadZone
                             { char n = lv.At(x + dx, y + dy); if (n != '#' && n != ' ') nearFloor = true; }
                         col = nearFloor ? edge : bld;
                     }
-                    else if (ch == '%') col = cover;
+                    else if (ch == '%' || ch == 'f') col = cover;
                     else if (ch == 'R') col = new Color32(220, 60, 50, 255);
                     else if (ch == 'B') col = new Color32(60, 110, 230, 255);
                     else if (ch == 'D') col = new Color32(170, 170, 170, 255);

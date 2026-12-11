@@ -226,6 +226,8 @@ namespace DeadZone
             { 'P', "111/101/111/100/100" }, { 'O', "111/101/101/101/111" }, { 'L', "100/100/100/100/111" }, { 'I', "111/010/010/010/111" }, { 'S', "111/100/111/001/111" },
             { 'A', "010/101/111/101/101" }, { 'M', "10001/11011/10101/10001/10001" }, { 'B', "110/101/110/101/110" }, { 'U', "101/101/101/101/111" }, { 'N', "1001/1101/1011/1001/1001" },
             { 'T', "111/010/010/010/010" }, { 'X', "101/101/010/101/101" }, { 'K', "101/101/110/101/101" }, { 'E', "111/100/110/100/111" }, { 'H', "101/101/111/101/101" }, { ' ', "00/00/00/00/00" }, { 'W', "10001/10001/10101/11011/10001" },
+            { 'R', "110/101/110/101/101" }, { 'V', "101/101/101/101/010" }, { 'C', "111/100/100/100/111" }, { 'D', "110/101/101/101/110" }, { 'G', "111/100/101/101/111" }, { 'F', "111/100/110/100/100" }, { 'Y', "101/101/010/010/010" },
+            { '0', "111/101/101/101/111" }, { '3', "111/001/111/001/111" }, { '4', "101/101/111/001/001" }, { '5', "111/100/111/001/111" }, { '6', "111/100/111/101/111" },
         };
 
         // tulisan kotak-kotak di bidang datar: c = tengah, r = arah kanan pembaca, u = arah atas
@@ -654,6 +656,35 @@ namespace DeadZone
             var v = parent.GetComponent<CarView>(); if (!v) v = parent.gameObject.AddComponent<CarView>();
             v.Add(body);
             return go;
+        }
+
+        // Mobil polisi hancur terbakar (World/MassacreModel.cs): depan & atap hangus dengan batas tak beraturan, kaca pecah semua,
+        // bodi penyok; buntut dan tulisan POLISI masih terbaca.
+        public static GameObject CreateWreck(Transform parent, Vector2 pos, float rot, int seed)
+        {
+            var go = Create(parent, "PoliceWreck", Police, pos, rot, seed % 2 == 0);
+            var body = go.transform.Find("body"); body.GetComponent<MeshFilter>().sharedMesh = PoliceWreck(seed % 3, seed % 2 == 0);
+            body.localRotation = Quaternion.Euler(seed % 2 == 0 ? 3.5f : -3f, seed % 3 == 0 ? 2.2f : -1.2f, 0f); // ban habis terbakar: bodi ambles sebelah
+            return go;
+        }
+        static Mesh PoliceWreck(int kind, bool hoodUp)
+        {
+            int key = 1000 + kind * 2 + (hoodUp ? 1 : 0); if (cache.TryGetValue(key, out var me) && me) return me;
+            var src = Get(Police, hoodUp); var v = src.vertices; var n = src.normals; var c = src.colors; var uv = src.uv; float s = kind * 17.3f;
+            for (int i = 0; i < v.Length; i++)
+            {
+                var p = v[i]; float h = -p.z, a = Mathf.PerlinNoise(p.x * 1.7f + s, p.y * 1.7f + h * 1.4f + s) - 0.5f, d = Mathf.PerlinNoise(p.x * 4.3f + s, h * 4f + p.y + s) - 0.5f;
+                bool glass = uv[i].x > 1.5f && uv[i].x < 2.5f, lamp = uv[i].x > 2.5f;
+                float soot = 0.62f * p.x + 0.9f * (h - 0.55f) + 1.5f * a + 0.5f * d + 0.12f;
+                if (glass) { uv[i] = new Vector2(0f, 1f); c[i] = new Color(0.012f, 0.012f, 0.014f, 1f); }
+                else if (lamp) { uv[i] = new Vector2(0f, soot > 0f ? 1f : 0f); var q = c[i] * 0.22f; q.a = 1f; c[i] = q; }
+                else { uv[i].y = soot > 0f ? 1f : 0f; if (soot <= 0f) { float k = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(1f + soot * 2.2f)); var q = c[i]; c[i] = new Color(q.r * k, q.g * k, q.b * k, q.a); } }
+                float dent = Mathf.Clamp01(h * 2f - 0.4f); p += new Vector3(d * 0.06f, a * 0.16f, a * 0.16f) * dent; // penyok
+                if (h > 0.8f) p.z += 0.10f * (h - 0.8f) / 0.2f * (0.6f + a);                                                  // atap melesak
+                v[i] = p;
+            }
+            me = new Mesh { name = "PoliceWreck" + key, indexFormat = src.indexFormat }; me.SetVertices(v); me.SetNormals(n); me.SetColors(c); me.SetUVs(0, uv); me.SetTriangles(src.triangles, 0); me.bounds = src.bounds;
+            return cache[key] = me;
         }
     }
 

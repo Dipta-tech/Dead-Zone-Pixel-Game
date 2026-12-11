@@ -9,6 +9,8 @@ Shader "DeadZone/Heli"
         _TopTex("Cat atas", 2D) = "white" {}
         _Flash("Kilat senjata", Vector) = (0,0,0,0)
         _Fade("Terang", Float) = 1
+        _Burn("Bangkai terbakar", Float) = 0
+        _NoiseTex("Noise (R kasar, G halus, B lembut)", 2D) = "gray" {}
     }
     SubShader
     {
@@ -45,9 +47,11 @@ Shader "DeadZone/Heli"
 
             TEXTURE2D(_SideTex); SAMPLER(sampler_SideTex);
             TEXTURE2D(_TopTex);  SAMPLER(sampler_TopTex);
+            TEXTURE2D(_NoiseTex); SAMPLER(sampler_NoiseTex);
             CBUFFER_START(UnityPerMaterial)
                 float4 _Flash;
                 float _Fade;
+                float _Burn;
             CBUFFER_END
 
             Varyings vert(Attributes v)
@@ -81,6 +85,24 @@ Shader "DeadZone/Heli"
                     glass = saturate(1 - abs(p.a - 0.502) * 8);
                     glow = saturate(1 - abs(p.a - 0.784) * 8);
                 }
+                half3 ember = 0;
+                if (_Burn > 0.5)
+                {
+                    // jelaga menjalar dari mesin & kabin (tengah) ke arah hidung dan ekor; cat yang tersisa kusam, tepi lukanya karat dan masih membara
+                    float3 p = i.posOS; float h = -p.z;
+                    half3 a = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, float2(p.x + p.y * 0.35, p.y * 0.8 + h) * 0.21).rgb;
+                    half3 b = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, float2(p.x - p.y * 0.2, p.y + h * 0.9) * 0.63).rgb;
+                    half soot = saturate(0.80 - abs(p.x + 0.5) * 0.36 + (h - 1.2) * 0.22) + (a.r - 0.5) * 1.6 + (b.g - 0.5) * 0.35;
+                    half black = smoothstep(0.30, 0.52, soot), edge = black * (1 - smoothstep(0.52, 0.72, soot));
+                    half3 steel = lerp(half3(0.020, 0.019, 0.019), half3(0.052, 0.047, 0.045), b.g);
+                    steel = lerp(steel, half3(0.125, 0.052, 0.024), smoothstep(0.48, 0.74, b.r * 0.6 + a.b * 0.4) * 0.75);
+                    albedo = lerp(albedo * lerp(0.95, 0.60, a.g), steel, black);
+                    albedo = lerp(albedo, half3(0.15, 0.058, 0.022), edge * 0.6);
+                    if (glass > 0.5) { albedo = half3(0.008, 0.008, 0.010); if (b.r > 0.46) glass = 0; } // kaca pecah
+                    glow = 0; metal *= 1 - 0.8 * black;
+                    half pulse = 0.65 + 0.35 * sin(_Time.y * 2.3 + a.b * 14.0);
+                    ember = half3(1.0, 0.24, 0.035) * smoothstep(0.66, 0.78, b.g * 0.65 + b.r * 0.35) * black * smoothstep(2.6, 0.4, abs(p.x + 0.6)) * pulse * 0.7;
+                }
                 float3 V = normalize(_WorldSpaceCameraPos.xyz - i.posWS);
                 float3 N = normalize(i.nWS);
                 if (dot(N, V) < 0) N = -N;
@@ -102,7 +124,7 @@ Shader "DeadZone/Heli"
                 half fres = pow(1 - saturate(dot(N, V)), 3);
                 half spec = pow(saturate(dot(N, H)), lerp(18, 90, glass)) * lerp(0.10 + 0.35 * metal, 1.1, glass);
                 c += half3(0.65, 0.78, 1.0) * spec + half3(0.16, 0.22, 0.32) * fres * (0.35 + glass);
-                c += albedo * glow * 0.9;
+                c += albedo * glow * 0.9 + ember;
                 return half4(c * _Fade, 1);
             }
             ENDHLSL

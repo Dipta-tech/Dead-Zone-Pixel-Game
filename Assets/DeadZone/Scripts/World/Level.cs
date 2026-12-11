@@ -7,7 +7,7 @@ using UnityEngine.Tilemaps;
 namespace DeadZone
 {
     [Serializable] public class RoomJson { public string id, name; public int x, y, w, h; }
-    [Serializable] public class AmbushJson { public string id, room; public int walkers, runners, tanks; }
+    [Serializable] public class AmbushJson { public string id, room; public int walkers, runners, tanks, alive; }
     [Serializable] public class ObjectiveJson { public string type, param, text, target; }
     [Serializable]
     public class LevelJson
@@ -50,6 +50,9 @@ namespace DeadZone
         public Player player;
         public Vector2 start;
         public Light2D globalLight;
+        public Rect camp; // kamp survivor (petak 'f'); lebar 0 = tidak ada
+        public Rect massacre; // zona pembantaian (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
+        Vector2? sergeantSpot;
         Tilemap floorTM, shadowTM, decorTM, wallTM, coverTM, trackTM;
         float flowTimer;
         bool flowDirty = true;
@@ -109,6 +112,7 @@ namespace DeadZone
                             char o;
                             if (full) o = c;
                             else if (door) o = (vert ? sx == 0 : sy == 0) ? c : '.';
+                            else if (c == 'f') o = sy == S - 1 ? c : '.';
                             else o = sx == 0 && sy == 0 ? c : '.';
                             grid[rx * S + sx, ry * S + sy] = o;
                         }
@@ -119,7 +123,7 @@ namespace DeadZone
                 rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
             BuildTiles();
-            if (City) { FindSlideCells(); CityBuilder.PlaceProps(this, transform); }
+            if (City) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); }
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
@@ -144,7 +148,7 @@ namespace DeadZone
         // Semua misi memakai tema kota hancur (aset v3). Set false untuk kembali ke tema fasilitas lama.
         public static readonly bool City = true;
 
-        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C' || c == 'c'; // 'c' = mobil/puing kota
+        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C' || c == 'c' || c == 'f'; // 'c' = mobil/puing kota, 'f' = pagar kawat kamp
         public char At(int x, int y) => x < 0 || y < 0 || x >= W || y >= H ? ' ' : grid[x, y];
         public static Vector2 Center(int x, int y) => new Vector2(x + 0.5f, y + 0.5f);
         public static Vector2Int Cell(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
@@ -296,11 +300,14 @@ namespace DeadZone
                         case '+': Pickup.Create(ents, pos, PickupKind.Health, 0, false); break;
                         case 'a': Pickup.Create(ents, pos, PickupKind.Ammo, 0, false); break;
                         case 'v': Pickup.Create(ents, pos, PickupKind.Armor, 0, false); break;
-                        case 'w': Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
+                        case 'G': Pickup.CreateWeapon(ents, pos, WeaponId.M60, false); break;
+                        case 'g': Pickup.CreateWeapon(ents, pos, WeaponId.Scar, false); break;
+                        case 'w': Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && At(x + 1, y + 1) == '.' && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
                         case 'q': Enemy.Spawn(Balance.Runner, pos, false); break;
                         case 'T': Enemy.Spawn(Balance.Tank, pos, false); break;
                         case 'M': bossPos = pos; break;
                         case 'H': survivorSpots.Add(pos); break;
+                        case 'J': sergeantSpot = pos; break; // prajurit M60 di ujung zona pembantaian
                         case 'D':
                         case 'R':
                         case 'B':
@@ -342,6 +349,7 @@ namespace DeadZone
             if (City) SpawnHorde();
             player = Player.Create(transform, start);
             for (int i = 0; i < survivorSpots.Count; i++) Survivor.Create(ents, survivorSpots[i], i);
+            if (sergeantSpot.HasValue) Survivor.Create(ents, sergeantSpot.Value, Survivor.Sergeant);
         }
 
         // Item acak di lantai ruangan (berbeda tiap main): medkit, amunisi, armor, granat,
@@ -418,7 +426,7 @@ namespace DeadZone
                     if (grid[x, y] != '.') continue;
                     var c = Center(x, y);
                     var r = RoomAt(c);
-                    if (r == null || r == bossR || Vector2.Distance(c, start) < 16f) continue;
+                    if (r == null || r == bossR || camp.Contains(c) || (massacre.Contains(c) && c.x < massacre.xMin + CampModel.SafeU + 4f) || Vector2.Distance(c, start) < 16f) continue;
                     cells.Add(c);
                 }
             var used = new List<Vector2>();

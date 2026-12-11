@@ -26,7 +26,7 @@ Dir-Meta (Join-Path $Art "hd")
 $seed = 500
 # strip frame persegi (tinggi = sisi frame)
 $strips = @()
-$strips += Get-ChildItem (Join-Path $Art "v3") -Filter "*.png" | Where-Object { $_.Name -match '^(hero_|survivor|zs_)' } | ForEach-Object { "v3\" + $_.Name }
+$strips += Get-ChildItem (Join-Path $Art "v3") -Filter "*.png" | Where-Object { $_.Name -match '^(hero_|survivor)' } | ForEach-Object { "v3\" + $_.Name }
 $strips += Get-ChildItem (Join-Path $Art "v3\monsters") -Filter "*.png" | ForEach-Object { "v3\monsters\" + $_.Name }
 $strips += Get-ChildItem (Join-Path $Art "v2") -Filter "*.png" | Where-Object { $_.Name -match '^z(walker|runner|tank)_' } | ForEach-Object { "v2\" + $_.Name }
 foreach ($rel in $strips) {
@@ -67,7 +67,6 @@ Save-At ([HD]::Pack1([PropsHD]::OilDrum($true), $false)) "v3\city\oildrum1.png";
 for ($k = 0; $k -lt 3; $k++) { Save-At ([HD]::Pack1([PropsHD]::GatePanel($k), $false)) "v3\city\gate3d_$k.png" }
 Save-At ([HD]::Pack1([PropsHD]::GatePost(), $false)) "v3\city\gate3d_post.png"; Write-Host "  gate3d (native HD)"
 "Selesai: $script:n gambar HD"
-# animasi jalan zombie dibuat dari pose HD di atas
-& (Join-Path $here "make_zombie_walk.ps1")
+# zombie (zs_*) tidak lagi di-upscale: dirender 3D oleh make_zombies.ps1
 # 5 senjata digambar langsung HD
 & (Join-Path $here "make_guns.ps1")

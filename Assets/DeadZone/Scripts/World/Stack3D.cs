@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -83,13 +84,13 @@ namespace DeadZone
         }
 
         // Tilemap rendah (barrier beton): salinan tilemap ditumpuk ke atas tanpa collider.
-        public static void StackTilemap(Tilemap src, float height, int layersCount)
+        public static List<Renderer> StackTilemap(Tilemap src, float height, int layersCount)
         {
-            if (!src) return;
+            var all = new List<Renderer>(); if (!src) return all;
             var b = src.cellBounds;
             var tiles = src.GetTilesBlock(b);
             var srcR = src.GetComponent<TilemapRenderer>();
-            int order = srcR ? srcR.sortingOrder : 0;
+            int order = srcR ? srcR.sortingOrder : 0; if (srcR) all.Add(srcR);
             src.color = new Color(0.5f, 0.5f, 0.5f, 1f);
             for (int i = 1; i < layersCount; i++)
             {
@@ -104,8 +105,9 @@ namespace DeadZone
                         if (src.HasTile(p)) tm.SetTransformMatrix(p, src.GetTransformMatrix(p));
                     }
                 float s = i == layersCount - 1 ? 1f : Mathf.Lerp(0.55f, 0.88f, k);
-                tm.color = new Color(s, s, s, 1f);
+                tm.color = new Color(s, s, s, 1f); all.Add(tm.GetComponent<TilemapRenderer>());
             }
+            return all;
         }
     }
 }

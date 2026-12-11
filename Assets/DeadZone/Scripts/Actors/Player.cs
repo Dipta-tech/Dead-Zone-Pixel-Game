@@ -120,7 +120,7 @@ namespace DeadZone
                 if (w == WeaponId.Pistol) reserve[i] = Mathf.Max(reserve[i], Balance.Weapons[i].startReserve); // tiap misi minimal 200
             }
             cur = WeaponId.Pistol;
-            foreach (var w in new[] { WeaponId.Rifle, WeaponId.Smg, WeaponId.Shotgun, WeaponId.Sniper })
+            foreach (var w in new[] { WeaponId.Scar, WeaponId.Rifle, WeaponId.M60, WeaponId.Smg, WeaponId.Shotgun, WeaponId.Sniper })
                 if (run.Owns(w)) { cur = w; break; }
             rig.Equip(cur);
             laser = LaserSight.Create(transform);
@@ -434,7 +434,7 @@ namespace DeadZone
                     }
                     break;
                 }
-                FX.I.Line(tip, end, w.tracer, w.pellets > 1 ? 0.6f / 16f : (w.pierce > 1 ? 1.6f : 1f) / 16f, w.pellets > 1 ? 0.05f : (w.pierce > 1 ? 0.12f : 0.06f));
+                FX.I.Line(tip, end, w.tracer, w.pellets > 1 ? 0.6f / 16f : (w.pierce > 2 ? 1.6f : w.pierce > 1 ? 1.2f : 1f) / 16f, w.pellets > 1 ? 0.05f : (w.pierce > 2 ? 0.12f : 0.06f));
             }
             Mission.I.shotsFired++;
             if (anyHit) Mission.I.shotsHit++;

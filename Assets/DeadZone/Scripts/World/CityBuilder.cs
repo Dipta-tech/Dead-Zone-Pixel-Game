@@ -23,7 +23,7 @@ namespace DeadZone
         static bool[,] facTop;
         static int[,] facFrame, facPal;
         static readonly List<Vector2Int> special = new List<Vector2Int>();
-        internal static void ResetStatics() { lv = null; special.Clear(); policeLights = 0; floorLen.Clear(); Has3D = false; }
+        internal static void ResetStatics() { lv = null; special.Clear(); policeLights = 0; Has3D = false; }
 
         public static readonly Color[] NeonCol = {
             new Color(1f, 0.24f, 0.67f), new Color(0.24f, 0.9f, 1f), new Color(1f, 0.82f, 0.24f), new Color(1f, 0.27f, 0.2f),
@@ -188,9 +188,9 @@ namespace DeadZone
                 }
 
             Markings(markTM, marks);
-            Stack3D.StackTilemap(coverTM, 0.42f, 7); // barrier beton bertinggi
+            var cover = Stack3D.StackTilemap(coverTM, 0.42f, 7); // barrier beton bertinggi
             BuildingShadows(gridT.parent);
-            Build3D(gridT.parent, seed, new Renderer[] { wallTM.GetComponent<TilemapRenderer>(), roofTM.GetComponent<TilemapRenderer>(), topTM.GetComponent<TilemapRenderer>(), rpropTM.GetComponent<TilemapRenderer>(), glowTM.GetComponent<TilemapRenderer>() });
+            Build3D(gridT.parent, seed, new Renderer[] { wallTM.GetComponent<TilemapRenderer>(), roofTM.GetComponent<TilemapRenderer>(), topTM.GetComponent<TilemapRenderer>(), rpropTM.GetComponent<TilemapRenderer>(), glowTM.GetComponent<TilemapRenderer>() }, cover);
         }
 
         // --------------------------------------------------------- marka jalan
@@ -349,6 +349,8 @@ namespace DeadZone
                     bool fp = i >= x && i < x + w && j >= y && j < y + h;
                     if (fp && !allowSide && side[i, j]) return false;
                 }
+            if (lv.camp.width > 1f && x < lv.camp.xMax + 1 && x + w > lv.camp.xMin - 1 && y < lv.camp.yMax && y + h > lv.camp.yMin - 3) return false; // kamp survivor & jalan masuknya
+            if (lv.massacre.width > 1f && x < lv.massacre.xMin + 84f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
             foreach (var s in special)
             {
                 int dx = Mathf.Max(x - s.x, 0, s.x - (x + w - 1)), dy = Mathf.Max(y - s.y, 0, s.y - (y + h - 1));
@@ -417,7 +419,7 @@ namespace DeadZone
             // ---- helikopter jatuh di ruas jalan terbesar (bukan titik awal / arena boss)
             foreach (var r in rooms)
             {
-                if (r.id == bossRoom || r.interior.Contains(new Vector2(start.x + 0.5f, start.y + 0.5f))) continue;
+                if (r.id == bossRoom || r.id == "R9" || r.interior.Contains(new Vector2(start.x + 0.5f, start.y + 0.5f))) continue;
                 bool placed = false;
                 for (int t = 0; t < 60 && !placed; t++)
                 {
@@ -535,7 +537,7 @@ namespace DeadZone
         }
 
         static int policeLights;
-        static void PoliceLights(Transform car, Vector2 pos, Vector2 fwd)
+        internal static void PoliceLights(Transform car, Vector2 pos, Vector2 fwd)
         {
             var side = new Vector2(-fwd.y, fwd.x) * 0.24f;
             var roof = Vector3.back * (CarModel.Size(CarModel.Police).z + 0.17f);
@@ -623,7 +625,7 @@ namespace DeadZone
                     int i = Hs(x, y, seed + 21) % NeonCol.Length;
                     var s = Art.MakeSprite("Neon", root, Art.Image("v3/city/neon" + i, 32f, new Vector2(0.5f, 0.5f)), Order.Wall + 3, Art.Unlit);
                     s.transform.position = new Vector2(x + 0.5f, y + 0.84f);
-                    FacadeMount.Attach(s.transform, new Vector2(x + 0.5f, y), 0.84f);
+                    if (Has3D) { s.gameObject.AddComponent<Only2D>(); x += 3; continue; }
                     var l = LightKit.Make("NeonLight", s.transform, Light2D.LightType.Point);
                     l.transform.localPosition = new Vector3(0, -0.4f, 0);
                     l.color = NeonCol[i]; l.pointLightOuterRadius = 2.8f; l.pointLightInnerRadius = 0.3f; l.falloffIntensity = 0.55f;

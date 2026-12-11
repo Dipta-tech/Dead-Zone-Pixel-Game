@@ -2,15 +2,15 @@
  "id": 1,
  "name": "GERBANG KARANTINA",
  "theme": "facility",
- "briefing": "KOTA JATUH. CARI KARTU AKSES LV 1 DI CORRIDOR A, SELAMATKAN 4 SURVIVOR BERSENJATA, AMBIL KARTU AKSES LV 2 DI CORRIDOR B, KALAHKAN BOSS ZOMBIE DI CORRIDOR C, LALU SURVIVE 60 SECOND SAMPAI HELIKOPTER MENJEMPUT.",
+ "briefing": "KOTA JATUH. SELAMATKAN SURVIVOR, TEROBOS ZONA PEMBANTAIAN, KALAHKAN BOSS ZOMBIE, LALU BERTAHAN SAMPAI HELIKOPTER MENJEMPUT.",
  "width": 104,
- "height": 48,
+ "height": 68,
  "rooms": [
   {
    "id": "R1",
    "name": "POS JAGA",
    "x": 2,
-   "y": 30,
+   "y": 50,
    "w": 18,
    "h": 14
   },
@@ -18,7 +18,7 @@
    "id": "R2",
    "name": "PERSIMPANGAN",
    "x": 26,
-   "y": 28,
+   "y": 48,
    "w": 22,
    "h": 18
   },
@@ -26,7 +26,7 @@
    "id": "R3",
    "name": "CORRIDOR B - GUDANG LOGISTIK",
    "x": 54,
-   "y": 2,
+   "y": 22,
    "w": 24,
    "h": 20
   },
@@ -34,7 +34,7 @@
    "id": "R4",
    "name": "RUANG KEAMANAN",
    "x": 54,
-   "y": 28,
+   "y": 48,
    "w": 24,
    "h": 18
   },
@@ -42,7 +42,7 @@
    "id": "R5",
    "name": "CORRIDOR C",
    "x": 26,
-   "y": 2,
+   "y": 22,
    "w": 22,
    "h": 20
   },
@@ -50,7 +50,7 @@
    "id": "R6",
    "name": "LANDASAN HELIKOPTER",
    "x": 2,
-   "y": 4,
+   "y": 24,
    "w": 18,
    "h": 16
   },
@@ -58,7 +58,7 @@
    "id": "R7",
    "name": "CORRIDOR A - GUDANG SENJATA",
    "x": 84,
-   "y": 28,
+   "y": 48,
    "w": 18,
    "h": 18
   },
@@ -66,18 +66,27 @@
    "id": "R8",
    "name": "CORRIDOR SURVIVOR",
    "x": 84,
-   "y": 2,
+   "y": 22,
    "w": 18,
    "h": 20
+  },
+  {
+   "id": "R9",
+   "name": "CORRIDOR B - ZONA PEMBANTAIAN",
+   "x": 18,
+   "y": 2,
+   "w": 60,
+   "h": 14
   }
  ],
  "ambush": [
   {
    "id": "A1",
    "room": "R3",
-   "walkers": 8,
-   "runners": 4,
-   "tanks": 1
+   "walkers": 14,
+   "runners": 9,
+   "tanks": 2,
+   "alive": 22
   },
   {
    "id": "A2",
@@ -103,7 +112,7 @@
   {
    "type": "key",
    "param": "blue",
-   "text": "AMBIL KARTU AKSES LV2 DI CORRIDOR B",
+   "text": "AMBIL KARTU AKSES LV2 DI UJUNG CORRIDOR B",
    "target": ""
   },
   {

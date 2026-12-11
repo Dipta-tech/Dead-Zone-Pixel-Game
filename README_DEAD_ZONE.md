@@ -83,7 +83,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
   Skrip ini juga menggambar karakter pemain (`hero_*`) dan menulis `.meta` (filter Point, tanpa kompresi).
 - Karakter tampil berdiri (gaya 3/4) dan menghadap kiri/kanan; senjata dipegang dan berputar ke kursor.
 - Senjata: Pistol, Shotgun, Rifle (beli di Armory), SMG dan Sniper (hanya ditemukan di peta/peti/drop Tank).
-- TAB membuka inventory (game dijeda). Tombol 1-5 ganti senjata.
+- TAB membuka inventory (game dijeda). Tombol 1-7 ganti senjata.
 - Item acak di peta setiap misi: medkit, medkit besar, armor, amunisi, granat, dan 1-2 senjata.
 
 ## Aset v3: tema "Retro City Hancur"
@@ -132,7 +132,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 
 ## Update: lorong, survivor, Alien Induk, audio baru, kamera 3D
 - **Misi 1 diperluas** (cadangan peta lama di `Tools/levels_original/`): CORRIDOR A (timur) berisi kartu akses LV1 (merah) ->
-  membuka CORRIDOR SURVIVOR (pintu merah) -> 4 survivor ikut -> kartu LV2 (biru) di CORRIDOR B -> pintu biru ke
+  membuka CORRIDOR SURVIVOR (pintu merah) -> 4 survivor ikut -> kartu LV2 (biru) di ujung CORRIDOR B, yaitu zona pembantaian -> pintu biru ke
   CORRIDOR TERAKHIR (boss) -> landasan helikopter. Karakter peta baru: `H` = survivor.
 - **Objektif bernomor** di kiri atas di bawah bar HP/armor: selesai = hijau (V), aktif = kuning berkedip (>), berikutnya = abu-abu.
 - **4 survivor** (`Actors/Survivor.cs`) tidak bisa mati, ikut formasi, menembak sendiri: RAKA pistol, DIMAS shotgun,
@@ -168,7 +168,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 
 Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 
-- **Gedung 3D** (`World/CityBuilder3D.cs`, shader `Resources/Shaders/DZBuilding3D.shader`):
+- **Gedung 3D** (`World/CityBuilder3D.cs`, shader `Resources/Shaders/DZFacade3D.shader`, gedungnya diperbarui, lihat pembaruan terakhir):
   - Setiap blok gedung jadi mesh berisi fasad, atap, dan dinding samping (ada perspektif saat kamera bergeser).
   - Gedung menulis depth, jadi zombie atau karakter di belakang gedung ikut tertutup.
   - Gedung yang menghalangi pemain dilubangi dengan pola dither supaya pemain tetap terlihat.
@@ -211,7 +211,7 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 
 ## Update: animasi zombie, gerbang pagar 3D, bayangan senter
 
-- **Animasi jalan zombie** (`Tools/art/Walk.cs`, `Tools/art/make_zombie_walk.ps1`):
+- **Animasi jalan zombie** (sudah diganti zombie 3D, lihat pembaruan terakhir):
   - Semua 31 skin zombie biasa, runner, dan tank sekarang punya siklus jalan 12 frame. Kaki melangkah bergantian, badan naik-turun.
   - Dibuat otomatis dari pose tunggal: kaki dipisah lewat celah di antara kaki, lalu diayun dari pinggul.
   - Hasil: `Resources/Art/hd/v3/zs_*_walk.png`.
@@ -222,14 +222,14 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   - Mode 2D tetap memakai pintu geser lama.
 - **Bayangan senter**:
   - Sumber senter di mode 3D sekarang di posisi badan pemain (sebelumnya ±0,9 unit di depan kaki, bisa masuk ke tembok).
-  - Fasad, dinding samping, dan atap gedung 3D mengambil cahaya dari titik tanahnya sendiri (shader `DZBuilding3D`, UV2).
+  - Fasad, dinding samping, dan atap gedung 3D mengambil cahaya dari titik tanahnya sendiri (shader `DZFacade3D`, UV2).
   - Karakter memakai shader `DZSpriteStand`, jadi cahaya diambil di tanah di bawah tiap piksel. Mobil, peti, dan gerbang mengambil cahaya tepat di bawahnya.
   - Caster bayangan gedung digabung dan sedikit ditumpuk supaya tidak ada garis cahaya bocor.
   - Atap tidak ikut tersorot senter dari jalan.
 
 ## Update: animasi zombie lengkap, peti 3D, item drop jelas
 
-- **Zombie** (`Tools/art/Walk.cs`, `Tools/art/make_zombie_walk.ps1`):
+- **Zombie** (sudah diganti zombie 3D, lihat pembaruan terakhir):
   - 31 skin punya 3 animasi: `_walk` (16 frame, lutut menekuk dan tangan berayun), `_idle` (20 frame, bernapas), `_attack` (8 frame, ancang-ancang lalu mencakar).
   - Skin yang kakinya rapat tidak dipotong; kaki belakang memakai salinan yang digelapkan.
   - Sprite v2 lama tidak lagi dicampur dengan skin v3.
@@ -288,9 +288,8 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 ## Pembaruan: gerak zombie, lobi hidup, dan CONTINUE
 
 - **Semua zombie melangkah**: zombie gendut dan merangkak digambar ulang HD dengan anggota badan terpisah
-  (`Tools/art/ZombieHD.cs`, 16 frame jalan, 20 diam, 8 serang). Zombie jongkok dan tank memakai `Walk.Stomp`
+  (16 frame jalan, 20 diam, 8 serang; sekarang sudah diganti zombie 3D). Zombie jongkok dan tank memakai `Walk.Stomp`
   (kaki bergantian diangkat, badan condong, tangan berayun). Serpihan gambar yang melayang dibuang (`Walk.Clean`).
-  Buat ulang: `powershell -ExecutionPolicy Bypass -File Tools/art/make_zombie_walk.ps1`.
 - **Lobi**: zombie memakai animasi yang sama dengan di dalam game, rupa dan jenisnya acak tiap muncul, punya bayangan,
   mencakar saat sampai di depan tentara, dan roboh / meletus saat mati. Gambarnya dimuat di latar belakang.
 - **CONTINUE** selalu ada: belum ada save = pesan "BELUM ADA SAVE"; save misi 1 = ke armory; chapter 1 sudah tamat =
@@ -328,3 +327,37 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   Buat ulang hanya suara ini: `make_audio.ps1 -Only reload`.
 - **Night vision** (`Core/NightVision.cs`): tombol N, statusnya di kiri bawah di samping granat. Atur terangnya di `Ambient` dan `Gain`.
 - **Lampu lalu lintas** (`StreetModel.TrafficLight`): kotak kuning tiga lampu di tiang lurus, dengan kotak penyeberangan dan tombolnya.
+
+## Pembaruan: kota 3D, kamp survivor, M60 & SCAR-L, zombie 3D
+
+- **Gedung kota 3D** (`Tools/art/CityRT.cs`, `CityKit.cs`, `CityShops.cs`, `CityRoofs.cs`, `make_buildings.ps1`, hasil `Resources/Art/hd/v3/bld/`):
+  - 20 bangunan rusak: supermarket, kedai ramen, apotek, kafe, bank, laundry, arkade, toko senjata, hotel, apartemen, toko roti, burger,
+    bengkel, kantor kaca, klinik, gedung terbakar, minimarket, gang, bioskop, dan tukang cukur.
+  - Tiap bangunan adalah model 3D yang di-ray-trace: bayangan, cahaya lampu, kaca pecah, dan isi toko. Alpha gambarnya menyimpan kedalaman,
+    jadi etalase, papan nama, dan AC bergeser sesuai sudut kamera (shader `DZFacade3D`). `*_e.png` = lampu dan neon yang menyala sendiri.
+  - `World/CityBuilder3D.cs` membagi tiap deretan menjadi bangunan yang berbeda-beda, tinggi 1-3 lantai. Atapnya berisi AC, tangki air, panel surya,
+    kebun, antena, dan atap runtuh. Di jalan utara-selatan ada kanopi dan papan neon yang menjorok.
+  - Buat ulang semua: `powershell -ExecutionPolicy Bypass -File Tools/art/make_buildings.ps1` (sekitar 20 menit), atau satu saja: `-Only ramen`.
+    Menambah toko: tulis fungsinya di `CityShops.cs`, daftarkan di `Names` dan `Make`. Lebarnya 3-8 sel.
+- **Rintangan jalan 3D** (`Tools/art/CityBlocks.cs`, gambar `rin_<lebar>x<dalam>_<n>`): petak `%` di peta sekarang menjadi blokade beton, karung pasir,
+  puing runtuhan, pipa gorong-gorong, peti militer, atau hesco (tembok kamp). Kedalamannya dihitung per piksel, jadi karakter di belakangnya tertutup benar.
+- **Zombie 3D** (`Tools/art/ZombieSDF.cs`, `make_zombies.ps1`): semua zombie digambar ulang sebagai model 3D yang dirender per frame.
+  12 walker, 6 runner, 4 tank, 2 bloater, 3 crawler, masing-masing `_walk` 16, `_idle` 16, `_attack` 8, dan `_dead` 1 frame.
+  Menambah penampilan: isi `ZombieSDF.Cast`, jalankan skripnya, lalu naikkan angka di `Enemy.SkinCount`.
+- **Kamp survivor** (`World/CampModel.cs`): pagar kawat berduri, gerbang, karung pasir, tiga tenda, api unggun, jemuran, dan lampu gantung.
+  Pagar memakai layer 13: menahan badan, tetapi peluru dan pandangan tembus.
+- **Gelombang menuju kartu LV 2** (`EscortHorde` di `CampModel.cs`): setelah survivor diselamatkan, zombie terus berdatangan sampai ruang kartu.
+  Atur di `Balance.EscortBurst / EscortAlive / EscortTotal`.
+- **Zona pembantaian** (`World/MassacreModel.cs`, ruangan `R9` di peta, di utara gudang logistik CORRIDOR B):
+  - Urutannya dari timur ke barat: gerombolan zombie (`MassacreHorde`, atur di `Balance.MassacreBurst / MassacreAlive / MassacreTotal`), lalu
+    ladang mayat warga sipil, 5 mobil polisi terbakar, dan bangkai helikopter, lalu kawat silet dan karung pasir, lalu pos militer.
+  - Pos militer berisi 3 truk suplai, 4 tenda, api unggun, peti suplai, peti senjata M60, dan kartu akses LV 2.
+  - Bangkai helikopter memakai mesh dan cat helikopter penyelamat (`HeliModel.Body`), dipotong ekornya dan dibakar lewat `_Burn` di shader `DZHeli`.
+    Mobil polisinya dari `CarModel.CreateWreck`.
+  - Mayat warga = `korban_0..7.png`, dibuat ulang dengan `make_zombies.ps1 -Only korban`.
+  - Posisi semua benda ada di tabel paling atas `MassacreModel.cs`, dalam petak dari sudut barat daya ruangan.
+- **Sersan Bima** (karakter `J` di peta, `Survivor.Sergeant`): prajurit M60 yang menembaki zombie dari balik karung pasir lalu ikut saat dihampiri.
+  Gambarnya `rig/surv_4_*.png`, dibuat `Tools/art/make_rambo.ps1`.
+- **Senjata baru**: M60 (tombol 6, 100 peluru, menembus 2 zombie) dan SCAR-L (tombol 7) sebelum kamp. M60 hanya ada di ujung zona pembantaian,
+  tidak keluar dari peti, zombie, atau item acak. Damage sniper naik menjadi 150.
+- **Tampak belakang** hero dan survivor (`rig/*_torsob.png`, `*_headb.png`): kepala dan badan terlihat dari belakang saat membidik ke atas.

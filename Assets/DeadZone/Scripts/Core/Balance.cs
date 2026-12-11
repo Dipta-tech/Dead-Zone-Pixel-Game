@@ -3,7 +3,7 @@ using UnityEngine;
 namespace DeadZone
 {
     // Semua angka gameplay dari GDD v4.0 (Bab 12–18). Ubah angka di sini untuk balancing.
-    public enum WeaponId { Pistol = 0, Shotgun = 1, Rifle = 2, Smg = 3, Sniper = 4 }
+    public enum WeaponId { Pistol = 0, Shotgun = 1, Rifle = 2, Smg = 3, Sniper = 4, M60 = 5, Scar = 6 }
 
     public class WeaponDef
     {
@@ -80,12 +80,24 @@ namespace DeadZone
                 shellKind = 0, muzzleFrames = 2, muzzleSize = 0.8f,
                 gripPivot = new Vector2(0.343f, 0.404f), muzzlePx = new Vector2(32, 7), lampPx = new Vector2(28.0f, 1.1f), pickupAmmo = 70,
                 desc = "13 TEMBAKAN/DTK. RINGAN TAPI KURANG AKURAT." },
-            new WeaponDef { id = WeaponId.Sniper, name = "SNIPER", key = "sniper", fx = "shotgun", auto = false, damage = 95, pellets = 1, rate = 0.9f, mag = 5,
+            new WeaponDef { id = WeaponId.Sniper, name = "SNIPER", key = "sniper", fx = "shotgun", auto = false, damage = 150, pellets = 1, rate = 0.9f, mag = 5,
                 startReserve = 15, maxReserve = 120, reload = 2.4f, range = 26, spread = 0.3f, knock = 0.6f,
                 shakeAmp = 0.14f, shakeTime = 0.12f, kickPx = 3, tracer = new Color(0.75f, 0.95f, 1f), lightTime = 0.08f,
                 shellKind = 2, muzzleFrames = 3, muzzleSize = 1.2f,
                 gripPivot = new Vector2(0.273f, 0.225f), muzzlePx = new Vector2(44, 6), lampPx = new Vector2(41.0f, 8.1f), pierce = 4, pickupAmmo = 10,
-                desc = "95 DAMAGE, PELURU MENEMBUS 4 MUSUH. LAMBAT." },
+                desc = "150 DAMAGE, PELURU MENEMBUS 4 MUSUH. LAMBAT." },
+            new WeaponDef { id = WeaponId.M60, name = "M60 RAMBO", key = "m60", fx = "rifle", auto = true, damage = 17, pellets = 1, rate = 10.5f, mag = 100,
+                startReserve = 200, maxReserve = 600, reload = 3.8f, range = 18, spread = 4.2f, knock = 0.18f,
+                shakeAmp = 0.05f, shakeTime = 0.06f, kickPx = 2, tracer = new Color(1f, 0.62f, 0.22f), lightTime = 0.05f,
+                shellKind = 2, muzzleFrames = 3, muzzleSize = 1.35f,
+                gripPivot = new Vector2(0.318f, 0.40f), muzzlePx = new Vector2(50.5f, 9), lampPx = new Vector2(31.5f, 1.9f), pierce = 2, pickupAmmo = 100,
+                desc = "SABUK 100 PELURU, TEMBUS 2 MUSUH. ISI ULANG LAMA." },
+            new WeaponDef { id = WeaponId.Scar, name = "SCAR-L", key = "scar", fx = "rifle", auto = true, damage = 19, pellets = 1, rate = 8.5f, mag = 30,
+                startReserve = 150, maxReserve = 480, reload = 1.6f, range = 21, spread = 1.4f, knock = 0.13f,
+                shakeAmp = 0.028f, shakeTime = 0.05f, kickPx = 1, tracer = new Color(1f, 0.78f, 0.42f), lightTime = 0.04f,
+                shellKind = 2, muzzleFrames = 2, muzzleSize = 1f,
+                gripPivot = new Vector2(0.319f, 0.362f), muzzlePx = new Vector2(42.5f, 8.6f), lampPx = new Vector2(30, 3.1f), pickupAmmo = 60,
+                desc = "PELURU KERAS, SANGAT AKURAT, RELOAD CEPAT." },
         };
 
         public const float GunPPU = 56f; // kerapatan piksel sprite senjata v2
@@ -95,6 +107,9 @@ namespace DeadZone
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 22, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota
         public const float AmbushMul = 1.6f;                   // pengali jumlah zombie penyergapan
+
+        public const int MassacreBurst = 22, MassacreAlive = 32, MassacreTotal = 100; // gerombolan zona pembantaian (MassacreModel.cs)
+        public const int EscortBurst = 14, EscortAlive = 24, EscortTotal = 110; // gelombang menuju kartu akses LV 2 (CampModel.cs)
 
         // --------------------------------------------------------- ledakan
         public const float ExplRadius = 3f, ExplCenter = 120f, ExplEdge = 40f, ChainDelay = 0.15f, BarrelHP = 20f, SelfDamageMul = 1f;
@@ -140,7 +155,7 @@ namespace DeadZone
         public const float PickupHealth = 30, PickupArmor = 20, PickupBigHealth = 60; public const int PickupShotgun = 6, PickupRifle = 30;
         public const int LootBase = 30, LootPerMission = 5; // item acak yang disebar di peta per misi
         public const float LootMinDistStart = 5f, LootSpacing = 3f;
-        public const int EnemyCap = 40, AmbushAlive = 12, DecalCap = 200;
+        public const int EnemyCap = 60, AmbushAlive = 12, DecalCap = 200;
         public const float SpawnInterval = 0.6f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
 
         // -------------------------------------------------------- ekonomi
@@ -166,9 +181,10 @@ namespace DeadZone
     // Lapisan fisika (dipakai lewat indeks; nama diberikan oleh editor setup bila ada).
     public static class Layers
     {
-        public const int Wall = 8, Player = 9, Enemy = 10, Prop = 11, Trigger = 12;
+        public const int Wall = 8, Player = 9, Enemy = 10, Prop = 11, Trigger = 12, Fence = 13; // Fence: menahan badan, tidak menahan peluru & pandangan
         public static int WallMask => 1 << Wall;
         public static int ShotMask => (1 << Wall) | (1 << Enemy) | (1 << Prop);
+        public static int MoveMask => (1 << Wall) | (1 << Fence);
         public static int SightMask => 1 << Wall;
         public static int BlastMask => (1 << Player) | (1 << Enemy) | (1 << Prop);
     }

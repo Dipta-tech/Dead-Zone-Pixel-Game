@@ -124,6 +124,19 @@ public static partial class Synth
         Clack(o, b, 0.5, 0.7, 1.1); Slide(o, b + 0.03, 0.12, 900, 2300, 0.9, 0.55); Ring(o, b + 0.06, 0.10, 2300, 6000, 10, 0.06); Clack(o, b + 0.155, 0.85, 0.95, 1.0);
         Ring(o, b + 0.16, 0.14, 3200, 6800, 8, 0.05); Slide(o, b + 0.235, 0.12, 2300, 950, 0.9, 0.55); Clack(o, b + 0.36, 0.9, 1.05, 1.0); Clack(o, b + 0.425, 0.75, 0.75, 1.15); Cloth(o, 0.92 * T, 0.2, 0.18); return Finish(o, 1.9);
     }
+    public static float[] ReloadM60() // 3,8 dtk: kotak peluru dilepas, sabuk berdering, tutup pengisi dibanting, tuas berat dikokang
+    {
+        const double T = 3.8; var o = Track(T, 6605);
+        Cloth(o, 0.0, 0.4, 0.28); Clack(o, 0.06 * T, 0.6, 1.0, 0.9); Ring(o, 0.06 * T, 0.2, 500, 2600, 9, 0.05); MagOut(o, 0.155 * T, 1.0, 1.35); Rattle(o, 0.17 * T, 0.35, 0.35, 12); Thud(o, 0.28 * T, 0.5, 85, 0.05); Tick(o, 0.28 * T, 0.4, 250, 2200, 0.01);
+        Cloth(o, 0.24 * T, 0.7, 0.38); Rattle(o, 0.40 * T, 0.75, 0.42, 30); MagIn(o, 0.645 * T, 1.15, 1.4); Rattle(o, 0.67 * T, 0.32, 0.34, 14);
+        Slap(o, 0.755 * T, 0.8); Clack(o, 0.757 * T, 1.2, 1.35, 0.85); Ring(o, 0.757 * T, 0.2, 450, 2400, 10, 0.05); Charge(o, 0.84 * T, 0.90 * T, 1.2, 1.3, 0.85); Cloth(o, 0.92 * T, 0.25, 0.2); return Finish(o, 2.1);
+    }
+    public static float[] ReloadScar() // 1,6 dtk: polimer, rapi, ditutup tombol pelepas baut
+    {
+        const double T = 1.6; var o = Track(T, 6706);
+        Cloth(o, 0.0, 0.2, 0.24); Click(o, 0.12 * T, 0.6, 1.2); MagOut(o, 0.155 * T, 0.95, 0.9); Cloth(o, 0.19 * T, 0.42, 0.36); Rattle(o, 0.37 * T, 0.12, 0.2, 5); Tick(o, 0.31 * T, 0.22, 400, 3200, 0.005);
+        MagIn(o, 0.645 * T, 1.05, 0.92); Slap(o, 0.70 * T, 0.5); Click(o, 0.85 * T, 0.7, 1.1); Clack(o, 0.865 * T, 1.15, 0.9, 1.2); Ring(o, 0.865 * T, 0.18, 2600, 6800, 10, 0.06); Cloth(o, 0.9 * T, 0.14, 0.16); return Finish(o, 2.0);
+    }
     public static float[] ReloadShotgun() // 2,0 dtk: empat selongsong didorong ke tabung, lalu dikokang "cek-cek"
     {
         const double T = 2.0; var o = Track(T, 6505); double[] at = { 0.245, 0.44, 0.635, 0.83 };

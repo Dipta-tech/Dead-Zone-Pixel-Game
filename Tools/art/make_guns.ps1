@@ -1,4 +1,4 @@
-# DEAD ZONE - 5 senjata HD (GunsHD.cs): gambar utuh hd/v2/gun_*.png (ikon, pickup, inventory) dan
+# DEAD ZONE - 7 senjata HD (GunsHD.cs): gambar utuh hd/v2/gun_*.png (ikon, pickup, inventory) dan
 # potongan untuk dipegang rangka tentara: hd/v3/rig/gunb_* (badan) + gunm_* (magasin / pompa).
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/art/make_guns.ps1
 $ErrorActionPreference = "Stop"
@@ -16,9 +16,9 @@ function SaveRaw($cv, $rel) {
     if (Test-Path $meta) { $m = Select-String -Path $meta -Pattern '^guid: (\w+)'; if ($m) { $guid = $m.Matches[0].Groups[1].Value } }
     [IO.File]::WriteAllText($meta, (($tmpl -replace 'guid: \w+', "guid: $guid").Replace("`r`n", "`n").TrimEnd() + "`n"))
 }
-foreach ($n in "pistol", "rifle", "shotgun", "smg", "sniper") {
+foreach ($n in "pistol", "rifle", "shotgun", "smg", "sniper", "m60", "scar") {
     Save ([ItemsHD]::Gun($n, 0)) "hd\v2\gun_$n.png"; Save ([ItemsHD]::Gun($n, 1)) "hd\v3\rig\gunb_$n.png"; Save ([ItemsHD]::Gun($n, 2)) "hd\v3\rig\gunm_$n.png"
     Write-Host "  $n"
 }
 SaveRaw ([HD]::Pack([Flash]::Frames(), $false)) "hd\v3\rig\flash.png" # kilatan moncong
-"Selesai: 5 senjata + kilatan"
+"Selesai: 7 senjata + kilatan"

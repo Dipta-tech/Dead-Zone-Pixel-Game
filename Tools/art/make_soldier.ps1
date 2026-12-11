@@ -1,8 +1,8 @@
-# DEAD ZONE - potongan rangka hero & 4 survivor (Soldier.cs) -> Resources/Art/hd/v3/rig/<nama>_{torso,head,legs,upper,fore}.png
+# DEAD ZONE - potongan rangka hero & 4 survivor (Soldier.cs) -> Resources/Art/hd/v3/rig/<nama>_{torso,head,legs,upper,fore,torsob,headb}.png
 # + hand_trigger/hand_support. Dirakit di game oleh SoldierRig.cs (pose: SoldierPose.cs).
 # Sumber: Post_Apocalyptic_Survivor_Zombies_pack (KB Games) yang sudah diekstrak; lembar aslinya tidak disimpan di repo.
 #   powershell -ExecutionPolicy Bypass -File Tools/art/make_soldier.ps1 -Src "<folder berisi Character3.png>"
-param([Parameter(Mandatory = $true)][string]$Src)
+param([Parameter(Mandatory = $true)][string]$Src, [switch]$BackOnly)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -32,14 +32,23 @@ function Clean($file, $index) {
 $who = [ordered]@{ hero = @("Character3.png", 0); surv_0 = @("Character 1.png", 1); surv_1 = @("Character 2.png", 4); surv_2 = @("Character 1.png", 1); surv_3 = @("Character 2.png", 4) }
 $seed = 900
 foreach ($n in $who.Keys) {
-    $d = [Soldier]::Def($n); $f = [Soldier]::Figure([HD]::LoadPng((Join-Path $kb $who[$n][0])), $d, (Clean $who[$n][0] $who[$n][1])); $seed += 10
+    $d = [Soldier]::Def($n); $f = $null; $seed += 10
+    if (-not $BackOnly) { $f = [Soldier]::Figure([HD]::LoadPng((Join-Path $kb $who[$n][0])), $d, (Clean $who[$n][0] $who[$n][1])) }
+    if (-not $BackOnly) {
     Save ([HD]::Pack1([Soldier]::Torso($f, $d, $seed), $false)) "${n}_torso" $tmpl
     Save ([HD]::Pack1([Soldier]::Head($f, $d, $seed + 1), $false)) "${n}_head" $tmpl
+    }
+    # tampak belakang (badan + kepala), dipakai saat membidik ke atas / menjauhi kamera
+    $bd = [Soldier]::BackDef($n); $bf = [Soldier]::BackFigure([HD]::LoadPng((Join-Path $kb $who[$n][0])), $bd)
+    Save ([HD]::Pack1([Soldier]::Torso($bf, $bd, $seed + 5), $false)) "${n}_torsob" $tmpl
+    Save ([HD]::Pack1([Soldier]::Head($bf, $bd, $seed + 6), $false)) "${n}_headb" $tmpl
+    if ($BackOnly) { Write-Host "  $n (belakang)"; continue }
     Save ([HD]::Pack([Soldier]::Legs($f, $d, 16, $seed + 2), $false)) "${n}_legs" $tmplC
     Save ([HD]::Pack1([Soldier]::Limb($f, $d, $d.upper, $seed + 3), $false)) "${n}_upper" $tmpl
     Save ([HD]::Pack1([Soldier]::Limb($f, $d, $d.fore, $seed + 4), $false)) "${n}_fore" $tmpl
     Write-Host "  $n"
 }
+if ($BackOnly) { "Selesai: tampak belakang"; return }
 Save ([HD]::Pack1([Soldier]::Hand($true, [Cv]::C(46, 46, 52), 1.0, 16), $false)) "hand_trigger" $tmpl
 Save ([HD]::Pack1([Soldier]::Hand($false, [Cv]::C(46, 46, 52), 1.0, 17), $false)) "hand_support" $tmpl
 "Selesai: hero + 4 survivor"

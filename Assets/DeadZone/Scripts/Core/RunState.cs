@@ -12,8 +12,8 @@ namespace DeadZone
         public int nextMission = 1;
         public int credits;
         public int creditsEarnedTotal;
-        public bool hasShotgun, hasRifle, hasSmg, hasSniper;
-        public int shotgunReserve, rifleReserve, smgReserve, sniperReserve;
+        public bool hasShotgun, hasRifle, hasSmg, hasSniper, hasM60, hasScar;
+        public int shotgunReserve, rifleReserve, smgReserve, sniperReserve, m60Reserve, scarReserve;
         public int pistolReserve = 200; // pistol tidak lagi tak terbatas
         public int grenades = Balance.StartGrenades;
         public int upArmor, upDamage, upFireRate, upMaxHealth, upReload, upMove;
@@ -39,6 +39,8 @@ namespace DeadZone
                 case WeaponId.Rifle: return hasRifle;
                 case WeaponId.Smg: return hasSmg;
                 case WeaponId.Sniper: return hasSniper;
+                case WeaponId.M60: return hasM60;
+                case WeaponId.Scar: return hasScar;
             }
             return false;
         }
@@ -51,6 +53,8 @@ namespace DeadZone
                 case WeaponId.Rifle: hasRifle = true; break;
                 case WeaponId.Smg: hasSmg = true; break;
                 case WeaponId.Sniper: hasSniper = true; break;
+                case WeaponId.M60: hasM60 = true; break;
+                case WeaponId.Scar: hasScar = true; break;
             }
         }
 
@@ -62,6 +66,8 @@ namespace DeadZone
                 case WeaponId.Rifle: return rifleReserve;
                 case WeaponId.Smg: return smgReserve;
                 case WeaponId.Sniper: return sniperReserve;
+                case WeaponId.M60: return m60Reserve;
+                case WeaponId.Scar: return scarReserve;
                 case WeaponId.Pistol: return pistolReserve;
             }
             return 0;
@@ -76,6 +82,8 @@ namespace DeadZone
                 case WeaponId.Rifle: rifleReserve = c; break;
                 case WeaponId.Smg: smgReserve = c; break;
                 case WeaponId.Sniper: sniperReserve = c; break;
+                case WeaponId.M60: m60Reserve = c; break;
+                case WeaponId.Scar: scarReserve = c; break;
                 case WeaponId.Pistol: pistolReserve = c; break;
             }
         }

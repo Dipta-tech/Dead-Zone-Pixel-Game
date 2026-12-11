@@ -36,6 +36,8 @@ namespace DeadZone
             if (K.digit3Key.wasPressedThisFrame) return 2;
             if (K.digit4Key.wasPressedThisFrame) return 3;
             if (K.digit5Key.wasPressedThisFrame) return 4;
+            if (K.digit6Key.wasPressedThisFrame) return 5;
+            if (K.digit7Key.wasPressedThisFrame) return 6;
             return -1;
         }
 

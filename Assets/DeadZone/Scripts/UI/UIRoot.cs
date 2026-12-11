@@ -599,7 +599,7 @@ namespace DeadZone
             UIKit.Fill(f, 186, 114, 124, 1, new Color(0.48f, 0.53f, 0.6f, 0.5f));
             string load = "HP " + (int)run.MaxHP + "  ARMOR " + (int)run.StartArmor + "/" + (int)run.ArmorCap + "  GRANAT " + run.grenades;
             UIKit.Text(f, load, 186, 118, 126, 8, UIKit.Grey);
-            // senjata yang dimiliki (SMG & SNIPER hanya bisa ditemukan di lapangan)
+            // senjata yang dimiliki (SMG, SNIPER, M60 & SCAR-L hanya bisa ditemukan di lapangan)
             var owned = new System.Collections.Generic.List<string>();
             for (int i = 0; i < Balance.Weapons.Length; i++)
             {
@@ -609,7 +609,7 @@ namespace DeadZone
                 owned.Add(Balance.Weapons[i].name + (res >= 0 ? " " + res : ""));
             }
             UIKit.Text(f, string.Join("  ", owned), 186, 128, 126, 18, UIKit.Grey, 1, TextAnchor.UpperLeft, true);
-            UIKit.Text(f, "SMG/SNIPER: CARI DI PETA", 186, 147, 126, 8, new Color(0.48f, 0.53f, 0.6f, 0.8f));
+            UIKit.Text(f, "SENJATA LAIN: CARI DI PETA", 186, 147, 126, 8, new Color(0.48f, 0.53f, 0.6f, 0.8f));
 
             UIKit.Button(f, "MULAI MISI " + m, 196, 161, 120, 15, Game.I.StartMission, true, UIKit.Amber);
             UIKit.Button(f, "MAIN MENU", 4, 161, 80, 15, Game.I.ShowMainMenu);
@@ -724,7 +724,7 @@ namespace DeadZone
         }
 
         // ------------------------------------------------------- inventory
-        // TAB: daftar 5 senjata (klik untuk memegang), status, granat, kartu, dan detail senjata aktif.
+        // TAB: daftar 7 senjata (klik untuk memegang), status, granat, kartu, dan detail senjata aktif.
         public void ShowInventory()
         {
             var pl = Player.I;
@@ -740,14 +740,14 @@ namespace DeadZone
 
             // --- senjata
             UIKit.Text(f, "SENJATA", 16, 36, 80, 8, UIKit.Grey);
-            float y = 46;
+            float y = 46; const float RowH = 16f; // 7 baris muat di panel
             for (int i = 0; i < Balance.Weapons.Length; i++)
             {
                 var w = Balance.Weapons[i];
                 var id = w.id;
                 bool owned = run.Owns(id), equipped = pl.cur == id;
-                var row = UIKit.Fill(f, 14, y, 180, 23, equipped ? new Color(0.95f, 0.69f, 0.2f, 0.22f) : new Color(1f, 1f, 1f, owned ? 0.05f : 0.02f));
-                if (equipped) { UIKit.Fill(f, 14, y, 2, 23, UIKit.Amber); }
+                var row = UIKit.Fill(f, 14, y, 180, RowH, equipped ? new Color(0.95f, 0.69f, 0.2f, 0.22f) : new Color(1f, 1f, 1f, owned ? 0.05f : 0.02f));
+                if (equipped) { UIKit.Fill(f, 14, y, 2, RowH, UIKit.Amber); }
                 if (owned && !equipped)
                 {
                     row.raycastTarget = true;
@@ -758,22 +758,22 @@ namespace DeadZone
                 var gs = Art.Gun(w);
                 if (gs)
                 {
-                    float gw = Art.Size(gs).x, gh = Art.Size(gs).y;
-                    UIKit.Img(f, gs, 20 + Mathf.Floor((66 - gw) / 2f), y + Mathf.Floor((23 - gh) / 2f), gw, gh, owned ? Color.white : new Color(0f, 0f, 0f, 0.55f));
+                    float gk = Mathf.Min(1f, 15f / Art.Size(gs).y), gw = Art.Size(gs).x * gk, gh = Art.Size(gs).y * gk;
+                    UIKit.Img(f, gs, 20 + Mathf.Floor((66 - gw) / 2f), y + Mathf.Floor((RowH - gh) / 2f), gw, gh, owned ? Color.white : new Color(0f, 0f, 0f, 0.55f));
                 }
-                UIKit.Text(f, "[" + (i + 1) + "]", 172, y + 3, 20, 8, equipped ? UIKit.Amber : UIKit.Grey, 1, TextAnchor.UpperRight);
+                UIKit.Text(f, equipped ? "DIPEGANG" : "[" + (i + 1) + "]", 132, y + 1, 60, 8, equipped ? UIKit.Amber : UIKit.Grey, 1, TextAnchor.UpperRight);
                 if (owned)
                 {
-                    UIKit.Text(f, w.name + (equipped ? "  - DIPEGANG" : ""), 90, y + 3, 82, 8, equipped ? UIKit.Amber : UIKit.White);
+                    UIKit.Text(f, w.name, 90, y + 1, 82, 8, equipped ? UIKit.Amber : UIKit.White);
                     string res = pl.reserve[i] < 0 ? "INF" : pl.reserve[i].ToString();
-                    UIKit.Text(f, "MAG " + pl.mag[i] + "/" + w.mag + "  CAD " + res, 90, y + 13, 100, 8, UIKit.Grey);
+                    UIKit.Text(f, "MAG " + pl.mag[i] + "/" + w.mag + "  CAD " + res, 90, y + 8.5f, 100, 8, UIKit.Grey);
                 }
                 else
                 {
-                    UIKit.Text(f, "???", 90, y + 3, 82, 8, UIKit.Grey);
-                    UIKit.Text(f, "BELUM DITEMUKAN", 90, y + 13, 100, 8, new Color(0.48f, 0.53f, 0.6f, 0.7f));
+                    UIKit.Text(f, "???", 90, y + 1, 82, 8, UIKit.Grey);
+                    UIKit.Text(f, "BELUM DITEMUKAN", 90, y + 8.5f, 100, 8, new Color(0.48f, 0.53f, 0.6f, 0.7f));
                 }
-                y += 24;
+                y += 17.5f;
             }
 
             // --- status

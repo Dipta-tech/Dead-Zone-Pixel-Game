@@ -259,6 +259,17 @@ namespace DeadZone
             }
         }
 
+        // zombie: sama, batasnya lebih longgar supaya tetap terang tetapi baju dan kulit pucatnya tidak jadi putih polos
+        static Material litZombie;
+        public static Material LitZombie
+        {
+            get
+            {
+                if (!litZombie) { var st = LitStand; if (st == Lit) return Lit; litZombie = new Material(st) { name = "DZSpriteLitZombie" }; litZombie.SetFloat("_Knee", 0.5f); }
+                return litZombie;
+            }
+        }
+
         public static Material Unlit => unlit ? unlit : (unlit = Mat("Shaders/DZSpriteUnlit", "DeadZone/SpriteUnlit"));
         public static Material Flash => flash ? flash : (flash = Mat("Shaders/DZSpriteFlash", "DeadZone/SpriteFlash"));
         public static Material Additive => additive ? additive : (additive = Mat("Shaders/DZSpriteAdditive", "DeadZone/SpriteAdditive"));

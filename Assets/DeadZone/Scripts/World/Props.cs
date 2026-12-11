@@ -458,7 +458,7 @@ namespace DeadZone
             for (int i = 1; i < Balance.Weapons.Length; i++)
             {
                 var id = (WeaponId)i;
-                if (run.Owns(id)) continue;
+                if (run.Owns(id) || id == WeaponId.M60) continue; // M60 hanya ada di ujung zona pembantaian
                 bool onMap = false;
                 foreach (var p in Active)
                     if (p && Level.I && p.transform.IsChildOf(Level.I.transform) && p.kind == PickupKind.Weapon && p.weapon == id) onMap = true;
@@ -743,7 +743,7 @@ namespace DeadZone
             timer -= Time.deltaTime;
             if (queue.Count > 0 && timer <= 0)
             {
-                if (spawned.Count >= Balance.AmbushAlive || Enemy.Alive.Count >= Balance.EnemyCap) { timer = 0.2f; return; }
+                if (spawned.Count >= (data.alive > 0 ? data.alive : Balance.AmbushAlive) || Enemy.Alive.Count >= Balance.EnemyCap) { timer = 0.2f; return; }
                 var ok = vents.FindAll(v => Vector2.Distance(v.transform.position, pl.transform.position) > Balance.SpawnMinDist);
                 if (ok.Count == 0) { timer = 0.3f; return; }
                 var v = ok[Random.Range(0, ok.Count)];

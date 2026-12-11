@@ -150,7 +150,8 @@ namespace DeadZone
                     }
                 case "bossroom":
                     {
-                        var d = level.doors.Find(x => x.kind == DoorKind.Blue);
+                        Door d = null; Vector2 at = Player.I ? (Vector2)Player.I.transform.position : Vector2.zero; // arena boss punya dua gerbang biru: pilih yang terdekat
+                        foreach (var x in level.doors) { if (x.kind != DoorKind.Blue) continue; if (x.unlockedByKey) { d = x; break; } if (!d || (x.Center - at).sqrMagnitude < (d.Center - at).sqrMagnitude) d = x; }
                         if (d && !d.unlockedByKey && !string.IsNullOrEmpty(o.target)) return d.Center;
                         return level.bossTrigger ? (Vector2?)level.bossTrigger.zone.center : null;
                     }

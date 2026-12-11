@@ -1,4 +1,4 @@
-# DEAD ZONE - generator cipratan hijau & tank militer rusak. (Boss: make_boss.ps1 / BossHD.cs.) (Zombie merangkak & gendut: ZombieHD.cs.)
+# DEAD ZONE - generator cipratan hijau & tank militer rusak. (Boss: make_boss.ps1 / BossHD.cs.) (Semua zombie: make_zombies.ps1 / ZombieSDF.cs.)
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/art/make_monsters.ps1
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing

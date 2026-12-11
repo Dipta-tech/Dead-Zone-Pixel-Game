@@ -35,7 +35,7 @@ namespace DeadZone
             Application.targetFrameRate = 120;
             QualitySettings.vSyncCount = 1;
             Physics2D.gravity = Vector2.zero;
-            for (int a = 8; a <= 12; a++) Physics2D.IgnoreLayerCollision(Layers.Trigger, a, a != Layers.Player);
+            for (int a = 8; a <= 13; a++) Physics2D.IgnoreLayerCollision(Layers.Trigger, a, a != Layers.Player);
 #if UNITY_EDITOR
             Application.runInBackground = true; // agar bisa diuji saat Editor tidak fokus
 #else
@@ -160,7 +160,7 @@ namespace DeadZone
             AudioManager.I.Ambience(true);
             UIRoot.I.ShowHUD();
             HUD.I?.Banner("SIAP TEMPUR!", UIKit.Amber);
-            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT\nQ / 1-5 GANTI SENJATA  -  F SENTER  -  N NIGHT VISION\nTAB INVENTORY  -  M PETA  -  V KAMERA 3D/2D");
+            if (mission.number == 1) HUD.I?.Hint("WASD BERGERAK  -  MOUSE MEMBIDIK  -  KLIK MENEMBAK\nKLIK KANAN/G GRANAT  -  R RELOAD  -  E BUKA PETI  -  SHIFT SPRINT\nQ / 1-7 GANTI SENJATA  -  F SENTER  -  N NIGHT VISION\nTAB INVENTORY  -  M PETA  -  V KAMERA 3D/2D");
         }
 
         public void Pause()

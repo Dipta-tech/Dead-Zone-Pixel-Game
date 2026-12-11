@@ -36,8 +36,8 @@ namespace DeadZone
         float feetY, animPh, deathT;
         bool corpsed;
         static readonly Dictionary<string, Sprite[]> skins = new Dictionary<string, Sprite[]>();
-        // animasi per skin (Tools/art/make_zombie_walk.ps1): hd/v3/zs_<jenis>_<n>_walk / _idle / _attack
-        // zombie gendut & merangkak (Tools/art/ZombieHD.cs): hd/v3/zs_<jenis>_walk / _idle / _attack
+        // semua zombie: model 3D yang dirender per frame (Tools/art/ZombieSDF.cs, make_zombies.ps1):
+        // hd/v3/zs_<jenis>_<n>_walk / _idle / _attack, dan _dead = pose lemas untuk roboh & mayat
         internal class Anims { public Sprite[] walk, idle, attack; }
         static readonly Dictionary<Sprite, Anims> animOf = new Dictionary<Sprite, Anims>();
         Anims an;
@@ -47,25 +47,25 @@ namespace DeadZone
         bool wandering;
         internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); animOf.Clear(); animCache.Clear(); root = null; filter = default; }
 
-        // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 3 piksel asli dari dasar.
+        // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 12 piksel dari dasar.
         static Sprite[] AnimStrip(string n, float ppu)
         {
             var tex = Resources.Load<Texture2D>("Art/hd/" + n);
             if (!tex) return null;
             const int g = 8;
             int cell = tex.height, sz = cell - 2 * g, cnt = tex.width / cell;
-            if (cnt < 2) return null;
+            if (cnt < 1) return null;
             var res = new Sprite[cnt];
             for (int i = 0; i < cnt; i++)
             {
-                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 6f / sz), ppu, 0, SpriteMeshType.FullRect);
+                res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), new Vector2(0.5f, 12f / sz), ppu, 0, SpriteMeshType.FullRect);
                 res[i].name = n + "_" + i;
             }
             return res;
         }
 
         static readonly Dictionary<string, Anims> animCache = new Dictionary<string, Anims>(); // per nama skin
-        static float AnimPpu(string id) => id == "crawler" ? 128f : id == "bloater" ? 100f : 96f;
+        static float AnimPpu(string id) => id == "tank" ? 112f : 128f;
 
         static Anims LoadAnims(string n, float ppu)
         {
@@ -77,39 +77,27 @@ namespace DeadZone
         // Untuk zombie di menu utama: satu skin acak, gambarnya dimuat di latar belakang supaya menu tidak tersendat.
         internal static IEnumerator RandomAnims(string id, System.Action<Anims> done)
         {
-            string n = "v3/zs_" + id;
-            if (id != "crawler" && id != "bloater")
-            {
-                int cnt = 0;
-                while (cnt < 32 && Resources.Load<Texture2D>("Art/" + n + "_" + cnt)) cnt++;
-                n += "_" + Random.Range(0, Mathf.Max(1, cnt));
-            }
+            string n = "v3/zs_" + id + "_" + Random.Range(0, Mathf.Max(1, SkinCount(id)));
             if (!animCache.ContainsKey(n))
                 foreach (var part in new[] { "_walk", "_idle", "_attack" }) yield return Resources.LoadAsync<Texture2D>("Art/hd/" + n + part);
             done(LoadAnims(n, AnimPpu(id)));
         }
 
+        // jumlah penampilan tiap jenis (daftar di Tools/art/ZombieSDF.cs, Cast); dihitung tanpa memuat gambarnya
+        static int SkinCount(string id) { switch (id) { case "walker": return 12; case "runner": return 6; case "tank": return 4; case "bloater": return 2; case "crawler": return 3; default: return 0; } }
+
         static Sprite[] Skins(string id)
         {
             if (skins.TryGetValue(id, out var s)) return s;
             var list = new List<Sprite>();
-            if (id == "crawler" || id == "bloater")
-            {
-                var m = LoadAnims("v3/zs_" + id, AnimPpu(id));
-                if (m != null) { list.Add(m.idle[0]); animOf[m.idle[0]] = m; }
-                return skins[id] = list.ToArray();
-            }
-            for (int i = 0; i < 32; i++)
+            for (int i = 0, c = SkinCount(id); i < c; i++)
             {
                 string n = "v3/zs_" + id + "_" + i;
-                if (!Resources.Load<Texture2D>("Art/" + n)) break;
-                var st = Art.Strip(n, 48f, 3);
-                if (st.Length > 0)
-                {
-                    list.Add(st[0]);
-                    var a = LoadAnims(n, AnimPpu(id));
-                    if (a != null) animOf[st[0]] = a;
-                }
+                var a = LoadAnims(n, AnimPpu(id));
+                if (a == null) continue;
+                var dead = AnimStrip(n + "_dead", AnimPpu(id));
+                var pose = dead != null ? dead[0] : a.idle[0];
+                list.Add(pose); animOf[pose] = a;
             }
             return skins[id] = list.ToArray();
         }
@@ -170,7 +158,7 @@ namespace DeadZone
             e.visual = new GameObject("Visual").transform;
             e.visual.SetParent(go.transform, false);
             e.visual.localPosition = new Vector3(0, feet, 0);
-            e.sr = Art.MakeSprite("sprite", e.visual, null, Order.Enemy);
+            e.sr = Art.MakeSprite("sprite", e.visual, null, Order.Enemy, Art.LitZombie);
             e.flashSr = Art.MakeSprite("flash", e.sr.transform, null, e.sr.sortingOrder + 1, Art.Flash);
             e.anim = e.sr.gameObject.AddComponent<SpriteAnim>();
             e.anim.target = e.sr;
@@ -377,7 +365,7 @@ namespace DeadZone
                 Vector2 pos = rb.position, pp = pl.transform.position;
                 float dist = Vector2.Distance(pos, pp);
                 Vector2 dir;
-                if (dist < Balance.DirectChaseRange && LOS(pos, pp)) dir = (pp - pos).normalized;
+                if (dist < Balance.DirectChaseRange && !Physics2D.Linecast(pos, pp, Layers.MoveMask)) dir = (pp - pos).normalized;
                 else
                 {
                     dir = Level.I.flow.Dir(pos);

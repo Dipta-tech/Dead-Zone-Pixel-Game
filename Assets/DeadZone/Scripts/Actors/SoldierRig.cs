@@ -125,6 +125,7 @@ namespace DeadZone
         Transform flip;
         SpriteRenderer legs, torso, head, farU, farF, farH, gun, mag, nearU, nearF, nearH;
         SpriteRenderer[] all;
+        Sprite torsoF, torsoB, headF, headB; // tampak depan & belakang
         SpriteRenderer muzzle; // kilatan tembakan, menempel di ujung laras
         float muzzleT;
         // senter taktis di senjata: lensa menyala, silau, dan batang cahaya yang keluar dari lensa
@@ -146,6 +147,8 @@ namespace DeadZone
             r.legs = r.Part("legs", r.legFr.Length > 0 ? r.legFr[0] : null, 2);
             r.torso = r.Part("torso", SoldierArt.Body(look, "torso", look.hipX, look.hipY), 3);
             r.head = r.Part("head", SoldierArt.Body(look, "head", look.neckX, look.neckY), 5);
+            r.torsoF = r.torso.sprite; r.headF = r.head.sprite;
+            r.torsoB = SoldierArt.Body(look, "torsob", look.hipX, look.hipY); r.headB = SoldierArt.Body(look, "headb", look.neckX, look.neckY);
             var u = SoldierArt.Limb(look, "upper", look.upper); var f = SoldierArt.Limb(look, "fore", look.fore);
             r.farU = r.Part("farUpper", u, 1); r.farF = r.Part("farFore", f, 6);
             r.mag = r.Part("mag", null, 7); r.gun = r.Part("gun", null, 8);
@@ -252,15 +255,16 @@ namespace DeadZone
         {
             get
             {
-                var p = motion.pose.gun; var m = Balance.Weapons[(int)motion.weapon].muzzlePx / Balance.GunPPU * p.s;
-                return ToGround(PlaneToWorld(Along(p, m)));
+                return ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].muzzlePx)));
             }
         }
         // Titik tanah di balik lensa senter: sumber sorot Light2D, jadi cahayanya keluar tepat dari senjata di layar.
         public Vector2 LampPoint
         {
-            get { var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, Balance.Weapons[(int)motion.weapon].lampPx / Balance.GunPPU * p.s))); }
+            get { return ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].lampPx))); }
         }
+        // titik piksel di senjata -> bidang tentara (ikut ukuran & pemendekan laras)
+        Vector2 OnGun(Vector2 px) { var p = motion.pose.gun; var m = px / Balance.GunPPU * p.s; return Along(p, new Vector2(m.x * motion.pose.fs, m.y)); }
         // Simpangan laras dari arah bidik (derajat, + = berlawanan jarum jam di layar): hentakan, lari, reload.
         public float LampSway { get { float d = Mathf.DeltaAngle(aimDeg, motion.pose.gun.a); return Left ? -d : d; } }
         public Vector2 Ejector { get { var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, new Vector2(0.12f, 0.1f)))); } }
@@ -297,11 +301,13 @@ namespace DeadZone
             Put(farU, p.farU); Put(farF, p.farF); Put(farH, p.farH);
             Put(nearU, p.nearU); Put(nearF, p.nearF); Put(nearH, p.nearH);
             Put(gun, p.gun); Put(mag, p.mag);
-            gun.transform.localScale = new Vector3(p.gun.s, p.gun.s, 1f); mag.transform.localScale = new Vector3(p.mag.s, p.mag.s, 1f);
+            gun.transform.localScale = new Vector3(p.gun.s * p.fs, p.gun.s, 1f); mag.transform.localScale = new Vector3(p.mag.s * p.fs, p.mag.s, 1f);
+            bool back = p.rear && torsoB && headB;
+            torso.sprite = back ? torsoB : torsoF; head.sprite = back ? headB : headF;
             mag.enabled = visible && p.magOn;
             // membidik ke atas (menjauhi kamera): senjata & lengan bawah berada di balik badan
             int o = p.behind ? -20 : 0;
-            farU.sortingOrder = p.behind ? -20 : 1;
+            farU.sortingOrder = p.behind ? -20 : 1; nearU.sortingOrder = back ? -8 : 12;
             farF.sortingOrder = 6 + o; mag.sortingOrder = 7 + o; gun.sortingOrder = 8 + o;
             farH.sortingOrder = 9 + o; nearH.sortingOrder = 10 + o; nearF.sortingOrder = 11 + o;
             muzzle.sortingOrder = p.behind ? -5 : 13;

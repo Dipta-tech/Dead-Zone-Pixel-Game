@@ -6,7 +6,8 @@ namespace DeadZone
 {
     // Survivor yang diselamatkan (Mission 1, karakter 'H' di peta). Tidak bisa mati, mengikuti pemain
     // dalam formasi, dan menembak zombie/boss terdekat yang terlihat.
-    // 0 = pistol, 1 = shotgun, 2 = AR (rifle), 3 = sniper.
+    // 0 = pistol, 1 = shotgun, 2 = AR (rifle), 3 = sniper. 4 = prajurit M60 (karakter 'J'): sendirian menjaga pos di ujung zona
+    // pembantaian, menembaki zombie dari balik karung pasir, lalu ikut begitu pemain sampai di posnya.
     public class Survivor : MonoBehaviour
     {
         public static readonly List<Survivor> All = new List<Survivor>();
@@ -14,16 +15,17 @@ namespace DeadZone
         internal static void ResetStatics() { All.Clear(); Rescued = false; hitBuf.Clear(); }
         public static void ResetAll() { All.Clear(); Rescued = false; }
 
-        public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU" };
-        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Sniper };
+        public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU", "SERSAN BIMA" };
+        public const int Sergeant = 4;
+        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Sniper, WeaponId.M60 };
         // damage, tembakan/detik, jangkauan, pellet, sebaran (derajat), tembus
-        static readonly float[] Dmg = { 16f, 9f, 11f, 90f };
-        static readonly float[] Rate = { 2.6f, 1.1f, 7.5f, 0.65f };
-        static readonly float[] Range = { 12f, 7.5f, 15f, 22f };
-        static readonly int[] Pellets = { 1, 7, 1, 1 };
-        static readonly float[] Spread = { 3f, 22f, 4f, 0.5f };
-        static readonly int[] Pierce = { 1, 1, 1, 4 };
-        static readonly Vector2[] Slots = { new Vector2(-1.3f, -0.9f), new Vector2(1.3f, -0.9f), new Vector2(-1.9f, 0.7f), new Vector2(1.9f, 0.7f) };
+        static readonly float[] Dmg = { 16f, 9f, 11f, 130f, 15f };
+        static readonly float[] Rate = { 2.6f, 1.1f, 7.5f, 0.65f, 9f };
+        static readonly float[] Range = { 12f, 7.5f, 15f, 22f, 19f };
+        static readonly int[] Pellets = { 1, 7, 1, 1, 1 };
+        static readonly float[] Spread = { 3f, 22f, 4f, 0.5f, 5f };
+        static readonly int[] Pierce = { 1, 1, 1, 4, 2 };
+        static readonly Vector2[] Slots = { new Vector2(-1.3f, -0.9f), new Vector2(1.3f, -0.9f), new Vector2(-1.9f, 0.7f), new Vector2(1.9f, 0.7f), new Vector2(0f, -1.8f) };
 
         public int kind;
         public bool following;
@@ -44,12 +46,12 @@ namespace DeadZone
 
         public static Survivor Create(Transform parent, Vector2 pos, int kind)
         {
-            var go = new GameObject("Survivor " + Names[kind % 4]);
+            var go = new GameObject("Survivor " + Names[kind % 5]);
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.layer = Layers.Player;
             var s = go.AddComponent<Survivor>();
-            s.kind = kind % 4;
+            s.kind = kind % 5;
             s.rb = go.AddComponent<Rigidbody2D>();
             s.rb.gravityScale = 0; s.rb.freezeRotation = true; s.rb.mass = 2f;
             s.rb.interpolation = RigidbodyInterpolation2D.Interpolate;
@@ -84,11 +86,21 @@ namespace DeadZone
         {
             if (Rescued) return;
             Rescued = true;
-            foreach (var s in All) if (s) { s.following = true; s.mark.enabled = false; }
+            foreach (var s in All) if (s && s.kind != Sergeant) { s.following = true; s.mark.enabled = false; }
             AudioManager.I.Play("sfx_area_clear");
             HUD.I?.Banner("4 SURVIVOR DISELAMATKAN!", UIKit.Green);
             HUD.I?.Toast("RAKA (PISTOL) - DIMAS (SHOTGUN) - YOGA (AR) - BAYU (SNIPER) IKUT BERTEMPUR", UIKit.Green);
             Mission.I?.OnSurvivorsRescued();
+            EscortHorde.Begin();
+        }
+
+        // ---- prajurit M60: bertahan di pos sampai pemain datang
+        bool Holding => kind == Sergeant && !following;
+        void Join()
+        {
+            following = true; mark.enabled = false; AudioManager.I.Play("sfx_area_clear");
+            HUD.I?.Banner("SERSAN BIMA (M60) BERGABUNG!", UIKit.Green);
+            HUD.I?.Toast("\"AMBIL M60 DI PETI ITU, KARTU LV 2 ADA DI UJUNG POS!\"", UIKit.Amber);
         }
 
         void Update()
@@ -99,7 +111,8 @@ namespace DeadZone
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
-            if (!following)
+            if (Holding) { mark.transform.localPosition = new Vector3(0, 1.95f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0); if (!pl.Dead && Vector2.Distance(pos, pp) < 5f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) Join(); }
+            if (!following && !Holding)
             {
                 mark.transform.localPosition = new Vector3(0, 1.95f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0);
                 if (!pl.Dead && Vector2.Distance(pos, pp) < 4.2f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) RescueAll();
@@ -134,6 +147,7 @@ namespace DeadZone
                 }
             }
             else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;
+            else if (Holding) aimDir = Vector2.right; // mengawasi jalan masuk
 
             aimedT = target != null ? aimedT + dt : 0f;
             reloadT -= dt;
@@ -177,12 +191,12 @@ namespace DeadZone
             if (distP > 20f) { TeleportNear(pp); return; }
             Vector2 slot = pp + Slots[kind];
             var c = Level.Cell(slot);
-            if (Level.IsSolidChar(Level.I.At(c.x, c.y)) || Physics2D.Linecast(pp, slot, Layers.WallMask)) slot = pp;
+            if (Level.IsSolidChar(Level.I.At(c.x, c.y)) || Physics2D.Linecast(pp, slot, Layers.MoveMask)) slot = pp;
             float d = Vector2.Distance(pos, slot);
             Vector2 vel = Vector2.zero;
             if (d > 0.5f && distP > 1.1f)
             {
-                Vector2 dir = !Physics2D.CircleCast(pos, 0.28f, (slot - pos).normalized, d, Layers.WallMask) ? (slot - pos).normalized : Level.I.flow.Dir(pos);
+                Vector2 dir = !Physics2D.CircleCast(pos, 0.28f, (slot - pos).normalized, d, Layers.MoveMask) ? (slot - pos).normalized : Level.I.flow.Dir(pos);
                 if (dir == Vector2.zero) dir = (slot - pos).normalized;
                 float sp = Mathf.Clamp(d * 2.2f, 2.5f, Balance.SprintSpeed * 1.1f);
                 vel = dir * sp;
@@ -202,7 +216,7 @@ namespace DeadZone
             {
                 Vector2 p = pp + Random.insideUnitCircle * 2.2f;
                 var c = Level.Cell(p);
-                if (Level.I.At(c.x, c.y) != '.' || Physics2D.Linecast(pp, p, Layers.WallMask)) continue;
+                if (Level.I.At(c.x, c.y) != '.' || Physics2D.Linecast(pp, p, Layers.MoveMask)) continue;
                 rb.position = p; transform.position = p; lastPos = p;
                 FX.I.Dust(p);
                 return;

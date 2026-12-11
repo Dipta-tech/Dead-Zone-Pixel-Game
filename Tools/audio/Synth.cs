@@ -349,6 +349,16 @@ public static partial class Synth
         var a = Gun(1.0, 1.2, 0.02, 900, 1.8, 70, 0.13, 1.2, 0.26, 1300, 1004);
         return Reverb(Pad(Boom(a, 1.6, 1.9, 62, 0.16, 1.0, 0.42, 0.75, 2.6, 1104), 0.2), 0.26, 1.4, SR);
     }
+    public static float[] M60() // berat & dalam, baut besar ikut berdentang
+    {
+        var g = Gun(0.5, 1.35, 0.011, 1700, 1.6, 88, 0.075, 0.75, 0.13, 2000, 1006);
+        return Reverb(Boom(g, 1.15, 1.55, 68, 0.10, 0.65, 0.26, 0.7, 2.6, 1106), 0.17, 1.1, SR);
+    }
+    public static float[] Scar() // kering & tajam
+    {
+        var g = Gun(0.42, 1.4, 0.007, 2700, 1.1, 132, 0.045, 0.55, 0.09, 3200, 1007);
+        return Reverb(Boom(g, 0.85, 1.15, 94, 0.07, 0.5, 0.18, 0.5, 2.3, 1107), 0.14, 0.95, SR);
+    }
     public static float[] Sniper()
     {
         var a = Gun(0.6, 1.7, 0.006, 3000, 1.4, 90, 0.09, 0.9, 0.13, 2400, 1005);

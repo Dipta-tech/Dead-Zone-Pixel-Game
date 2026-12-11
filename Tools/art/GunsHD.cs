@@ -1,4 +1,4 @@
-// DEAD ZONE - 5 senjata digambar langsung HD (224 px per unit), kanvas & titik genggam sama dengan
+// DEAD ZONE - 7 senjata digambar langsung HD (224 px per unit), kanvas & titik genggam sama dengan
 // sprite v2/gun_* lama (Balance.Weapons: gripPivot, muzzlePx) sehingga bidikan & moncong tetap pas.
 // layer: 0 = utuh (ikon, pickup), 1 = tanpa bagian bergerak, 2 = hanya bagian bergerak
 // (magasin; untuk shotgun = pompa) yang digerakkan tangan kiri di SoldierRig.cs.
@@ -141,6 +141,76 @@ public static partial class ItemsHD
             Metal(g, RR(184, 28, 16, 12, 2), GDark); Metal(g, Poly(160, 13, 165, 13, 168, 25, 157, 25), GDark);
             TacLight(g, 144, 52, 38);
             Rail(g, 62, 18, 62); Metal(g, RR(76, 6, 32, 12, 3), GPoly); using (var b = new SolidBrush(C(80, 210, 120))) g.FillEllipse(b, 103, 8, 4, 8); Hi(g, 80, 8, 99, 8, 120);
+        });
+        if (id == "m60") return Draw(308, 120, true, 0.05, 206, g =>                                  // senapan mesin sabuk peluru
+        {
+            if (part)
+            {
+                // sabuk peluru kuningan keluar dari kotak, masuk ke sisi receiver
+                for (int i = 0; i < 9; i++)
+                {
+                    float t = i / 8f, bx = 120 + 30 * (float)Math.Sin(t * 1.5f), by = 72 - t * 34;
+                    var st = g.Save(); g.TranslateTransform(bx, by); g.RotateTransform(-8 + t * 14);
+                    Metal(g, RR(0, 0, 18, 4.6f, 1.4f), C(206, 158, 62)); Metal(g, Poly(18, 0.4f, 26, 2.2f, 18, 4.4f), C(176, 96, 50)); using (var b = new SolidBrush(C(34, 34, 38))) g.FillRectangle(b, 5, 0, 3.4f, 4.8f);
+                    g.Restore(st);
+                }
+                var box = Poly(116, 66, 166, 66, 168, 70, 166, 108, 162, 111, 119, 111, 115, 107, 113, 70); Metal(g, box, GOlive); // kotak amunisi
+                var sv = g.Save(); g.SetClip(box, CombineMode.Intersect);
+                Seg(g, CA(150, 30, 36, 20), 2f, 112, 78, 170, 78); Seg(g, CA(130, 190, 206, 150), 1.4f, 114, 68.5f, 166, 68.5f); Seg(g, CA(120, 24, 28, 16), 2f, 128, 78, 128, 112); Seg(g, CA(120, 24, 28, 16), 2f, 152, 78, 152, 112);
+                using (var b = new SolidBrush(CA(210, 216, 196, 96))) { g.FillRectangle(b, 133, 88, 15, 2.4f); g.FillRectangle(b, 133, 93, 11, 2.4f); } g.Restore(sv);
+                Metal(g, RR(136, 63, 10, 7, 2), GDark);
+            }
+            if (!body) return;
+            Metal(g, Poly(8, 33, 30, 29, 72, 31, 72, 54, 44, 58, 26, 72, 12, 72, 7, 66), GPoly);               // popor polimer
+            Hi(g, 14, 33.5f, 68, 33.5f, 110); Metal(g, Poly(4, 31, 11, 30, 14, 73, 7, 73), GDark); for (int i = 0; i < 3; i++) Seg(g, CA(150, 18, 18, 22), 2f, 30 + i * 11, 37, 25 + i * 11, 55 - i * 2);
+            GripPart(g, Poly(86, 54, 110, 54, 106, 70, 102, 92, 79, 92, 84, 70), GPoly);
+            Guard(g, 109, 56, 22, 16);
+            Tube(g, 176, 46, 88, 7, C(50, 53, 60));                                                            // tabung gas
+            Tube(g, 170, 31, 118, 9, GSteel);                                                                  // laras berat
+            Metal(g, Poly(166, 29, 218, 31, 222, 36, 220, 50, 214, 55, 166, 56), GPoly);                       // pelindung laras berongga
+            for (float x = 172; x < 212; x += 9) { using (var b = new SolidBrush(C(14, 15, 18))) g.FillEllipse(b, x, 34, 6, 7); Seg(g, CA(120, 120, 126, 136), 1f, x + 1, 34.5f, x + 5, 34.5f); }
+            for (float x = 174; x < 214; x += 5) Seg(g, CA(170, 16, 16, 20), 1.5f, x, 46, x, 54);
+            Metal(g, Poly(70, 30, 78, 26, 168, 26, 168, 57, 70, 57), GSteel); Hi(g, 78, 39.5f, 166, 39.5f, 80); Seg(g, C(22, 23, 28), 1.4f, 72, 41, 167, 41);
+            Metal(g, Poly(86, 17, 92, 14, 152, 14, 158, 18, 160, 28, 84, 28), C(50, 54, 61)); Hi(g, 92, 16.5f, 152, 16.5f, 150); // tutup pengisi
+            for (float x = 98; x < 150; x += 13) { using (var b = new SolidBrush(C(26, 28, 33))) g.FillRectangle(b, x, 20, 8, 4); }
+            using (var b = new SolidBrush(C(15, 16, 19))) g.FillRectangle(b, 122, 31, 36, 8); Seg(g, C(206, 158, 62), 3f, 126, 35, 152, 35); Seg(g, C(120, 70, 36), 1f, 126, 37, 152, 37);
+            Seg(g, C(160, 166, 176), 3.2f, 92, 46, 108, 46); Metal(g, RR(105, 42, 6, 8, 2), GDark);              // tuas kokang
+            Screw(g, 78, 50); Screw(g, 160, 50); Screw(g, 78, 33); Screw(g, 146, 47);
+            Seg(g, C(34, 36, 42), 4f, 168, 24, 176, 11); Seg(g, C(34, 36, 42), 4f, 198, 24, 196, 11); Metal(g, RR(172, 6, 30, 7, 3), GPoly); Hi(g, 176, 8, 198, 8, 110); Metal(g, RR(166, 22, 36, 8, 2), GDark); // gagang jinjing
+            Metal(g, Poly(258, 14, 264, 14, 268, 32, 253, 32), GDark); Seg(g, C(160, 166, 176), 1.4f, 261, 13, 261, 18);   // pisir depan
+            Metal(g, RR(272, 28, 28, 15, 3), GDark); for (float x = 277; x < 296; x += 5) Seg(g, C(12, 12, 14), 2.2f, x, 30, x, 41);
+            Tube(g, 226, 55, 58, 4, C(62, 64, 70)); Tube(g, 228, 60.5f, 56, 4, C(62, 64, 70)); Metal(g, RR(222, 42, 11, 23, 2), GDark); Metal(g, RR(280, 54, 8, 11, 2), GPoly); // bipod terlipat
+            TacLight(g, 184, 59, 40);
+        });
+        if (id == "scar") return Draw(276, 116, true, 0.05, 207, g =>                                  // senapan serbu modern warna gurun
+        {
+            Color tan = C(134, 114, 88), tan2 = C(112, 94, 72); g.TranslateTransform(0, 8);
+            if (part)
+            {
+                var m = Curve(113, 46, 138, 46, 141, 62, 148, 90, 146, 95, 124, 99, 121, 92, 116, 66); Metal(g, m, C(62, 64, 68));
+                var st = g.Save(); g.SetClip(m, CombineMode.Intersect); for (int i = 0; i < 4; i++) Seg(g, CA(150, 16, 16, 20), 1.6f, 122 + i * 5, 56, 130 + i * 5, 90); Seg(g, CA(90, 214, 220, 228), 1.4f, 136, 50, 144, 88); g.Restore(st);
+                Metal(g, Poly(121, 92, 148, 88, 150, 94, 124, 100), GDark);
+            }
+            if (!body) return;
+            Metal(g, Poly(8, 28, 16, 24, 60, 26, 66, 30, 66, 47, 52, 50, 40, 62, 34, 70, 12, 70, 7, 64), tan);    // popor lipat "sepatu"
+            Metal(g, Poly(18, 21, 52, 21, 55, 27, 15, 27), tan2); Metal(g, Poly(4, 26, 11, 25, 14, 71, 7, 71), GDark);
+            Seg(g, CA(150, 60, 44, 26), 2f, 20, 40, 56, 40); Seg(g, CA(120, 60, 44, 26), 1.6f, 20, 54, 38, 54); Hi(g, 16, 27, 60, 29, 130); Screw(g, 60, 38);
+            GripPart(g, Poly(78, 50, 101, 50, 97, 65, 93, 86, 71, 86, 76, 66), GPoly);
+            Guard(g, 100, 52, 18, 14);
+            Tube(g, 204, 28, 46, 7, GSteel); Tube(g, 200, 20, 22, 5, GSteel);                                     // laras & pengatur gas
+            Metal(g, Poly(70, 40, 146, 40, 146, 50, 138, 54, 110, 54, 106, 51, 70, 52), tan2);                    // receiver bawah
+            Metal(g, Poly(62, 22, 70, 18, 200, 18, 208, 22, 208, 38, 204, 43, 62, 43), tan);                      // receiver atas monolitik
+            Hi(g, 70, 20.5f, 202, 20.5f, 160); Seg(g, CA(150, 70, 52, 32), 1.4f, 64, 33, 207, 33);
+            using (var b = new SolidBrush(C(18, 18, 21))) g.FillRectangle(b, 112, 24, 30, 7); Seg(g, C(160, 166, 176), 2.6f, 114, 27.5f, 130, 27.5f); Seg(g, C(40, 40, 46), 4f, 146, 27, 153, 25); // jendela selongsong & tuas kokang
+            for (float x = 158; x < 202; x += 9) { using (var b = new SolidBrush(C(40, 32, 22))) g.FillEllipse(b, x, 23, 6, 5); }
+            Rail(g, 156, 43, 46); Screw(g, 68, 38); Screw(g, 150, 38); Screw(g, 200, 38); Screw(g, 74, 46); Screw(g, 140, 46);
+            Seg(g, C(30, 30, 34), 2.6f, 96, 46, 106, 46); using (var b = new SolidBrush(C(200, 44, 36))) g.FillEllipse(b, 90, 44, 3, 3);
+            Rail(g, 70, 15, 134);
+            Metal(g, RR(242, 25, 20, 13, 2), GDark); for (float x = 246; x < 259; x += 5) Seg(g, C(12, 12, 14), 2f, x, 27, x, 36);
+            Metal(g, Poly(192, 6, 198, 6, 201, 16, 189, 16), GDark);                                               // pisir depan lipat
+            Metal(g, Poly(88, 15, 94, 11, 128, 11, 132, 15), GDark); Tube(g, 90, 1.5f, 34, 11, GPoly); Tube(g, 122, 0.5f, 13, 13, C(40, 42, 48)); Metal(g, RR(102, 0, 9, 4, 1), GDark); // teropong pendek
+            using (var b = new SolidBrush(C(230, 120, 40))) g.FillEllipse(b, 131, 2, 4, 10); using (var b = new SolidBrush(C(226, 60, 40))) g.FillRectangle(b, 96, 3, 22, 1.8f);
+            TacLight(g, 168, 48, 40);
         });
         return Draw(256, 80, true, 0.05, 205, g =>                                                    // sniper
         {

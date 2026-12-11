@@ -55,13 +55,13 @@ public static class BossHD
         for (int i = 0; i < 4096; i++) pm[i + 4096] = pm[i];
     }
     static double H(int x, int y, int z) { return rv[pm[pm[pm[x & 4095] + (y & 4095)] + (z & 4095)]]; }
-    static double Ns(double x, double y, double z)
+    internal static double Ns(double x, double y, double z)
     {
         int X = (int)Math.Floor(x), Y = (int)Math.Floor(y), Z = (int)Math.Floor(z); x -= X; y -= Y; z -= Z; x = x * x * (3 - 2 * x); y = y * y * (3 - 2 * y); z = z * z * (3 - 2 * z);
         double a = H(X, Y, Z), b = H(X + 1, Y, Z), c = H(X, Y + 1, Z), d = H(X + 1, Y + 1, Z), e = H(X, Y, Z + 1), f = H(X + 1, Y, Z + 1), g = H(X, Y + 1, Z + 1), h = H(X + 1, Y + 1, Z + 1);
         a += (b - a) * x; c += (d - c) * x; e += (f - e) * x; g += (h - g) * x; a += (c - a) * y; e += (g - e) * y; return a + (e - a) * z;
     }
-    static double Fb(double x, double y, double z) { return Ns(x, y, z) * 0.53 + Ns(x * 2.1 + 9, y * 2.1, z * 2.1) * 0.28 + Ns(x * 4.3, y * 4.3 + 5, z * 4.3) * 0.19; }
+    internal static double Fb(double x, double y, double z) { return Ns(x, y, z) * 0.53 + Ns(x * 2.1 + 9, y * 2.1, z * 2.1) * 0.28 + Ns(x * 4.3, y * 4.3 + 5, z * 4.3) * 0.19; }
     static double C1(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
     static double Sm(double a, double b, double v) { v = C1((v - a) / (b - a)); return v * v * (3 - 2 * v); }
     static double L(double a, double b, double t) { return a + (b - a) * t; }
@@ -134,13 +134,13 @@ public static class BossHD
         }
     }
 
-    static V3 Rot(V3 p, double lean, double twist, double roll) // lean: membungkuk ke depan; twist: memutar badan; roll: miring ke sisi
+    internal static V3 Rot(V3 p, double lean, double twist, double roll) // lean: membungkuk ke depan; twist: memutar badan; roll: miring ke sisi
     {
         double c = Math.Cos(Rad(roll)), s = Math.Sin(Rad(roll)); p = new V3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
         c = Math.Cos(Rad(lean)); s = Math.Sin(Rad(lean)); p = new V3(p.x * c + p.y * s, -p.x * s + p.y * c, p.z);
         c = Math.Cos(Rad(twist)); s = Math.Sin(Rad(twist)); return new V3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
     }
-    static V3 Ik(V3 a, ref V3 b, double l0, double l1, V3 pole)
+    internal static V3 Ik(V3 a, ref V3 b, double l0, double l1, V3 pole)
     {
         var d = b - a; double n = d.Len, mx = (l0 + l1) * 0.992; if (n > mx) { b = a + d * (mx / n); d = b - a; n = mx; } n = Math.Max(n, Math.Abs(l0 - l1) + 0.02);
         double t = (l0 * l0 - l1 * l1 + n * n) / (2 * n), h = Math.Sqrt(Math.Max(0, l0 * l0 - t * t)); var w = d.N; var q = (pole - w * pole.Dot(w)).N; return a + w * t + q * h;
@@ -437,11 +437,11 @@ public static class BossHD
     }
 
     // ------------------------------------------------------------ keluaran strip (gutter 8 px seperti aset HD lain)
-    static void Save(byte[] px, int w, int h, string path)
+    internal static void Save(byte[] px, int w, int h, string path)
     {
         using (var b = new Bitmap(w, h, PixelFormat.Format32bppArgb)) { var d = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb); for (int y = 0; y < h; y++) Marshal.Copy(px, y * w * 4, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), w * 4); b.UnlockBits(d); b.Save(path, ImageFormat.Png); }
     }
-    static byte B8(double v) { return (byte)(v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5); }
+    internal static byte B8(double v) { return (byte)(v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5); }
     // size = sisi frame, foot = jarak garis kaki dari bawah frame (unit). glowPath: lapisan cahaya setengah ukuran (mata, inti, bisul) untuk digambar aditif.
     public static void Strip(string kind, int size, double foot, int ss, string path, string glowPath, int only)
     {

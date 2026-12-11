@@ -31,7 +31,7 @@ namespace DeadZone
         }
 
         // jaring kawat belah ketupat di bidang xz antara (x0, h0) dan (x1, h1)
-        static void Netting(MB b, float x0, float x1, float h0, float h1, float y, float gap)
+        internal static void Netting(MB b, float x0, float x1, float h0, float h1, float y, float gap)
         {
             float w = x1 - x0, h = h1 - h0;
             foreach (int dir in new[] { -1, 1 })
@@ -53,7 +53,7 @@ namespace DeadZone
         }
 
         // gulungan kawat silet (concertina) sepanjang x0..x1, pusat di (y, h)
-        static void Coil(MB b, float x0, float x1, float y, float h, float r, float pitch, int seed)
+        internal static void Coil(MB b, float x0, float x1, float y, float h, float r, float pitch, int seed)
         {
             const int N = 13; int n = Mathf.RoundToInt((x1 - x0) / pitch) * N;
             var rnd = new System.Random(seed); float wob = 0f; Vector3 prev = default;
@@ -76,7 +76,7 @@ namespace DeadZone
             }
         }
 
-        static void BarbedLine(MB b, Vector3 a, Vector3 e)
+        internal static void BarbedLine(MB b, Vector3 a, Vector3 e)
         {
             float len = (e - a).magnitude; int n = Mathf.Max(1, Mathf.RoundToInt(len / 0.5f)); var al = (e - a) / len; var p0 = a;
             for (int i = 1; i <= n; i++) // sedikit kendur di antara tiang
@@ -178,7 +178,7 @@ namespace DeadZone
             return cache[key] = Build(b, "Gate" + key);
         }
 
-        static Mesh Build(MB b, string name)
+        internal static Mesh Build(MB b, string name)
         {
             if (b.v.Count <= 65000) return b.Build(name);
             var me = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };

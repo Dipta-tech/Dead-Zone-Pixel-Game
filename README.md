@@ -10,7 +10,7 @@ Dibuat sebagai proyek mata kuliah pengembangan gim. Desain lengkapnya ada di dok
 
 - 3 misi berbasis ruangan: **Gerbang Karantina**, **Lab Kontainmen**, **Reaktor**.
 - Kartu akses merah/biru, pintu terkunci, ambush yang mengunci ruangan, extraction.
-- Pistol, shotgun, rifle, granat, dan barel peledak berantai.
+- 7 senjata (pistol, shotgun, rifle, SMG, sniper, M60, SCAR-L), granat, dan barel peledak berantai.
 - Zombie **Walker**, **Runner**, **Tank** (pathfinding flow field) dan **Mutant Boss** 3 fase dengan aba-aba serangan di lantai.
 - **Armory** antar-misi (senjata, amunisi, granat, 6 upgrade), credit dari kill dan peti, simpan otomatis (Continue), Retry.
 - Pixel art 28 warna, pencahayaan URP 2D, 56 efek suara, musik adaptif. Semua aset dibuat lewat skrip di `Tools/`.
@@ -30,7 +30,7 @@ Game membangun dirinya sendiri dari kode saat Play, jadi tidak ada objek yang pe
 | Mouse / klik kiri | Membidik / menembak |
 | Klik kanan atau G | Lempar granat |
 | R / E / Shift | Reload / buka peti / sprint |
-| Q, 1 2 3, atau scroll | Ganti senjata |
+| Q, 1 sampai 7, atau scroll | Ganti senjata |
 | N | Night vision nyala / mati |
 | F / V / M | Senter / kamera 3D atau 2D / peta |
 | Esc | Pause |

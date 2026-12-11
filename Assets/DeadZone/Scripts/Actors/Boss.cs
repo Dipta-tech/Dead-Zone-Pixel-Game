@@ -24,7 +24,7 @@ namespace DeadZone
         BossTrigger trig;
         readonly List<Enemy> summons = new List<Enemy>();
         readonly Queue<EnemyDef> summonQueue = new Queue<EnemyDef>();
-        float t, cdT, summonT, flashT, chargeDist;
+        float t, cdT, summonT, flashT, flashNext, chargeDist;
         int chargesLeft, pendingPhase;
         bool chargeHit;
         Vector2 lockedDir = Vector2.right, face = Vector2.left;
@@ -97,7 +97,7 @@ namespace DeadZone
             b.visual.localPosition = new Vector3(0, Feet, 0);
             b.sr = Art.MakeSprite("sprite", b.visual, Walk.Length > 0 ? Walk[0] : null, Order.Boss, Art.LitBoss);
             b.flashSr = Art.MakeSprite("flash", b.sr.transform, null, Order.Boss + 1, Art.Flash);
-            b.flashSr.enabled = false;
+            b.flashSr.enabled = false; b.flashSr.color = new Color(1f, 1f, 1f, 0.6f);
             b.glowSr = Art.MakeSprite("glow", b.sr.transform, null, Order.Boss + 1, Art.Additive);
             b.anim = b.sr.gameObject.AddComponent<SpriteAnim>();
             b.anim.target = b.sr;
@@ -693,7 +693,7 @@ namespace DeadZone
         {
             if (state == S.Hidden || state == S.Dead || state == S.Intro || state == S.Phase) return;
             hp -= d.amount;
-            flashT = 0.06f;
+            if (Time.time >= flashNext) { flashT = 0.06f; flashNext = Time.time + 0.28f; } // ditembaki 5 orang sekaligus: kilat putihnya dijarangkan supaya boss tetap terlihat
             FX.I.BloodHit((Vector2)transform.position - d.dir * 1.2f, d.dir);
             FX.I.BloodSplat((Vector2)transform.position + d.dir * 1.5f, false, 0.25f);
             AudioManager.I.Play("sfx_hit_flesh", 0.5f, 0.12f, transform.position, 0.8f);
@@ -746,8 +746,9 @@ namespace DeadZone
             Drop(4, 8, PickupKind.Grenade, 20);
             Drop(5, 8, PickupKind.BigHealth, 0);
             Drop(6, 8, PickupKind.BigHealth, 0);
-            Drop(7, 8, PickupKind.Health, 0);
-            HUD.I?.Toast("PERBEKALAN JATUH: 500 PELURU AR, 150 SHOTGUN, 90 SNIPER, ARMOR MAX, 20 GRANAT", UIKit.Amber);
+            bool m60 = Game.I.run.Owns(WeaponId.M60); // M60 cuma didapat di zona pembantaian: yang tidak mengambilnya diberi peluru SCAR-L
+            Drop(7, 8, PickupKind.Supply, 300, m60 ? WeaponId.M60 : WeaponId.Scar);
+            HUD.I?.Toast("PERBEKALAN JATUH: 500 PELURU AR, 300 " + (m60 ? "M60" : "SCAR-L") + ", 150 SHOTGUN, 90 SNIPER, ARMOR MAX, 20 GRANAT", UIKit.Amber);
         }
     }
     // 6 tentakel yang menembus punggung boss: melengkung naik lalu turun ke tanah seperti kaki laba-laba, bergantian menapak saat

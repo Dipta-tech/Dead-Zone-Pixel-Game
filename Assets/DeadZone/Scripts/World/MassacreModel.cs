@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using MB = DeadZone.HeliModel.MB;
+using Random = UnityEngine.Random;
+
+namespace DeadZone
+{
+    // Zona pembantaian: ruas panjang di ujung Corridor B (ruangan "R9" di peta). Dari timur ke barat:
+    // gerombolan zombie -> ladang mayat warga sipil, 5 mobil polisi terbakar, bangkai helikopter -> kawat silet & karung pasir ->
+    // pos militer: 3 truk suplai, tenda, peti, prajurit M60 ('J'), senjata M60 ('G'), dan kartu akses LV 2 ('b').
+    // Posisi di bawah memakai (u, v) = jarak dari sudut barat daya ruangan, dalam sel.
+    public static partial class CampModel
+    {
+        const float LineU = 43.3f;                       // garis karung pasir; di baratnya pos militer
+        public const float SafeU = 47f;                  // zombie tidak disebar di barat garis ini
+        static readonly Color Army = G(80, 88, 54, 0.75f), ArmyD = G(54, 60, 38, 0.8f), Canvas = G(112, 106, 74), CanvasD = G(70, 66, 48), Tyre = G(30, 30, 32), Glassy = G(22, 32, 38, 0f), Lampy = G(232, 226, 200, 0.6f);
+
+        static readonly Vector3[] Trucks = { new Vector3(9f, 19.8f, 4f), new Vector3(18.6f, 20.1f, 177f), new Vector3(11f, 3.5f, -5f) };           // z = arah (derajat)
+        static readonly Vector3[] Police = { new Vector3(51.6f, 18.7f, 98f), new Vector3(52.6f, 5f, 74f), new Vector3(66.5f, 4.2f, 14f), new Vector3(69.4f, 19.2f, -28f), new Vector3(77f, 11.5f, 96f) };
+        static readonly Vector3 Heli = new Vector3(60f, 13.6f, 24f), HeliTail = new Vector3(55.2f, 10.4f, 62f);
+        static readonly Vector3[] ArmyTents = { new Vector3(26.4f, 19.8f, 0), new Vector3(32.1f, 19.9f, 1), new Vector3(37.8f, 19.8f, 0), new Vector3(3.6f, 7.6f, 2), new Vector3(26.4f, 3.0f, 0), new Vector3(40.7f, 3.0f, 2) }; // z = jenis
+        static readonly Vector3[] Stacks = { new Vector3(3.2f, 17.4f, 0), new Vector3(22f, 16.9f, 8f), new Vector3(25.6f, 9.4f, -6f), new Vector3(18.2f, 7f, 4f), new Vector3(8.2f, 10.2f, 90f) };
+        static readonly Vector3[] Pallets = { new Vector3(13.6f, 12.2f, 3f), new Vector3(34.6f, 16.6f, -4f), new Vector3(39.6f, 8.2f, 5f) };
+        static readonly Vector3[] Lines = { new Vector3(LineU, 3.1f, 87f), new Vector3(LineU + 0.25f, 7.1f, 94f), new Vector3(LineU + 0.2f, 16.9f, 86f), new Vector3(LineU - 0.1f, 20.9f, 92f) };
+        // karung pasir di dalam pos: sarang M60, lapis kedua, dan pelindung peti & kartu
+        static readonly Vector3[] Nests = { new Vector3(42.2f, 14.2f, 18f), new Vector3(38.2f, 13.9f, 96f), new Vector3(36.9f, 6.3f, 84f), new Vector3(29f, 12.6f, 4f), new Vector3(24.2f, 7f, 92f), new Vector3(7.2f, 12.6f, 88f), new Vector3(4.2f, 15.2f, 2f), new Vector3(4.4f, 10f, -3f), new Vector3(14.9f, 5f, 88f) };
+        static readonly Vector2 ArmyFire = new Vector2(21f, 12.2f);
+
+        static Vector2 O(Level lv) => lv.massacre.min;
+
+        // Dipanggil sebelum properti kota disebar: kunci petak semua benda besar.
+        public static bool PlanMassacre(Level lv)
+        {
+            lv.massacre = default; var room = lv.RoomById("R9"); if (room == null || room.interior.width < 100f) return false;
+            lv.massacre = room.interior; var o = O(lv);
+            void Lock(Vector2 at, float w, float h, float rot)
+            {
+                float a = rot * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a), R = Mathf.Sqrt(w * w + h * h) * 0.5f + 1f; at += o;
+                for (int x = Mathf.FloorToInt(at.x - R); x <= at.x + R; x++)
+                    for (int y = Mathf.FloorToInt(at.y - R); y <= at.y + R; y++)
+                    {
+                        var d = new Vector2(x + 0.5f, y + 0.5f) - at; float u = d.x * c + d.y * s, v = -d.x * s + d.y * c;
+                        if (Mathf.Abs(u) > w * 0.5f + 0.3f || Mathf.Abs(v) > h * 0.5f + 0.3f) continue;
+                        char q = lv.At(x, y); if (q == '.' || q == 'w' || q == 'q' || q == 'T') lv.grid[x, y] = 'c';
+                    }
+            }
+            foreach (var t in Trucks) Lock(t, 5.6f, 2.1f, t.z);
+            foreach (var t in Police) Lock(t, 3.2f, 1.4f, t.z);
+            Lock(Heli, 5.2f, 2.2f, Heli.z); Lock(HeliTail, 2.8f, 0.8f, HeliTail.z);
+            foreach (var t in ArmyTents) Lock(t, 3.3f, 2.5f, 0f);
+            foreach (var t in Stacks) Lock(t, 1.9f, 0.9f, t.z);
+            foreach (var t in Pallets) Lock(t, 2.2f, 1.2f, t.z);
+            foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(t.x + 3.4f, t.y), 4.2f, 0.5f, 90f); }
+            foreach (var t in Nests) Lock(t, 2.3f, 0.4f, t.z);
+            Lock(ArmyFire, 1.2f, 1.2f, 0f);
+            return true;
+        }
+
+        static void Grounded(Transform root, string n, Sprite s, Vector2 pos, float rot, float scale, int order, Color c)
+        {
+            var g = Art.MakeSprite(n, root, s, order); g.transform.position = pos; g.transform.rotation = Quaternion.Euler(0, 0, rot); g.transform.localScale = Vector3.one * scale; g.color = c;
+        }
+        static Sprite Body(string file)
+        {
+            var tex = Resources.Load<Texture2D>("Art/hd/v3/" + file); if (!tex) return null;
+            int sz = tex.height - 16; return Sprite.Create(tex, new Rect(8, 8, sz, sz), new Vector2(0.5f, 0.42f), 128f, 0, SpriteMeshType.FullRect);
+        }
+        static Light2D Glow(Transform root, string n, Vector2 p, Color c, float r, float k)
+        {
+            var l = LightKit.Make(n, root, Light2D.LightType.Point); l.transform.position = p; l.color = c; l.pointLightOuterRadius = r; l.pointLightInnerRadius = r * 0.12f; l.intensity = k; l.falloffIntensity = 0.6f; return l;
+        }
+
+        public static void BuildMassacre(Level lv, Transform parent)
+        {
+            var root = new GameObject("MassacreZone").transform; root.SetParent(parent, false);
+            var o = O(lv); var rnd = new System.Random(77); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            Vector2 At(float u, float v) => o + new Vector2(u, v);
+
+            // ---- pos militer: truk suplai, tenda, peti, api unggun
+            for (int i = 0; i < Trucks.Length; i++)
+            {
+                var t = Put(root, "ArmyTruck", Truck(i), o + (Vector2)Trucks[i], Trucks[i].z); Solid(t, new Vector2(5.5f, 1.95f), Layers.Wall);
+                ShadowKit.Rect(t, new Rect(t.position.x - 2.7f, t.position.y - 0.9f, 5.4f, 1.8f));
+            }
+            var hood = (Vector2)(Quaternion.Euler(0, 0, Trucks[2].z) * new Vector3(2.05f, 0)); Fire.Create(root, o + (Vector2)Trucks[2] + hood, 0.34f, true, false, 1.3f); // truk ketiga mogok berasap
+            foreach (var q in ArmyTents)
+            {
+                var t = Put(root, "ArmyTent", Tent((int)q.z), o + (Vector2)q, R(-3f, 3f)); Solid(t, new Vector2(3.3f, 2.5f), Layers.Wall); ShadowKit.Rect(t, new Rect(t.position.x - 1.25f, t.position.y - 0.7f, 2.5f, 1.8f));
+                Glow(root, "TentLamp", (Vector2)t.position + new Vector2(0, -1.7f), new Color(1f, 0.74f, 0.4f), 3.4f, 1.0f);
+            }
+            foreach (var q in Stacks) Solid(Put(root, "Supplies", Supplies(), o + (Vector2)q, q.z), new Vector2(1.9f, 0.9f), Layers.Fence);
+            for (int i = 0; i < Pallets.Length; i++) Solid(Put(root, "AmmoPallet", Pallet(i), o + (Vector2)Pallets[i], Pallets[i].z), new Vector2(2.2f, 1.2f), Layers.Fence);
+            Solid(Put(root, "Campfire", Campfire(), o + ArmyFire), new Vector2(1.2f, 1.0f), Layers.Fence); Fire.Create(root, o + ArmyFire, 0.62f, true, true, 0.10f);
+            Put(root, "Log", Log(), o + ArmyFire + new Vector2(-1.8f, -0.2f), 74f); Put(root, "Log", Log(), o + ArmyFire + new Vector2(1.8f, -0.3f), -70f);
+            foreach (var q in new[] { new Vector3(41.2f, 18.9f, 0), new Vector3(40.6f, 18.5f, 1), new Vector3(5.6f, 15.4f, 1), new Vector3(15.8f, 16.9f, 0), new Vector3(28.4f, 9.1f, 1) }) Put(root, "Drum", Drum((int)q.z), At(q.x, q.y));
+            Put(root, "GunCrate", GunCrate(), At(31.7f, 14.9f), -8f);
+            Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(41.2f, 22.2f), 1f);
+            Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f); Glow(root, "PostGlow", At(21f, 12f), new Color(1f, 0.76f, 0.5f), 24f, 0.5f);
+            Glow(root, "KeyGlow", At(4.5f, 12.5f), new Color(0.35f, 0.6f, 1f), 3.2f, 0.9f);
+
+            // ---- korban yang sempat dikumpulkan: ditutup kain
+            for (int j = 0; j < 2; j++) for (int i = 0; i < 4; i++) Put(root, "CoveredBody", Shroud((i + j * 2) % 3), At(15.6f + i * 1.15f, 2.1f + j * 2.3f), R(-5f, 5f));
+
+            // ---- garis pertahanan: karung pasir, gulungan kawat silet, lampu sorot
+            for (int i = 0; i < Lines.Length; i++)
+            {
+                var q = Lines[i]; Solid(Put(root, "Sandbags", Bags(7, 5), o + (Vector2)q, q.z), new Vector2(3.9f, 0.5f), Layers.Fence);
+                Put(root, "SandbagsBase", Bags(7, 3), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
+                Solid(Put(root, "RazorWire", Razor(4.2f, 5 + i), At(q.x + 3.4f, q.y), 90f), new Vector2(4.2f, 0.5f), Layers.Fence);
+            }
+            foreach (var q in Nests) Solid(Put(root, "Sandbags", Bags(4, 4), o + (Vector2)q, q.z), new Vector2(2.2f, 0.4f), Layers.Fence);
+            foreach (int s in new[] { -1, 1 }) Solid(Put(root, "Sandbags", Bags(4, 4), At(LineU + 1.5f, 12f + s * 3.1f), s * 24f), new Vector2(2.1f, 0.4f), Layers.Fence); // sayap gerbang
+            for (int i = 0; i < 2; i++)
+            {
+                var p = At(42f, i == 0 ? 8.9f : 22.2f); var t = Put(root, "Floodlight", Floodlight(), p, i == 0 ? 6f : -14f);
+                var l = LightKit.Make("FloodBeam", root, Light2D.LightType.Point); l.transform.position = p + new Vector2(0.6f, 0); l.transform.up = Quaternion.Euler(0, 0, i == 0 ? 6f : -14f) * Vector3.right;
+                l.color = new Color(0.86f, 0.93f, 1f); l.pointLightOuterRadius = 24f; l.pointLightInnerRadius = 2f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.55f; l.intensity = 0.8f; l.shadowsEnabled = true; l.shadowIntensity = 0.8f;
+                if (i == 1) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.8f; }
+            }
+
+            // ---- ladang pembantaian
+            WreckHeli(root, o, rnd);
+            for (int i = 0; i < Police.Length; i++)
+            {
+                var p = o + (Vector2)Police[i]; float rot = Police[i].z; var go = CarModel.CreateWreck(root, p, rot, i); var fwd = (Vector2)(Quaternion.Euler(0, 0, rot) * Vector3.right);
+                Grounded(root, "Scorch", Art.Frame("scorch", 0), p + fwd * 0.4f, R(0, 360), 3.6f, Order.Scorch, Color.white);
+                Fire.Create(root, p + fwd * 1.0f, i % 2 == 0 ? 1.15f : 0.8f, true, i < 2, 0.5f); if (i % 2 == 1) Fire.Create(root, p - fwd * 0.35f, 0.6f, false, false, 0.75f);
+            }
+            // pecahan bodi berserakan
+            for (int i = 0; i < 34; i++) { var c = i < 18 ? (Vector2)Heli : (Vector2)Police[i % 5]; Put(root, "Debris", Scrap(i % 5), o + c + new Vector2(R(-5.5f, 5.5f), R(-4f, 4f)), R(0, 360)); }
+
+            // mayat warga sipil: bergerombol di sekitar mobil dan di jalur menuju gerbang
+            var dead = new Sprite[8]; for (int i = 0; i < 8; i++) dead[i] = Body("korban_" + i);
+            var zed = new Sprite[6]; for (int i = 0; i < 6; i++) zed[i] = Body("zs_walker_" + i * 2 + "_dead");
+            var spots = new List<Vector2>();
+            void Corpse(Sprite s, float u, float v, int k)
+            {
+                var p = At(u, v); var c = Level.Cell(p); char q = lv.At(c.x, c.y); if (!s || q == 'c' || Level.IsSolidChar(q)) return;
+                foreach (var e in spots) if ((e - p).sqrMagnitude < 1.1f) return; spots.Add(p);
+                Grounded(root, "BloodPool", Art.Frame("blood_big", k % 3), p + new Vector2(R(-0.2f, 0.2f), R(-0.2f, 0.2f)), R(0, 360), R(1.0f, 1.6f), Order.Blood, new Color(0.62f, 0.55f, 0.55f));
+                var g = Art.MakeSprite("Victim", root, s, Order.Corpse); g.transform.position = p; g.transform.rotation = Quaternion.Euler(0, 0, R(0, 360)); g.flipX = rnd.Next(2) == 0; g.color = new Color(0.86f, 0.84f, 0.84f);
+            }
+            for (int i = 0; i < 46; i++)
+            {
+                float u, v;
+                if (i < 20) { var c = Police[i % 5]; u = c.x + R(-3.4f, 3.4f); v = c.y + R(-3f, 3f); } else if (i < 30) { u = R(47.5f, 57f); v = 12f + R(-3.4f, 3.4f); } else if (i < 40) { u = R(48f, 86f); v = R(1.5f, 22.5f); } else { u = R(86f, 104f); v = R(3f, 21f); }
+                Corpse(dead[i % 8], u, Mathf.Clamp(v, 1.3f, 22.6f), i);
+            }
+            for (int i = 0; i < 14; i++) Corpse(zed[i % 6], R(45f, 56f), R(2f, 22f), i + 1);
+            for (int i = 0; i < 16; i++) { var p = spots.Count > 0 ? spots[rnd.Next(spots.Count)] : At(60, 12); Put(root, "Suitcase", Suitcase(i % 4), p + new Vector2(R(-1f, 1f), R(-0.9f, 0.9f)), R(0, 360)); }
+            for (int i = 0; i < 26; i++) Grounded(root, "Blood", Art.Frame("blood_big", i % 3), At(R(46f, 92f), R(2f, 22f)), R(0, 360), R(0.8f, 1.5f), Order.Blood, new Color(0.5f, 0.44f, 0.44f));
+
+            root.gameObject.AddComponent<MassacreHorde>();
+        }
+
+        // ------------------------------------------------------------ bangkai helikopter penyelamat
+        static Material wreckMat;
+        internal static void ResetMassacre() { wreckMat = null; }
+
+        // potong mesh helikopter: part 0 = badan, 1 = ekor. Penembak pintu dibuang, hidung ringsek, kulit penyok.
+        static Mesh HeliPart(int part) => Get("HeliWreck" + part, b =>
+        {
+            const float Cut = -2.35f; var src = HeliModel.Body(); var v = src.vertices; var n = src.normals; var c = src.colors; var uv = src.uv; var t = src.triangles;
+            var map = new Dictionary<int, int>();
+            Vector3 Bend(Vector3 p)
+            {
+                float a = Mathf.PerlinNoise(p.x * 1.3f + 9f, p.y * 1.3f - p.z * 1.1f + 4f) - 0.5f, d = Mathf.PerlinNoise(p.x * 3.1f + 2f, p.z * 3f + p.y + 7f) - 0.5f;
+                if (part == 0)
+                {
+                    if (p.x > 1.1f) { float k = p.x - 1.1f; p.x = 1.1f + k * 0.62f; p.y += k * 0.22f; p.z += k * 0.20f * Mathf.Clamp01(-p.z); } // hidung menghantam aspal
+                    p.z += Mathf.Clamp01(-p.z - 1.5f) * 0.35f * (0.6f + a); // atap melesak
+                }
+                return p + new Vector3(d * 0.10f, a * 0.24f, a * 0.16f);
+            }
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                var m = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3f; float jag = 0.35f * Mathf.Sin(m.y * 9f + m.z * 7f); bool tail = m.x < Cut + jag;
+                if (tail != (part == 1)) continue;
+                bool paint = uv[t[i]].x > 0.5f; float h = -m.z, ay = Mathf.Abs(m.y);
+                if (!paint && m.x > -0.4f && m.x < 0.3f && ay > 0.62f && h > 0.44f && h < 1.75f) continue;           // penembak pintu
+                if (!paint && m.x > 0.75f && m.x < 1.35f && ay > 0.85f && m.y > 0f && h < 0.55f) continue;               // roda kiri lepas
+                if (paint && Mathf.PerlinNoise(m.x * 2.2f + 30f, h * 2.2f + m.y) > 0.74f) continue;                      // kulit bolong
+                int[] k = new int[3];
+                for (int j = 0; j < 3; j++)
+                {
+                    int q = t[i + j];
+                    if (!map.TryGetValue(q, out int to)) { to = b.v.Count; b.v.Add(Bend(v[q])); b.n.Add(n[q]); b.c.Add(c[q]); b.uv.Add(new Vector2(paint ? 1f : 0f, 0f)); map[q] = to; }
+                    k[j] = to;
+                }
+                b.Tri(k[0], k[1], k[2]);
+            }
+        });
+
+        static Mesh Blade(int kind) => Get("HeliBlade" + kind, b =>
+        {
+            const int N = 12; float len = kind == 0 ? 3.7f : kind == 1 ? 2.6f : 3.2f, droop = kind == 0 ? 0.9f : kind == 1 ? -0.5f : 0.05f;
+            for (int i = 0; i < N; i++)
+            {
+                float a = i / (float)N, e = (i + 1) / (float)N; float Hh(float q) => -droop * q * q * 1.6f + 0.05f * Mathf.Sin(q * 7f); var col = i > N - 3 ? G(190, 150, 40) : G(40, 42, 44, 0.5f);
+                foreach (int s in new[] { 0, 1 }) b.Quad(P(a * len, -0.15f, Hh(a) + s * 0.03f), P(e * len, -0.15f, Hh(e) + s * 0.03f), P(e * len, 0.16f, Hh(e) - 0.03f + s * 0.03f), P(a * len, 0.16f, Hh(a) - 0.03f + s * 0.03f), col, false, s == 1 ? Vector3.back : Vector3.forward);
+            }
+            for (int i = 0; i < b.uv.Count; i++) b.uv[i] = new Vector2(0f, b.v[i].x < len * 0.55f ? 1f : 0f);
+        });
+
+        static void WreckHeli(Transform root, Vector2 o, System.Random rnd)
+        {
+            if (!wreckMat)
+            {
+                wreckMat = new Material(Resources.Load<Shader>("Shaders/DZHeli")) { name = "HeliWreck" }; wreckMat.SetTexture("_SideTex", Resources.Load<Texture2D>("Art/v3/heli/heli_side"));
+                wreckMat.SetTexture("_TopTex", Resources.Load<Texture2D>("Art/v3/heli/heli_top")); wreckMat.SetTexture("_NoiseTex", CarModel.Noise); wreckMat.SetFloat("_Burn", 1f);
+            }
+            Transform Piece(string n, Mesh me, Material m, Vector2 pos, float lift, Quaternion q)
+            {
+                var go = new GameObject(n).transform; go.SetParent(root, false); go.position = new Vector3(pos.x, pos.y, 0f); var body = CarModel.Part(go, "model", me, m, Order.Wall + 1); body.localPosition = new Vector3(0, 0, -lift); body.localRotation = q;
+                var bd = me.bounds; me.bounds = new Bounds(bd.center, Vector3.Max(bd.size, Vector3.one * 12f)); var sh = CarModel.Part(go, "shadow", me, CarModel.ShadowMat, Order.CharShadow); sh.localPosition = body.localPosition; sh.localRotation = q; return go;
+            }
+            Vector2 c = o + (Vector2)Heli, tl = o + (Vector2)HeliTail; var big = Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f));
+            Grounded(root, "Crater", big, c, 40f, 2.6f, Order.Scorch, Color.white); Grounded(root, "Crater", big, tl, 200f, 1.4f, Order.Scorch, Color.white);
+            var dir = (Vector2)(Quaternion.Euler(0, 0, Heli.z) * Vector3.right);
+            for (int i = 1; i <= 5; i++) Grounded(root, "Skid", Art.Frame("scorch", i % 2), c - dir * (2f + i * 1.5f), i * 70f, 2.4f - i * 0.2f, Order.Scorch, new Color(1, 1, 1, 0.9f)); // bekas terseret
+            // badan rebah miring ke kanan dengan hidung menukik; ekor patah terpelanting
+            Piece("HeliWreck", HeliPart(0), wreckMat, c, 0.22f, Quaternion.Euler(0, 0, Heli.z) * Quaternion.Euler(30f, 4f, 0f));
+            var col = new GameObject("HeliCollider").transform; col.SetParent(root, false); col.position = c; col.rotation = Quaternion.Euler(0, 0, Heli.z); Solid(col, new Vector2(4.9f, 2.0f), Layers.Wall); ShadowKit.Rect(col, new Rect(c.x - 1.9f, c.y - 0.7f, 3.8f, 1.4f));
+            Piece("HeliTail", HeliPart(1), wreckMat, tl - (Vector2)(Quaternion.Euler(0, 0, HeliTail.z) * new Vector3(-3.7f, 0)), -1.05f, Quaternion.Euler(0, 0, HeliTail.z) * Quaternion.Euler(-34f, 9f, 0f));
+            var tc = new GameObject("TailCollider").transform; tc.SetParent(root, false); tc.position = tl; tc.rotation = Quaternion.Euler(0, 0, HeliTail.z); Solid(tc, new Vector2(2.6f, 0.6f), Layers.Wall);
+            // rotor: satu bilah masih menempel terkulai, dua tertekuk, satu terlempar
+            var hub = Quaternion.Euler(0, 0, Heli.z) * Quaternion.Euler(30f, 4f, 0f) * new Vector3(0.05f, 0f, -2.5f); var hp = c + (Vector2)hub; float hz = 0.22f - hub.z;
+            Piece("RotorBlade", Blade(0), CarModel.Mat, hp, hz, Quaternion.Euler(0, 0, 150f)); Piece("RotorBlade", Blade(1), CarModel.Mat, hp, hz, Quaternion.Euler(0, 0, 52f) * Quaternion.Euler(0, 12f, 0)); Piece("RotorBlade", Blade(0), CarModel.Mat, hp, hz, Quaternion.Euler(0, 0, -38f));
+            Piece("RotorBlade", Blade(2), CarModel.Mat, c + new Vector2(5.4f, -2.6f), 0.08f, Quaternion.Euler(0, 0, 200f));
+            // api besar di mesin & kabin, asap hitam, bara di ekor
+            Fire.Create(root, c - dir * 0.9f, 1.7f, true, true, 1.35f); Fire.Create(root, c + dir * 0.7f + new Vector2(0.2f, -0.3f), 1.0f, true, false, 0.7f); Fire.Create(root, c - dir * 2.3f, 0.9f, true, false, 0.5f); Fire.Create(root, tl, 0.6f, true, false, 0.4f);
+            Glow(root, "WreckGlow", c, new Color(1f, 0.5f, 0.2f), 9f, 0.8f);
+        }
+
+        // ------------------------------------------------------------ truk suplai tentara. 0 = terpal utuh, 1 = bak terbuka penuh peti, 2 = terpal sobek & kap terbuka
+        static Mesh Truck(int kind) => Get("ArmyTruck" + kind, b =>
+        {
+            const float Wr = 0.37f; var lamp = new List<int>();
+            void Wheel(float x, float y, float w)
+            {
+                float s = Mathf.Sign(y); CarModel.Cyl(b, P(x, y - s * w * 0.5f, Wr), P(x, y + s * w * 0.5f, Wr), Wr, Wr, Tyre, 20); CarModel.Cyl(b, P(x, y + s * w * 0.5f, Wr), P(x, y + s * (w * 0.5f + 0.02f), Wr), 0.21f, 0.18f, Army, 14); CarModel.Cyl(b, P(x, y + s * w * 0.5f, Wr), P(x, y + s * (w * 0.5f + 0.07f), Wr), 0.08f, 0.06f, Steel, 8);
+                for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8f; b.m = Matrix4x4.TRS(P(x + Mathf.Cos(a) * Wr, y, Wr + Mathf.Sin(a) * Wr), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one); CarModel.Box(b, Vector3.zero, new Vector3(0.035f, w, 0.07f), Tyre); } b.m = Matrix4x4.identity; // kembangan ban
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                Wheel(1.95f, s * 0.84f, 0.26f); Wheel(-1.12f, s * 0.78f, 0.42f); Wheel(-1.95f, s * 0.78f, 0.42f);
+                CarModel.Box(b, P(0f, s * 0.36f, 0.66f), new Vector3(5.3f, 0.11f, 0.17f), ArmyD);
+                // sepatbor depan + tangga + tangki
+                CarModel.Box(b, P(1.95f, s * 0.80f, 0.86f), new Vector3(0.92f, 0.40f, 0.06f), Army); b.Quad(P(2.41f, s * 0.60f, 0.89f), P(2.41f, s * 1.0f, 0.89f), P(2.62f, s * 1.0f, 0.66f), P(2.62f, s * 0.60f, 0.66f), Army, false, new Vector3(1, 0, -1)); b.Quad(P(1.49f, s * 0.60f, 0.89f), P(1.49f, s * 1.0f, 0.89f), P(1.20f, s * 1.0f, 0.55f), P(1.20f, s * 0.60f, 0.55f), Army, false, new Vector3(-1, 0, -1));
+                CarModel.Box(b, P(0.95f, s * 0.90f, 0.50f), new Vector3(0.62f, 0.24f, 0.05f), Steel); CarModel.Cyl(b, P(-0.45f, s * 0.82f, 0.60f), P(0.30f, s * 0.82f, 0.60f), 0.19f, 0.19f, ArmyD, 14);
+                int f = b.v.Count; CarModel.Cyl(b, P(2.60f, s * 0.46f, 0.98f), P(2.68f, s * 0.46f, 0.98f), 0.13f, 0.13f, ArmyD, 14); CarModel.Cyl(b, P(2.68f, s * 0.46f, 0.98f), P(2.69f, s * 0.46f, 0.98f), 0.10f, 0.10f, Lampy, 12);
+                CarModel.Box(b, P(-2.84f, s * 0.80f, 0.78f), new Vector3(0.04f, 0.18f, 0.10f), G(150, 24, 18));
+                Tube(b, P(1.42f, s * 0.86f, 1.45f), P(1.55f, s * 1.10f, 1.52f), 0.012f, Steel, 5); CarModel.Box(b, P(1.55f, s * 1.12f, 1.56f), new Vector3(0.03f, 0.14f, 0.22f), ArmyD);
+            }
+            for (int i = 0; i < 3; i++) CarModel.Cyl(b, P(i == 0 ? 1.95f : -0.28f - i * 0.83f, -0.7f, Wr), P(i == 0 ? 1.95f : -0.28f - i * 0.83f, 0.7f, Wr), 0.07f, 0.07f, ArmyD, 8);
+            // moncong: kap, kisi-kisi, bemper, kait derek
+            CarModel.Box(b, P(1.98f, 0f, 1.02f), new Vector3(1.24f, 1.06f, 0.62f), Army, 0f, 0.92f);
+            if (kind == 2) { CarModel.Box(b, P(2.0f, 0f, 1.335f), new Vector3(1.0f, 0.88f, 0.02f), Black); CarModel.Box(b, P(2.05f, 0f, 1.30f), new Vector3(0.62f, 0.42f, 0.12f), Steel); b.m = Matrix4x4.TRS(P(1.46f, 0, 1.38f), Quaternion.Euler(0, 62f, 0), Vector3.one); CarModel.Box(b, new Vector3(0.55f, 0, 0), new Vector3(1.1f, 1.02f, 0.04f), Army); b.m = Matrix4x4.identity; }
+            else { CarModel.Box(b, P(1.96f, 0f, 1.345f), new Vector3(1.16f, 0.72f, 0.05f), Army, 0f, 0.92f); for (int i = 0; i < 5; i++) foreach (int s in new[] { -1, 1 }) CarModel.Box(b, P(1.62f + i * 0.14f, s * 0.515f, 1.08f), new Vector3(0.05f, 0.02f, 0.28f), ArmyD); }
+            CarModel.Box(b, P(2.585f, 0f, 1.0f), new Vector3(0.03f, 0.62f, 0.50f), Black); for (int i = 0; i < 8; i++) CarModel.Box(b, P(2.615f, -0.28f + i * 0.08f, 1.0f), new Vector3(0.03f, 0.028f, 0.52f), Army);
+            CarModel.Box(b, P(2.80f, 0f, 0.62f), new Vector3(0.12f, 2.0f, 0.20f), Army); foreach (int s in new[] { -1, 1 }) CarModel.Cyl(b, P(2.86f, s * 0.6f, 0.62f), P(2.96f, s * 0.6f, 0.62f), 0.05f, 0.04f, Steel, 8);
+            // kabin: pintu, kaca, atap terpal
+            CarModel.Box(b, P(0.90f, 0f, 1.10f), new Vector3(0.98f, 1.72f, 0.86f), Army); CarModel.Box(b, P(0.90f, 0f, 1.72f), new Vector3(0.90f, 1.58f, 0.42f), Glassy, 0f, 0.97f);
+            foreach (int s in new[] { -1, 1 })
+            {
+                foreach (float x in new[] { 0.44f, 1.36f }) CarModel.Box(b, P(x, s * 0.80f, 1.73f), new Vector3(0.07f, 0.07f, 0.46f), Army); CarModel.Box(b, P(0.98f, s * 0.81f, 1.73f), new Vector3(0.04f, 0.04f, 0.44f), Army);
+                CarModel.Box(b, P(0.46f, s * 0.865f, 1.10f), new Vector3(0.015f, 0.01f, 0.78f), Black); CarModel.Box(b, P(1.30f, s * 0.865f, 1.10f), new Vector3(0.015f, 0.01f, 0.78f), Black); CarModel.Box(b, P(0.60f, s * 0.88f, 1.32f), new Vector3(0.14f, 0.02f, 0.035f), Steel);
+            }
+            CarModel.Box(b, P(1.37f, 0f, 1.73f), new Vector3(0.05f, 0.06f, 0.46f), Army); CarModel.Box(b, P(1.36f, 0f, 1.52f), new Vector3(0.06f, 1.64f, 0.06f), Army);
+            Sheet(b, (u, v) => P(Mathf.Lerp(0.36f, 1.44f, u), Mathf.Lerp(-0.88f, 0.88f, v), 1.93f + 0.10f * Mathf.Sin(v * Mathf.PI) + 0.015f * Mathf.Sin(u * 13f + v * 9f)), 8, 10, CanvasD, 21, 0f); CarModel.Box(b, P(0.90f, 0f, 1.94f), new Vector3(1.06f, 1.70f, 0.05f), CanvasD);
+            // bak kayu berpapan
+            CarModel.Box(b, P(-1.24f, 0f, 0.96f), new Vector3(3.16f, 1.98f, 0.12f), ArmyD); for (int i = 0; i < 11; i++) CarModel.Box(b, P(-1.24f, -0.9f + i * 0.18f, 1.03f), new Vector3(3.12f, 0.165f, 0.03f), i % 2 == 0 ? Wood : WoodD);
+            foreach (int s in new[] { -1, 1 }) { for (int i = 0; i < 3; i++) CarModel.Box(b, P(-1.24f, s * 0.97f, 1.15f + i * 0.19f), new Vector3(3.14f, 0.045f, 0.155f), Army); for (int i = 0; i < 5; i++) CarModel.Box(b, P(-2.74f + i * 0.75f, s * 1.0f, 1.28f), new Vector3(0.07f, 0.035f, 0.62f), ArmyD); }
+            CarModel.Box(b, P(0.31f, 0f, 1.30f), new Vector3(0.05f, 1.94f, 0.60f), Army);
+            b.m = Matrix4x4.TRS(P(-2.82f, 0, 0.96f), Quaternion.Euler(0, kind == 0 ? 0f : 96f, 0), Vector3.one); CarModel.Box(b, new Vector3(-0.02f, 0, -0.26f), new Vector3(0.05f, 1.92f, 0.52f), Army); b.m = Matrix4x4.identity; // pintu belakang (terbuka di 1 & 2)
+            // muatan
+            CrateAt(b, P(-2.25f, -0.45f, 1.30f), new Vector3(0.78f, 0.74f, 0.50f), Crate); CrateAt(b, P(-2.2f, 0.45f, 1.28f), new Vector3(0.84f, 0.70f, 0.46f), Wood); CrateAt(b, P(-1.30f, -0.42f, 1.32f), new Vector3(0.80f, 0.80f, 0.54f), Crate);
+            CrateAt(b, P(-1.28f, 0.46f, 1.28f), new Vector3(0.80f, 0.70f, 0.46f), Crate); CrateAt(b, P(-0.35f, -0.42f, 1.30f), new Vector3(0.86f, 0.74f, 0.50f), Wood); CrateAt(b, P(-0.36f, 0.45f, 1.32f), new Vector3(0.86f, 0.74f, 0.54f), Crate);
+            if (kind == 1) { CrateAt(b, P(-1.75f, -0.38f, 1.80f), new Vector3(0.80f, 0.66f, 0.42f), Wood); CrateAt(b, P(-0.75f, -0.1f, 1.83f), new Vector3(0.86f, 0.76f, 0.46f), Crate); CrateAt(b, P(-1.72f, 0.42f, 1.74f), new Vector3(0.66f, 0.62f, 0.40f), Crate); }
+            // tulang atap + terpal
+            float Top(float a) => 1.52f + 1.02f * Mathf.Pow(Mathf.Abs(Mathf.Sin(a)), 0.55f); float Wid(float a) => 1.0f * Mathf.Sign(Mathf.Cos(a)) * Mathf.Pow(Mathf.Abs(Mathf.Cos(a)), 0.55f);
+            for (int i = 0; i < 5; i++) { float x = -2.74f + i * 0.75f; var pr = P(x, -1.0f, 1.2f); for (int k = 0; k <= 14; k++) { float a = Mathf.PI * (1f - k / 14f); var p = P(x, Wid(a), Top(a)); Tube(b, pr, p, 0.022f, Steel, 5); pr = p; } }
+            if (kind != 1)
+            {
+                Sheet(b, (u, v) =>
+                {
+                    float a = Mathf.PI * (1f - v), x1 = kind == 0 ? 0.30f : -0.75f + 0.28f * Mathf.Sin(v * 17f) + 0.16f * Mathf.Sin(v * 41f), x = Mathf.Lerp(-2.82f, x1, u); float sag = 0.055f * Mathf.Abs(Mathf.Sin((x + 2.74f) / 0.75f * Mathf.PI));
+                    float low = v < 0.06f || v > 0.94f ? 0.12f : 0f; return P(x, Wid(a) * (1.035f - sag * 0.6f), Top(a) + 0.03f - sag - low + 0.012f * Mathf.Sin(x * 21f + v * 15f));
+                }, 40, 30, Canvas, 31 + kind, 0.1f);
+                if (kind == 0) Sheet(b, (u, v) => { float y = Mathf.Lerp(-1f, 1f, u) * 1.0f; float a = Mathf.Acos(Mathf.Clamp(Mathf.Sign(y) * Mathf.Pow(Mathf.Abs(y), 1f / 0.55f), -1f, 1f)); return P(0.31f, y, Mathf.Lerp(1.3f, Top(a), v)); }, 14, 8, Mul(Canvas, 0.8f), 35, 0f);
+                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "LOGISTIK", P(-1.75f, s * 1.075f, 1.86f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.034f, G(222, 216, 190));
+            }
+            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "0" + (kind + 3), P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.036f, G(222, 216, 190));
+        });
+
+        // ------------------------------------------------------------ benda kecil
+        static Mesh Pallet(int kind) => Get("AmmoPallet" + kind, b =>
+        {
+            for (int i = 0; i < 6; i++) CarModel.Box(b, P(0, -0.52f + i * 0.21f, 0.13f), new Vector3(2.2f, 0.17f, 0.04f), i % 2 == 0 ? Wood : WoodD); for (int i = -1; i <= 1; i++) CarModel.Box(b, P(i * 0.98f, 0, 0.06f), new Vector3(0.14f, 1.2f, 0.10f), WoodD);
+            CrateAt(b, P(-0.62f, 0, 0.42f), new Vector3(0.86f, 0.95f, 0.52f), Crate); CrateAt(b, P(0.42f, 0.05f, 0.40f), new Vector3(1.0f, 0.86f, 0.48f), kind == 1 ? Wood : Crate); CrateAt(b, P(-0.35f, 0.05f, 0.90f), new Vector3(0.96f, 0.72f, 0.40f), kind == 2 ? Wood : Crate);
+            for (int i = 0; i < 4; i++) { float x = 0.36f + (i % 2) * 0.36f, y = -0.12f + (i / 2) * 0.34f; CarModel.Box(b, P(x, y, 0.75f), new Vector3(0.30f, 0.17f, 0.20f), G(74, 84, 50, 0.6f)); CarModel.Box(b, P(x, y, 0.86f), new Vector3(0.12f, 0.03f, 0.03f), Steel); } // kotak peluru
+            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "AMMO", P(-0.35f, s * 0.43f, 0.90f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.026f, G(226, 208, 120));
+        });
+
+        // peti senjata terbuka tempat M60 disimpan
+        static Mesh GunCrate() => Get("GunCrate", b =>
+        {
+            CarModel.Box(b, P(0, 0, 0.04f), new Vector3(1.5f, 0.6f, 0.06f), Crate); foreach (int s in new[] { -1, 1 }) { CarModel.Box(b, P(0, s * 0.29f, 0.22f), new Vector3(1.5f, 0.05f, 0.34f), Crate); CarModel.Box(b, P(s * 0.73f, 0, 0.22f), new Vector3(0.05f, 0.6f, 0.34f), Crate); }
+            Sheet(b, (u, v) => P(Mathf.Lerp(-0.7f, 0.7f, u), Mathf.Lerp(-0.26f, 0.26f, v), 0.20f + 0.05f * Mathf.PerlinNoise(u * 8f, v * 5f)), 14, 6, G(172, 150, 96), 4, 0f); // jerami
+            b.m = Matrix4x4.TRS(P(0, 0.32f, 0.39f), Quaternion.Euler(68f, 0, 0), Vector3.one); CarModel.Box(b, new Vector3(0, 0.30f, 0), new Vector3(1.5f, 0.6f, 0.05f), Crate); b.m = Matrix4x4.identity;
+            CarModel.Text(b, "M60", P(0, -0.322f, 0.22f), Vector3.right, Vector3.back, 0.032f, G(226, 208, 120));
+        });
+
+        static Mesh Board(string a, string c) => Get("Board" + a, b =>
+        {
+            foreach (int s in new[] { -1, 1 }) Tube(b, P(s * 1.1f, 0.04f, 0), P(s * 1.1f, 0.04f, 1.95f), 0.04f, Steel, 7);
+            CarModel.Box(b, P(0, 0, 1.45f), new Vector3(2.5f, 0.05f, 0.86f), Army); CarModel.Box(b, P(0, -0.03f, 1.45f), new Vector3(2.36f, 0.01f, 0.74f), ArmyD);
+            CarModel.Text(b, a, P(0, -0.045f, 1.60f), Vector3.right, Vector3.back, 0.046f, White); CarModel.Text(b, c, P(0, -0.045f, 1.28f), Vector3.right, Vector3.back, 0.038f, G(226, 178, 52));
+        });
+
+        static Mesh Razor(float len, int seed) => Get("Razor" + len + "_" + seed, b =>
+        {
+            StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0f, 0.36f, 0.36f, 0.26f, seed); StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0.42f, 0.34f, 0.34f, 0.28f, seed + 3); StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0.2f, 0.86f, 0.30f, 0.28f, seed + 5);
+            for (int i = 0; i <= 3; i++) Tube(b, P((i / 3f - 0.5f) * len, 0.2f, 0), P((i / 3f - 0.5f) * len, 0.2f, 1.15f), 0.025f, Rust, 6);
+        });
+
+        // lampu sorot di tripod, menghadap +x
+        static Mesh Floodlight() => Get("Floodlight", b =>
+        {
+            for (int i = 0; i < 3; i++) { float a = i * Mathf.PI * 2f / 3f + 0.5f; Tube(b, P(0, 0, 1.15f), P(Mathf.Cos(a) * 0.48f, Mathf.Sin(a) * 0.48f, 0), 0.022f, Steel, 6); }
+            Tube(b, P(0, 0, 1.0f), P(0, 0, 1.72f), 0.03f, Steel, 7); CarModel.Box(b, P(0, 0, 1.72f), new Vector3(0.06f, 0.9f, 0.06f), Steel);
+            foreach (int s in new[] { -1, 1 }) { CarModel.Box(b, P(0.08f, s * 0.26f, 1.86f), new Vector3(0.20f, 0.42f, 0.32f), G(196, 148, 34)); CarModel.Box(b, P(0.19f, s * 0.26f, 1.86f), new Vector3(0.02f, 0.36f, 0.26f), new Color(1.6f, 1.7f, 1.8f), 3f); }
+            CarModel.Box(b, P(-0.55f, 0.1f, 0.22f), new Vector3(0.6f, 0.4f, 0.4f), G(150, 44, 30)); CarModel.Box(b, P(-0.55f, 0.1f, 0.45f), new Vector3(0.5f, 0.06f, 0.06f), Steel); // genset
+        });
+
+        static Mesh Scrap(int kind) => Get("Scrap" + kind, b =>
+        {
+            var rnd = new System.Random(90 + kind); float R() => (float)rnd.NextDouble();
+            for (int i = 0; i < 4; i++)
+            {
+                b.m = Matrix4x4.TRS(P(R() * 0.7f - 0.35f, R() * 0.6f - 0.3f, 0.05f + R() * 0.06f), Quaternion.Euler(R() * 30f - 15f, R() * 40f - 20f, R() * 360f), Vector3.one);
+                CarModel.Box(b, Vector3.zero, new Vector3(0.12f + R() * 0.5f, 0.08f + R() * 0.26f, 0.015f), R() < 0.4f ? Army : R() < 0.5f ? G(176, 178, 182, 0.3f) : Rust);
+            }
+            b.m = Matrix4x4.identity; if (kind % 2 == 0) Tube(b, P(-0.3f, 0.1f, 0.03f), P(0.35f, -0.12f, 0.14f), 0.018f, Steel, 5);
+            for (int i = 0; i < b.uv.Count; i++) if (i % 3 != 0) b.uv[i] = new Vector2(0f, kind < 3 ? 1f : 0f);
+        });
+
+        static Mesh Suitcase(int kind) => Get("Suitcase" + kind, b =>
+        {
+            var c = new[] { G(128, 42, 40), G(46, 74, 110), G(120, 86, 52), G(60, 62, 66) }[kind]; bool open = kind == 2;
+            CarModel.Box(b, P(0, 0, 0.10f), new Vector3(0.62f, 0.42f, 0.18f), c); foreach (int s in new[] { -1, 1 }) CarModel.Box(b, P(s * 0.17f, 0, 0.10f), new Vector3(0.04f, 0.43f, 0.19f), Mul(c, 0.55f)); CarModel.Box(b, P(0, -0.24f, 0.10f), new Vector3(0.18f, 0.03f, 0.04f), Black);
+            if (!open) return; CarModel.Box(b, P(0, 0.42f, 0.05f), new Vector3(0.62f, 0.42f, 0.06f), c); for (int i = 0; i < 5; i++) CarModel.Ball(b, P(-0.3f + i * 0.2f, (i % 2) * 0.5f - 0.1f, 0.17f - (i % 2) * 0.06f), new Vector3(0.16f, 0.11f, 0.035f), new[] { White, G(170, 70, 60), G(70, 100, 130), G(200, 170, 90), G(90, 120, 80) }[i]); // baju berhamburan
+        });
+
+        // jenazah ditutup kain putih bernoda darah
+        static Mesh Shroud(int kind) => Get("Shroud" + kind, b =>
+        {
+            int f = b.v.Count;
+            Sheet(b, (u, v) =>
+            {
+                float x = (u - 0.5f) * 0.92f, y = (v - 0.5f) * 2.1f; float w = y > 0.62f ? 0.13f : y > -0.1f ? 0.24f : 0.19f, hh = y > 0.95f || y < -0.95f ? 0f : y > 0.62f ? 0.24f : y > -0.1f ? 0.25f : y < -0.78f ? 0.26f : 0.17f;
+                float k = Mathf.Exp(-(x * x) / (w * w * 2f)); return P(x + 0.02f * Mathf.Sin(y * 9f + kind), y, 0.015f + hh * k + 0.018f * Mathf.Sin(x * 26f + y * 7f + kind * 2f) * (1f - k));
+            }, 16, 30, kind == 1 ? G(150, 156, 160) : G(206, 200, 186), 70 + kind, 0f);
+            for (int i = f; i < b.v.Count; i++)
+            {
+                var p = b.v[i]; float d = (new Vector2(p.x - 0.05f * kind, p.y - 0.35f + 0.5f * (kind % 2)) - Vector2.zero).magnitude + 0.2f * (Mathf.PerlinNoise(p.x * 7f + kind * 3f, p.y * 7f) - 0.5f);
+                if (d < 0.30f) { var q = Color.Lerp(b.c[i], new Color(0.20f, 0.012f, 0.01f, 1f), Mathf.Clamp01((0.30f - d) * 6f)); b.c[i] = q; }
+            }
+        });
+    }
+
+    // Gerombolan zombie di depan pos militer: pecah begitu pemain masuk ke ruas ini, terus berdatangan dari arah ladang mayat
+    // sampai habis, pemain mencapai garis karung pasir, atau kartu LV 2 didapat.
+    public class MassacreHorde : MonoBehaviour
+    {
+        int left = Balance.MassacreTotal, state; float t = 1.4f;
+
+        void Update()
+        {
+            var pl = Player.I; var lv = Level.I; if (!pl || !lv || pl.Dead || Game.I.State != GameState.Playing || state == 2) return;
+            Vector2 p = pl.transform.position; var r = lv.massacre; float u = p.x - r.xMin;
+            if (!r.Contains(p)) return;
+            if (state == 0)
+            {
+                if (p.y < r.yMin + 1.5f) return; state = 1;
+                HUD.I?.Banner("GEROMBOLAN ZOMBIE! TEROBOS SAMPAI UJUNG!", UIKit.Red); HUD.I?.Toast("SERSAN BIMA (RADIO): \"TERUS KE BARAT! AKU LINDUNGI DARI POS MILITER!\"", UIKit.Amber);
+                AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
+                foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && r.Contains(e.transform.position) && ((Vector2)e.transform.position - p).sqrMagnitude < 30f * 30f) e.Activate(false);
+                for (int i = 0; i < Balance.MassacreBurst; i++) Spawn(p, u); return;
+            }
+            int near = 0, all = 0; foreach (var e in Enemy.Alive) if (e.Active) { all++; if (r.Contains(e.transform.position)) near++; }
+            if (u < CampModel.SafeU || lv.massacre.width < 1f || (Mission.I && Mission.I.blueKey)) left = 0; // sudah di balik karung pasir
+            if (left <= 0)
+            {
+                if (near > 0) return; state = 2; HUD.I?.Banner("GEROMBOLAN HABIS!", UIKit.Green); AudioManager.I.Play("sfx_area_clear"); return;
+            }
+            t -= Time.deltaTime; if (t > 0f) return; t = Random.Range(0.3f, 0.65f);
+            for (int i = 0, n = near < Balance.MassacreAlive / 2 ? 3 : 1; i < n && near + i < Balance.MassacreAlive && all + i < Balance.EnemyCap && left > 0; i++) Spawn(p, u);
+        }
+
+        void Spawn(Vector2 p, float u)
+        {
+            var lv = Level.I; var r = lv.massacre;
+            for (int k = 0; k < 40; k++)
+            {
+                // kebanyakan datang dari depan (barat), sebagian dari samping & belakang
+                float x = k < 24 && Random.value < 0.8f ? u - Random.Range(10f, 22f) : u + Random.Range(-18f, 14f), y = Random.Range(1.5f, r.height - 1.5f);
+                if (x < CampModel.SafeU + 3f || x > r.width - 2f) continue;
+                var q = r.min + new Vector2(x, y); var c = Level.Cell(q); if (lv.At(c.x, c.y) != '.' || (q - p).sqrMagnitude < 81f) continue;
+                float a = Random.value; var d = left % 19 == 7 ? Balance.Tank : a < 0.10f ? Balance.Bloater : a < 0.24f ? Balance.Crawler : a < 0.56f ? Balance.Runner : Balance.Walker;
+                Enemy.Spawn(d, Level.Center(c.x, c.y), true); left--; return;
+            }
+        }
+    }
+}
