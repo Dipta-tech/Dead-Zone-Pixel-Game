@@ -9,7 +9,7 @@ Dibuat sebagai proyek mata kuliah pengembangan gim. Desain lengkapnya ada di dok
 ## Fitur
 
 - 3 misi berbasis ruangan: **Gerbang Karantina**, **Lab Kontainmen**, **Reaktor**.
-- Kartu akses merah/biru, pintu terkunci, ambush yang mengunci ruangan, extraction.
+- Kartu akses merah/biru, pintu terkunci, ambush (gerbang tetap bisa dibuka), extraction.
 - 7 senjata (pistol, shotgun, rifle, SMG, sniper, M60, SCAR-L), granat, dan barel peledak berantai.
 - Zombie **Walker**, **Runner**, **Tank** (pathfinding flow field) dan **Mutant Boss** 3 fase dengan aba-aba serangan di lantai.
 - **Armory** antar-misi (senjata, amunisi, granat, 6 upgrade), credit dari kill dan peti, simpan otomatis (Continue), Retry.

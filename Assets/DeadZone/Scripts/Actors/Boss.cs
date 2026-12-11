@@ -682,7 +682,9 @@ namespace DeadZone
             if (summonQueue.Count == 0 || vents == null || vents.Count == 0) return;
             summonT -= dt;
             if (summonT > 0) return;
-            var pl = Player.I;
+            var pl = Player.I; var arena = Level.I.RoomAt(transform.position);
+            if (arena != null && SpawnDoors.Spawn(summonQueue.Peek(), pl ? (Vector2)pl.transform.position : (Vector2)transform.position, 5f, 30f, out var z, q => arena.interior.Contains(q)))
+            { summonQueue.Dequeue(); summons.Add(z); summonT = 0.3f; return; } // dari pintu bangunan di tepi arena
             var ok = vents.FindAll(v => !pl || Vector2.Distance(v.transform.position, pl.transform.position) > Balance.SpawnMinDist);
             if (ok.Count == 0) { summonT = 0.3f; return; }
             summons.Add(Enemy.Spawn(summonQueue.Dequeue(), ok[Random.Range(0, ok.Count)].transform.position, true));

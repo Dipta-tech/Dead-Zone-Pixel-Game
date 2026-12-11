@@ -105,8 +105,10 @@ namespace DeadZone
         public const float HeliRocketRadius = 2.6f, HeliRocketDamage = 130f;
         public const float EvacHold = 60f;                     // detik bertahan setelah memanggil helikopter (sebelum heli mulai datang)
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
-        public const int HordeBase = 22, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota
-        public const float AmbushMul = 1.6f;                   // pengali jumlah zombie penyergapan
+        public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
+        public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
+        public const int TollRushBurst = 32, TollRushAlive = 50, TollRushTotal = 120; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
+        public const float AmbushMul = 2.4f;                   // pengali jumlah zombie penyergapan
 
         public const int MassacreBurst = 22, MassacreAlive = 32, MassacreTotal = 100; // gerombolan zona pembantaian (MassacreModel.cs)
         public const int EscortBurst = 14, EscortAlive = 24, EscortTotal = 110; // gelombang menuju kartu akses LV 2 (CampModel.cs)
@@ -155,8 +157,8 @@ namespace DeadZone
         public const float PickupHealth = 30, PickupArmor = 20, PickupBigHealth = 60; public const int PickupShotgun = 6, PickupRifle = 30;
         public const int LootBase = 30, LootPerMission = 5; // item acak yang disebar di peta per misi
         public const float LootMinDistStart = 5f, LootSpacing = 3f;
-        public const int EnemyCap = 60, AmbushAlive = 12, DecalCap = 200;
-        public const float SpawnInterval = 0.6f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
+        public const int EnemyCap = 72, AmbushAlive = 18, DecalCap = 200;
+        public const float SpawnInterval = 0.4f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
 
         // -------------------------------------------------------- ekonomi
         public static readonly ShopItem[] Shop =

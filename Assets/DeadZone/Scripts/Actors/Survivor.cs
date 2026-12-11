@@ -15,7 +15,7 @@ namespace DeadZone
         internal static void ResetStatics() { All.Clear(); Rescued = false; hitBuf.Clear(); }
         public static void ResetAll() { All.Clear(); Rescued = false; }
 
-        public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU", "SERSAN BIMA" };
+        public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU", "COMMANDER GAZZ" };
         public const int Sergeant = 4;
         static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Sniper, WeaponId.M60 };
         // damage, tembakan/detik, jangkauan, pellet, sebaran (derajat), tembus
@@ -34,6 +34,7 @@ namespace DeadZone
         SpriteRenderer shadow, mark;
         SoldierRig rig; // rangka yang sama dengan hero: membidik, menggenggam, reload
         float waveV, reloadT;
+        Light2D torch; float torchOut; // senter kecil redup, hanya Commander Gazz
         int shots;
         float cd, scanT, helpT, stuckT;
         Vector2 aimDir = Vector2.right, lastPos;
@@ -76,6 +77,13 @@ namespace DeadZone
             s.mark.color = new Color(1f, 0.85f, 0.2f, 0.9f);
             var l = LightKit.Make("SurvivorGlow", go.transform, Light2D.LightType.Point);
             l.color = new Color(1f, 0.85f, 0.55f); l.pointLightOuterRadius = 1.6f; l.intensity = 0.35f; l.falloffIntensity = 0.7f;
+            if (s.kind == Sergeant)
+            {
+                // jauh lebih kecil & redup dari senter pemain, tanpa bayangan supaya ringan
+                var t = s.torch = LightKit.Make("CommanderTorch", go.transform, Light2D.LightType.Point);
+                t.pointLightOuterRadius = 6.5f; t.pointLightInnerRadius = 0.6f; t.pointLightOuterAngle = 62f; t.pointLightInnerAngle = 20f;
+                t.color = new Color(1f, 0.93f, 0.78f); t.falloffIntensity = 0.65f; t.intensity = 0f;
+            }
             s.cd = Random.value;
             s.lastPos = pos;
             All.Add(s);
@@ -99,8 +107,9 @@ namespace DeadZone
         void Join()
         {
             following = true; mark.enabled = false; AudioManager.I.Play("sfx_area_clear");
-            HUD.I?.Banner("SERSAN BIMA (M60) BERGABUNG!", UIKit.Green);
+            HUD.I?.Banner("COMMANDER GAZZ BERGABUNG!", UIKit.Green);
             HUD.I?.Toast("\"AMBIL M60 DI PETI ITU, KARTU LV 2 ADA DI UJUNG POS!\"", UIKit.Amber);
+            Level.I.Repopulate();
         }
 
         void Update()
@@ -179,6 +188,19 @@ namespace DeadZone
             if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
             rig.motion.aiming = aiming;
             rig.Tick(dt, aiming && target != null ? aimPoint : rig.GunPivot + new Vector2(rig.Left ? -5f : 5f, 0f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
+            if (torch) Torch(dt);
+        }
+
+        // sorot keluar dari lensa di laras, mengikuti arah bidik, dan berhenti sebelum tembok
+        void Torch(float dt)
+        {
+            Vector2 at = rig.LampPoint; float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f;
+            torch.transform.position = at;
+            torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
+            var hit = Physics2D.Raycast(rb.position, torch.transform.up, 6.5f, Layers.WallMask);
+            torchOut = Mathf.MoveTowards(torchOut, hit ? Mathf.Max(1.2f, hit.distance + 0.6f) : 6.5f, dt * 18f);
+            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f;
+            rig.Lamp(0.35f, Mathf.Min(1.3f, torchOut * 0.3f));
         }
 
         void FixedUpdate()

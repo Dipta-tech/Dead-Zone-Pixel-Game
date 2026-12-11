@@ -251,7 +251,7 @@ namespace DeadZone
             HUD.I?.Toast("SUARA ROTOR TERDENGAR...", UIKit.Amber);
         }
 
-        // gelombang zombie muncul dari tanah di sekitar helipad
+        // gelombang zombie keluar dari pintu bangunan di sekeliling lapangan helipad
         void Waves(float dt)
         {
             int m = Mission.I ? Mathf.Max(1, Mission.I.number) : 1;
@@ -260,19 +260,19 @@ namespace DeadZone
             if (want > stage)
             {
                 stage = want;
-                if (stage == 1) { HUD.I?.Banner("ZOMBIE SEMAKIN BANYAK!", UIKit.Amber); Burst(6, m); }
-                else { HUD.I?.Banner("HORDE DATANG! BERTAHAN SAMPAI HELIKOPTER TIBA!", new Color(1f, 0.3f, 0.25f)); Burst(10, m); CameraRig.I.Shake(0.25f, 0.8f); }
+                if (stage == 1) { HUD.I?.Banner("ZOMBIE SEMAKIN BANYAK!", UIKit.Amber); Burst(8, m); }
+                else { HUD.I?.Warning(); Burst(13, m); CameraRig.I.Shake(0.25f, 0.8f); }
                 AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.05f);
                 Enemy.Noise(center, 30f);
             }
             waveT -= dt;
             if (waveT > 0) return;
             float prog = Mathf.Clamp01(1f - holdLeft / Mathf.Max(1f, Balance.EvacHold));
-            float baseT = stage == 2 ? 0.36f : stage == 1 ? 0.55f : Mathf.Lerp(1.1f, 0.75f, prog);
+            float baseT = stage == 2 ? 0.32f : stage == 1 ? 0.48f : Mathf.Lerp(0.95f, 0.65f, prog);
             waveT = baseT / (1f + 0.1f * (m - 1));
             int alive = 0;
             foreach (var e in Enemy.Alive) if (e.Active) alive++;
-            if (alive > 45 + 5 * m + 15 * stage) return;
+            if (alive > 52 + 5 * m + 15 * stage) return;
             int n = stage == 2 ? Random.Range(3, 5) : stage == 1 ? Random.Range(2, 4) : Random.Range(1, 3);
             SpawnSome(n);
         }
@@ -283,17 +283,10 @@ namespace DeadZone
         {
             for (int i = 0; i < n; i++)
             {
-                for (int tr = 0; tr < 20; tr++)
-                {
-                    Vector2 p = center + Random.insideUnitCircle.normalized * Random.Range(9f, 15f);
-                    var c = Level.Cell(p);
-                    if (Level.I.At(c.x, c.y) != '.' || Level.I.RoomAt(p) == null) continue;
-                    float r = Random.value;
-                    float tk = stage == 2 ? 0.1f : 0.06f, rn = stage == 2 ? 0.65f : stage == 1 ? 0.6f : 0.55f;
-                    var def = r < tk ? Balance.Tank : r < tk + 0.1f ? Balance.Bloater : r < tk + 0.24f ? Balance.Crawler : r < rn ? Balance.Runner : Balance.Walker;
-                    Enemy.Spawn(def, Level.Center(c.x, c.y), true);
-                    break;
-                }
+                float r = Random.value;
+                float tk = stage == 2 ? 0.1f : 0.06f, rn = stage == 2 ? 0.65f : stage == 1 ? 0.6f : 0.55f;
+                var def = r < tk ? Balance.Tank : r < tk + 0.1f ? Balance.Bloater : r < tk + 0.24f ? Balance.Crawler : r < rn ? Balance.Runner : Balance.Walker;
+                if (!SpawnDoors.Spawn(def, center, 5f, 26f, out _)) return;
             }
         }
     }

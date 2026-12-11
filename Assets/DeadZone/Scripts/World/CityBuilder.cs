@@ -15,7 +15,7 @@ namespace DeadZone
     // Ditambah mobil rusak & terbakar, bus, helikopter jatuh yang terbakar, lampu jalan, neon, lampu lalu lintas.
     public static partial class CityBuilder
     {
-        const int M = 8; // margin gedung di luar peta (supaya tepi layar tetap kota)
+        const int M = 16; // margin gedung di luar peta (supaya tepi layar tetap kota, juga di sudut atas kamera miring)
         static Level lv;
         static int W, H;
         static bool[,] side;          // trotoar
@@ -35,12 +35,19 @@ namespace DeadZone
         }
         static float Hf(int x, int y, int s) => (Hs(x, y, s) & 0xFFFF) / 65536f;
 
-        static bool Bld(int x, int y) { char c = lv.At(x, y); return c == '#' || c == ' '; }
+        // jalan yang keluar dari tepi peta ('~' jalan tol, '=' jalan di belakang titik awal) diteruskan di margin
+        static bool Ext(int x, int y)
+        {
+            if (y < 0 || y >= H || (x >= 0 && x < W)) return false;
+            char e = lv.grid[x < 0 ? 0 : W - 1, y]; return e == '~' || e == '=';
+        }
+        static bool Bld(int x, int y) { if (!InG(x, y)) return !Ext(x, y); char c = lv.At(x, y); return c == '#' || c == ' '; }
         static bool InG(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
-        static bool Floor(int x, int y) => InG(x, y) && !Bld(x, y);
+        static bool Floor(int x, int y) => (InG(x, y) && !Bld(x, y)) || Ext(x, y);
+        static bool Field(int x, int y) => lv.field.Contains(new Vector2(x + 0.5f, y + 0.5f));
         static bool IsDoor(char c) => c == 'D' || c == 'R' || c == 'B';
-        static bool Side(int x, int y) => InG(x, y) && side[x, y];
-        static bool Road(int x, int y) => Floor(x, y) && !side[x, y] && lv.At(x, y) != '%';
+        static bool Side(int x, int y) => InG(x, y) ? side[x, y] : Ext(x, y) && (Bld(x, y + 1) || Bld(x, y - 1));
+        static bool Road(int x, int y) => Floor(x, y) && !Side(x, y) && lv.At(x, y) != '%';
         static int FR(int x, int y) => facRow[x + M, y + M];
 
         static Tile[] Tiles(string name, bool collide)
@@ -148,9 +155,9 @@ namespace DeadZone
                         }
                         continue;
                     }
-                    if (!InG(x, y)) continue;
+                    if (!InG(x, y) && !Ext(x, y)) continue;
                     char c = lv.At(x, y);
-                    if (side[x, y])
+                    if (Side(x, y))
                     {
                         int m = 0;
                         if (Road(x, y + 1) || IsDoor(lv.At(x, y + 1))) m |= 1;
@@ -173,6 +180,7 @@ namespace DeadZone
                     bool n = Bld(x, y + 1) || lv.At(x, y + 1) == '%';
                     bool w = Bld(x - 1, y) || lv.At(x - 1, y) == '%';
                     if (n || w) shadowTM.SetTile(p, shadows[n && w ? 2 : n ? 0 : 1]);
+                    if (c == '~' || c == '=' || !InG(x, y) || Field(x, y)) continue; // patahan jalan tol & rumput helipad punya hiasan sendiri
                     float dh = Hf(x, y, seed + 40);
                     if (side[x, y] && dh < 0.07f)
                     {
@@ -202,11 +210,12 @@ namespace DeadZone
 
         static void Mark(Tilemap tm, Tile t, int x, int y, float rot = 0)
         {
-            if (!Road(x, y) || !Free(lv.At(x, y))) return;
+            if (!Road(x, y) || !Free(lv.At(x, y)) || Field(x, y)) return;
             var p = new Vector3Int(x, y, 0);
             tm.SetTile(p, t);
             if (rot != 0) tm.SetTransformMatrix(p, Matrix4x4.Rotate(Quaternion.Euler(0, 0, rot)));
         }
+        static bool Open(char c) => c == '~' || c == '=';
         static bool Free(char c) => c != '%' && !IsDoor(c);
 
         static void Markings(Tilemap tm, Tile[] mk)
@@ -221,6 +230,7 @@ namespace DeadZone
                     for (int y = y0; y < y0 + h; y++) if (Road(cx, y) || Road(cx - 2, y) || Road(cx + 2, y)) { ry0 = Mathf.Min(ry0, y); ry1 = Mathf.Max(ry1, y); }
                     if (ry0 == int.MaxValue || ry1 - ry0 < 2) continue;
                     int width = ry1 - ry0 + 1, yc = (ry0 + ry1) / 2;
+                    if (Open(lv.At(x0 - 1, yc))) { w += x0 + M; x0 = -M; } if (Open(lv.At(x0 + w, yc))) w = W + M - x0; // marka berlanjut sampai keluar peta
                     for (int x = x0; x < x0 + w; x++)
                     {
                         if (NearDoor(x, yc, 3)) continue;
@@ -351,6 +361,7 @@ namespace DeadZone
                 }
             if (lv.camp.width > 1f && x < lv.camp.xMax + 1 && x + w > lv.camp.xMin - 1 && y < lv.camp.yMax && y + h > lv.camp.yMin - 3) return false; // kamp survivor & jalan masuknya
             if (lv.massacre.width > 1f && x < lv.massacre.xMin + 84f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
+            if (lv.field.width > 1f && x < lv.field.xMax && x + w > lv.field.xMin && y < lv.field.yMax && y + h > lv.field.yMin) return false; // lapangan rumput helipad
             foreach (var s in special)
             {
                 int dx = Mathf.Max(x - s.x, 0, s.x - (x + w - 1)), dy = Mathf.Max(y - s.y, 0, s.y - (y + h - 1));
@@ -405,7 +416,7 @@ namespace DeadZone
                 for (int y = 0; y < H; y++)
                 {
                     char c = lv.grid[x, y];
-                    if (c == '.' || c == '#' || c == ' ' || c == '%') continue;
+                    if (c == '.' || c == '#' || c == ' ' || c == '%' || c == '~' || c == '=') continue;
                     special.Add(new Vector2Int(x, y));
                     if (c == 'P') start = new Vector2Int(x, y);
                     if (IsDoor(c)) for (int d = -2; d <= 2; d++) { special.Add(new Vector2Int(x + d, y)); special.Add(new Vector2Int(x, y + d)); }
@@ -647,7 +658,7 @@ namespace DeadZone
             var spots = new List<Vector2Int>();
             for (int x = 1; x < W - 1; x++)
                 for (int y = 1; y < H - 1; y++)
-                    if (side[x, y] && lv.grid[x, y] == '.' && !NearDoor(x, y, 1) && !NearSlide(x, y) && (Road(x, y + 1) || Road(x + 1, y) || Road(x, y - 1) || Road(x - 1, y))) spots.Add(new Vector2Int(x, y));
+                    if (side[x, y] && lv.grid[x, y] == '.' && !Field(x, y) && !NearDoor(x, y, 1) && !NearSlide(x, y) && (Road(x, y + 1) || Road(x + 1, y) || Road(x, y - 1) || Road(x - 1, y))) spots.Add(new Vector2Int(x, y));
             var done = new List<Vector2Int>();
             bool Free(Vector2Int p, int gap)
             {

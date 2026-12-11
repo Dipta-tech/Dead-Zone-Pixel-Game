@@ -43,6 +43,7 @@ namespace DeadZone
         }
 
         public bool weapons;          // boleh menembak
+        public static RescueHeli Now { get; private set; } // dipakai lapangan rumput (angin baling-baling)
         public Vector2 Ground => ground;
         public float Alt => alt;
         public Transform Anchor => groundT; // titik tanah di bawah heli (untuk kamera)
@@ -66,7 +67,7 @@ namespace DeadZone
         {
             var go = new GameObject("RescueHeli");
             go.transform.SetParent(parent, false);
-            var h = go.AddComponent<RescueHeli>();
+            var h = go.AddComponent<RescueHeli>(); Now = h;
             h.mat = new Material(Resources.Load<Shader>("Shaders/DZHeli")) { name = "Heli" };
             h.mat.SetTexture("_SideTex", Resources.Load<Texture2D>("Art/v3/heli/heli_side"));
             h.mat.SetTexture("_TopTex", Resources.Load<Texture2D>("Art/v3/heli/heli_top"));

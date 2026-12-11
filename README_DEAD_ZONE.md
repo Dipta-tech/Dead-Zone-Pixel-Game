@@ -31,7 +31,7 @@ Tip: atur Game view ke **1920x1080** atau **Full HD** agar skala pixel-perfect p
 - 3 misi (Gerbang Karantina, Lab Kontainmen, Reaktor) dari denah Lampiran A GDD. Saat ini game tamat setelah misi 1;
   misi berikutnya dibuka lewat `Balance.LastMission` setelah chapter 2 (rumah sakit) jadi.
   Save chapter 1 yang tamat tetap disimpan: CONTINUE di menu utama menampilkan "CHAPTER 2 COMING SOON".
-- Kartu akses merah/biru, pintu otomatis dan pintu berwarna, ambush yang mengunci ruangan, extraction.
+- Kartu akses merah/biru, pintu otomatis dan pintu berwarna, ambush dengan tanda bahaya tengkorak (gerbang tidak terkunci, cukup punya kartunya), extraction.
 - Pistol, shotgun, rifle, granat, barel peledak berantai.
 - Walker, Runner, Tank (flow field + separation), Mutant Boss 3 fase dengan aba-aba di lantai.
 - Armory (senjata, amunisi, granat, 6 upgrade), save otomatis (Continue), Retry, Pause, Settings.
@@ -97,7 +97,8 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
     (langkah, ancang-ancang, terjang, roboh). Sisanya sprite v2 beranimasi. Ada juga zombie tambahan yang berkeliaran di jalan.
 - Seluruh grafis kota digambar prosedural oleh `Tools/art/make_city.ps1` (+ `CityArt.cs`) ke `Resources/Art/v3/city`:
   aspal, trotoar berkerb, marka jalan, fasad toko 5 warna, atap, gerbang, barrier, 10 mobil, bus, helikopter, api, asap, neon.
-  Latar menu: `Tools/art/make_menu_bg.ps1`.
+  Logo, latar menu, kartu chapter, dan latar ending (`Art/v4`): `Tools/art/make_menu.ps1` (`MenuLogo.cs`, `MenuScenes.cs`).
+  Layar menu disusun di `Scripts/UI/UIMenus.cs` dengan bahan dari `MenuKit.cs`.
 - Denah misi tetap sama, dibangun ulang oleh `World/CityBuilder.cs`:
   - Dinding menjadi gedung. Ruangan menjadi ruas jalan, koridor menjadi gang.
   - Pintu menjadi gerbang pagar kawat. Pintu merah/biru menjadi gerbang baja yang butuh kartu.
@@ -132,7 +133,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 
 ## Update: lorong, survivor, Alien Induk, audio baru, kamera 3D
 - **Misi 1 diperluas** (cadangan peta lama di `Tools/levels_original/`): CORRIDOR A (timur) berisi kartu akses LV1 (merah) ->
-  membuka CORRIDOR SURVIVOR (pintu merah) -> 4 survivor ikut -> kartu LV2 (biru) di ujung CORRIDOR B, yaitu zona pembantaian -> pintu biru ke
+  membuka CORRIDOR B / kamp survivor (pintu merah) -> 4 survivor ikut -> kartu LV2 (biru) di ujung jalan tol -> pintu biru ke
   CORRIDOR TERAKHIR (boss) -> landasan helikopter. Karakter peta baru: `H` = survivor.
 - **Objektif bernomor** di kiri atas di bawah bar HP/armor: selesai = hijau (V), aktif = kuning berkedip (>), berikutnya = abu-abu.
 - **4 survivor** (`Actors/Survivor.cs`) tidak bisa mati, ikut formasi, menembak sendiri: RAKA pistol, DIMAS shotgun,
@@ -185,7 +186,10 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 
 - **Peta** (`UI/MapUI.cs`):
   - Minimap di kanan atas mengikuti pemain. Tekan **M** untuk membuka peta penuh.
-  - Penanda: pemain (panah cyan), zombie (merah), boss (ungu), survivor (biru muda, hijau saat mengikuti), target objektif (kuning), dan helipad (hijau).
+  - Gambar dasarnya (`UI/MapArt.cs`) dibuat dari denah level: kavling gedung, trotoar, jalan, mobil/puing, pagar, dan helipad.
+  - Area yang belum dijelajahi tertutup kabut dan namanya "?". Peti, obat, peluru, dan survivor baru tampak setelah areanya terbuka.
+  - Penanda: pemain (panah + arah pandang), zombie yang memburu, boss, survivor, tujuan + rute, gerbang (merah/biru bila terkunci, huruf A/B), helipad.
+  - Panel kanan peta penuh: objektif, jarak, status, kartu akses, dan legenda.
 - **Boss Zombie**:
   - HP 8000 (sebelumnya 3200), lebih cepat, jeda serangan lebih pendek, damage naik, dan pingsan lebih singkat.
   - Saat ganti fase, banner "BOSS ZOMBIE MEMANGGIL PASUKAN!" muncul dan jumlah pasukannya x1,6.
@@ -348,7 +352,7 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   Pagar memakai layer 13: menahan badan, tetapi peluru dan pandangan tembus.
 - **Gelombang menuju kartu LV 2** (`EscortHorde` di `CampModel.cs`): setelah survivor diselamatkan, zombie terus berdatangan sampai ruang kartu.
   Atur di `Balance.EscortBurst / EscortAlive / EscortTotal`.
-- **Zona pembantaian** (`World/MassacreModel.cs`, ruangan `R9` di peta, di utara gudang logistik CORRIDOR B):
+- **Jalan tol** (zona pembantaian, `World/MassacreModel.cs`, ruangan `R9` di peta, di utara gudang logistik):
   - Urutannya dari timur ke barat: gerombolan zombie (`MassacreHorde`, atur di `Balance.MassacreBurst / MassacreAlive / MassacreTotal`), lalu
     ladang mayat warga sipil, 5 mobil polisi terbakar, dan bangkai helikopter, lalu kawat silet dan karung pasir, lalu pos militer.
   - Pos militer berisi 3 truk suplai, 4 tenda, api unggun, peti suplai, peti senjata M60, dan kartu akses LV 2.
@@ -356,8 +360,26 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
     Mobil polisinya dari `CarModel.CreateWreck`.
   - Mayat warga = `korban_0..7.png`, dibuat ulang dengan `make_zombies.ps1 -Only korban`.
   - Posisi semua benda ada di tabel paling atas `MassacreModel.cs`, dalam petak dari sudut barat daya ruangan.
-- **Sersan Bima** (karakter `J` di peta, `Survivor.Sergeant`): prajurit M60 yang menembaki zombie dari balik karung pasir lalu ikut saat dihampiri.
+  - Kedua ujungnya terputus (`World/RoadEnds.cs`): jalan berlanjut sampai tepi peta, tetapi aspalnya runtuh. Petaknya `~`, tidak bisa diinjak.
+- **Jalan di belakang titik awal** (`World/StartRoad.cs`): jalan tembus ke barat sampai keluar peta (petak `=`, tidak bisa diinjak), dengan barikade
+  yang baru diterobos dan SUV tempur berbumper duri yang masih menyala. Jalan yang keluar peta (`=` dan `~`) diteruskan di margin gedung (`CityBuilder.Ext`).
+- **Pintu kemunculan zombie** (`World/SpawnDoors.cs`): semua zombie gelombang (jalan menuju kartu, jalan tol, penyergapan, evakuasi, panggilan boss) keluar
+  dari pintu bangunan di kiri-kanan jalan. Pintunya berayun, lampunya berkedip merah, dan pintu di balik gerbang terkunci tidak dipakai.
+  Zombie yang tidur di jalan sejak awal tetap ada. Lubang ventilasi hanya cadangan.
+- **Lapangan helipad** (`World/HeliField.cs`, shader `DZGrass`, ruangan `R6`): rumput 3D bergoyang tertiup angin, menyibak saat diinjak, dan rebah
+  tersapu baling-baling helikopter. Ada semak, bunga, batu, kantong angin, kunang-kunang, dan daun kering.
+  Gambar rumput, lubang jalan, dan pintu dibuat `Tools/art/make_outdoor.ps1` (`Outdoor.cs`).
+- **Tulisan area** (`HUD.Area`): CORRIDOR A, CORRIDOR B, dan AREA HELIPAD muncul besar setelah melewati gerbangnya. Kalau berbarengan dengan WARNING, tampil sesudahnya.
+- **Tanda bahaya penyergapan** (`HUD.Warning`): segitiga merah berlogo tengkorak, dibuat `Tools/art/make_warning.ps1`. Pergi lebih dari 20 petak dari
+  ruangannya menghentikan sisa gelombang.
+- **Jumlah zombie** (`Balance.cs`): `HordeBase` = zombie di jalan (sekitar titik awal tetap sepi), `AmbushMul` dan `alive` di meta = penyergapan,
+  `ReturnHorde` = zombie yang mengisi lagi jalan yang sudah dilewati setelah Commander Gazz ikut, `TollRush*` = serbuan dari jalan tol pada saat yang sama (`Level.Repopulate`).
+  `EnemyCap` hanya menghitung zombie yang sedang memburu pemain, bukan yang tidur.
+- **Panah petunjuk** (`GuidePath`): mencari jalan nyata ke tujuan lalu menunjuk gerbang berikutnya, menghindari gerbang yang kartunya belum dipunya.
+- **Objektif** (`Mission01_meta.json`): `objectives` = urutan di dalam game (tipe `room` selesai begitu pemain masuk ruangannya), `goals` = ringkasan di
+  layar briefing. Boss sengaja tidak disebut. `mark` pada ruangan = huruf besar (A/B) di gerbang yang menuju ke sana.
+- **Commander Gazz** (karakter `J` di peta, `Survivor.Sergeant`): prajurit M60 yang menembaki zombie dari balik karung pasir lalu ikut saat dihampiri.
   Gambarnya `rig/surv_4_*.png`, dibuat `Tools/art/make_rambo.ps1`.
-- **Senjata baru**: M60 (tombol 6, 100 peluru, menembus 2 zombie) dan SCAR-L (tombol 7) sebelum kamp. M60 hanya ada di ujung zona pembantaian,
+- **Senjata baru**: M60 (tombol 6, 100 peluru, menembus 2 zombie) dan SCAR-L (tombol 7) sebelum kamp. M60 hanya ada di ujung jalan tol,
   tidak keluar dari peti, zombie, atau item acak. Damage sniper naik menjadi 150.
 - **Tampak belakang** hero dan survivor (`rig/*_torsob.png`, `*_headb.png`): kepala dan badan terlihat dari belakang saat membidik ke atas.

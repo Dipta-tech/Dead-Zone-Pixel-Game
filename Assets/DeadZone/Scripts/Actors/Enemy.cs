@@ -17,6 +17,8 @@ namespace DeadZone
 
         public EnemyDef def;
         public S state;
+        // yang sedang memburu pemain; zombie yang masih tidur di peta tidak dihitung (Balance.EnemyCap)
+        public static int ActiveCount { get { int n = 0; foreach (var e in Alive) if (e.Active) n++; return n; } }
         public bool Active => state != S.Dormant && state != S.Dead;
         public bool IsDead => state == S.Dead;
         public float hp;
@@ -126,13 +128,14 @@ namespace DeadZone
             filter = new ContactFilter2D { useLayerMask = true, layerMask = 1 << Layers.Enemy, useTriggers = false };
         }
 
-        public static Enemy Spawn(EnemyDef def, Vector2 pos, bool emerge)
+        // exit != 0: keluar dari pintu ke arah `exit` setelah `wait` detik, digambar mulai dari `inset` unit di dalam bangunan (SpawnDoors)
+        public static Enemy Spawn(EnemyDef def, Vector2 pos, bool emerge, Vector2 exit = default, float wait = 0f, float inset = 0f)
         {
             if (!root) root = Level.I ? Level.I.transform : null;
             Enemy e;
             if (pools.TryGetValue(def.id, out var st) && st.Count > 0) { e = st.Pop(); e.gameObject.SetActive(true); }
             else e = Create(def);
-            e.Init(pos, emerge);
+            e.Init(pos, emerge, exit, wait, inset);
             Alive.Add(e);
             return e;
         }
@@ -178,8 +181,12 @@ namespace DeadZone
             return e;
         }
 
-        void Init(Vector2 pos, bool emerge)
+        const float ExitTime = 0.7f;
+        Vector2 exitDir; float exitWait, exitIn;
+
+        void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
+            exitDir = exit; exitWait = wait; exitIn = inset;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
@@ -213,8 +220,13 @@ namespace DeadZone
             {
                 state = S.Emerge; t = 0.5f;
                 sr.color = new Color(1, 1, 1, 0);
-                FX.I.Anim("emerge", pos, 0, 10f, Order.Vent + 1, Art.Lit);
-                AudioManager.I.Play("sfx_enemy_emerge", 0.7f, 0.1f, pos);
+                if (exit != Vector2.zero)
+                {   // menunggu giliran di balik pintu: belum terlihat dan belum bisa ditembak
+                    t = ExitTime; faceDir = exit; Face(exit);
+                    if (wait > 0f) { rb.simulated = false; shadow.enabled = false; }
+                }
+                else FX.I.Anim("emerge", pos, 0, 10f, Order.Vent + 1, Art.Lit);
+                AudioManager.I.Play("sfx_enemy_emerge", exit != Vector2.zero ? 0.4f : 0.7f, 0.1f, pos);
                 Play(walkSheet, 9f);
             }
             else
@@ -280,7 +292,14 @@ namespace DeadZone
                     if (alertT > 0) { alertT -= dt; if (alertT <= 0) Activate(true); }
                     break;
                 case S.Emerge:
+                    if (exitWait > 0f) { exitWait -= dt; if (exitWait > 0f) break; rb.simulated = true; shadow.enabled = true; }
                     t -= dt;
+                    if (exitDir != Vector2.zero)
+                    {   // melangkah keluar dari ambang pintu
+                        faceDir = exitDir; sr.color = new Color(1, 1, 1, Mathf.Clamp01((ExitTime - t) / 0.22f));
+                        if (t <= 0) { sr.color = Color.white; exitDir = Vector2.zero; state = S.Chase; }
+                        break;
+                    }
                     sr.color = new Color(1, 1, 1, Mathf.Clamp01(1f - t / 0.5f));
                     if (t <= 0) { sr.color = Color.white; state = S.Chase; }
                     break;
@@ -395,6 +414,7 @@ namespace DeadZone
                 if (sidestepT > 0) { sidestepT -= dt; dir = (dir + sidestep * 1.2f).normalized; }
                 desired = (dir + sep * 0.25f * Balance.SeparationWeight).normalized * speed;
             }
+            else if (state == S.Emerge && exitDir != Vector2.zero && exitWait <= 0f) desired = exitDir * Mathf.Min(speed, 1.5f);
             else if (state == S.Dormant && pl && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 26f * 26f) desired = Wander(dt);
             rb.linearVelocity = desired + knockVel;
         }
@@ -562,11 +582,12 @@ namespace DeadZone
                 if (an == null && state == S.Recover) { float k = Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover)); tilt = -face * 17f * k; bob = 0.04f * k; }
                 if (crawler) tilt *= 0.25f; // merayap rendah: badan tidak condong
                 if (hurtAnimT > 0) tilt += face * (crawler ? 3f : 9f);
-                if (state == S.Emerge) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
+                if (state == S.Emerge && exitDir == Vector2.zero) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
             }
             visual.localRotation = Quaternion.Euler(0, 0, tilt);
             visual.localScale = new Vector3(2f - sy, sy, 1f);
-            visual.localPosition = new Vector3(0, feetY + bob, 0);
+            var off = state == S.Emerge && exitDir != Vector2.zero ? -exitDir * (exitIn * Mathf.SmoothStep(0f, 1f, t / ExitTime)) : Vector2.zero; // digambar dari balik pintu
+            visual.localPosition = new Vector3(off.x, feetY + bob + off.y, 0);
         }
 
         void ToCorpse()

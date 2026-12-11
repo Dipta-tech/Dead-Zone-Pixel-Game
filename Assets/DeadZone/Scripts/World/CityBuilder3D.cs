@@ -320,7 +320,11 @@ namespace DeadZone
                 meshes.Add(MakeMesh(root, "Bld_" + n, kv.Value, mats[n], o));
             }
             Has3D = true;
-            foreach (var b in blocks) if (b.shop != null) ShopLights(root, b, seed);
+            foreach (var b in blocks)
+            {
+                if (b.shop != null) { ShopLights(root, b, seed); SpawnDoors.PlanShop(b.shop.name, b.x0, b.w, b.yf); }
+                for (int i = 1; i < b.w; i += 4) if (Floor(b.x0 + i, b.yf + b.k[i])) SpawnDoors.Plan(new Vector2(b.x0 + i + 0.5f, b.yf + b.k[i]), Vector2.up, false); // sisi utara gedung: keluar dari baliknya
+            }
             var view = root.gameObject.AddComponent<City3DView>();
             view.flat = flat; view.solid = meshes.ToArray();
             view.Apply(View.On);
@@ -352,7 +356,7 @@ namespace DeadZone
                     if (a > 0f) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.85f; }
                     j += 3;
                 }
-                else j += 2;
+                else { SpawnDoors.Plan(new Vector2(X, y + 1f), new Vector2(dir, 0f), true); j += 4; } // pintu samping tempat zombie keluar
             }
         }
         static readonly Color[] SignCol = { new Color(1f, 0.3f, 0.65f), new Color(1f, 0.66f, 0.3f), new Color(1f, 0.36f, 0.26f), new Color(0.35f, 0.9f, 1f), new Color(0.45f, 1f, 0.5f), new Color(0.78f, 0.45f, 1f), new Color(0.4f, 0.65f, 1f), new Color(1f, 0.82f, 0.35f) };

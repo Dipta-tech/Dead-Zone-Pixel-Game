@@ -2,7 +2,7 @@
  "id": 1,
  "name": "GERBANG KARANTINA",
  "theme": "facility",
- "briefing": "KOTA JATUH. SELAMATKAN SURVIVOR, TEROBOS ZONA PEMBANTAIAN, KALAHKAN BOSS ZOMBIE, LALU BERTAHAN SAMPAI HELIKOPTER MENJEMPUT.",
+ "briefing": "KOTA SUDAH JATUH KE TANGAN ZOMBIE. MASIH ADA SURVIVOR YANG TERTINGGAL DI DALAM.",
  "width": 104,
  "height": 68,
  "rooms": [
@@ -24,7 +24,7 @@
   },
   {
    "id": "R3",
-   "name": "CORRIDOR B - GUDANG LOGISTIK",
+   "name": "GUDANG LOGISTIK",
    "x": 54,
    "y": 22,
    "w": 24,
@@ -56,6 +56,7 @@
   },
   {
    "id": "R7",
+   "mark": "A",
    "name": "CORRIDOR A - GUDANG SENJATA",
    "x": 84,
    "y": 48,
@@ -64,7 +65,8 @@
   },
   {
    "id": "R8",
-   "name": "CORRIDOR SURVIVOR",
+   "mark": "B",
+   "name": "CORRIDOR B - KAMP SURVIVOR",
    "x": 84,
    "y": 22,
    "w": 18,
@@ -72,7 +74,7 @@
   },
   {
    "id": "R9",
-   "name": "CORRIDOR B - ZONA PEMBANTAIAN",
+   "name": "JALAN TOL",
    "x": 18,
    "y": 2,
    "w": 60,
@@ -85,52 +87,64 @@
    "room": "R3",
    "walkers": 14,
    "runners": 9,
-   "tanks": 2,
-   "alive": 22
+   "tanks": 3,
+   "alive": 32
   },
   {
    "id": "A2",
    "room": "R7",
    "walkers": 6,
    "runners": 3,
-   "tanks": 0
+   "tanks": 1,
+   "alive": 18
   }
+ ],
+ "goals": [
+  "CARI KARTU AKSES MENUJU CORRIDOR",
+  "SELAMATKAN SURVIVOR",
+  "SURVIVE DAN ESCAPE"
  ],
  "objectives": [
   {
+   "type": "room",
+   "param": "R7",
+   "text": "PERGI MENUJU CORRIDOR A",
+   "target": ""
+  },
+  {
    "type": "key",
    "param": "red",
-   "text": "CARI KARTU AKSES LV1 DI CORRIDOR A",
+   "text": "CARI KARTU AKSES LV 1",
+   "target": ""
+  },
+  {
+   "type": "room",
+   "param": "R8",
+   "text": "PERGI MENUJU CORRIDOR B",
    "target": ""
   },
   {
    "type": "rescue",
    "param": "R8",
-   "text": "SELAMATKAN 4 SURVIVOR",
-   "target": "door:R"
+   "text": "SELAMATKAN SURVIVOR YANG TERTINGGAL",
+   "target": ""
+  },
+  {
+   "type": "room",
+   "param": "R9",
+   "text": "CARI JALAN MENUJU JALAN TOL",
+   "target": ""
   },
   {
    "type": "key",
    "param": "blue",
-   "text": "AMBIL KARTU AKSES LV2 DI UJUNG CORRIDOR B",
-   "target": ""
-  },
-  {
-   "type": "bossroom",
-   "param": "R5",
-   "text": "MASUK CORRIDOR C",
-   "target": "door:B"
-  },
-  {
-   "type": "boss",
-   "param": "",
-   "text": "KALAHKAN BOSS ZOMBIE",
+   "text": "CEK AREA SEKITAR JALAN TOL",
    "target": ""
   },
   {
    "type": "extract",
    "param": "",
-   "text": "KE HELIPAD, SURVIVE 60 SECOND",
+   "text": "PERGI MENUJU LANDASAN HELIKOPTER",
    "target": ""
   }
  ],

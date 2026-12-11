@@ -156,9 +156,27 @@ namespace DeadZone
                         return level.bossTrigger ? (Vector2?)level.bossTrigger.zone.center : null;
                     }
                 case "boss": return level.boss ? (Vector2?)level.boss.transform.position : null;
-                case "extract": return level.extraction ? (Vector2?)level.extraction.transform.position : null;
+                case "extract": if (bossTriggered && !bossDead && level.boss) return level.boss.transform.position; return level.extraction ? (Vector2?)level.extraction.transform.position : null;
             }
             return null;
+        }
+
+        // Titik yang ditunjuk panah: gerbang berikutnya di jalan menuju tujuan, atau tujuannya sendiri bila sudah seruangan.
+        GuidePath guide;
+        public void Route(System.Collections.Generic.List<Vector2> pts) // jalur lengkap untuk peta
+        {
+            if (guide == null || !Player.I || !Target().HasValue) pts.Clear(); else guide.Path(Player.I.transform.position, pts);
+        }
+
+        public Vector2? Waypoint(out bool gate)
+        {
+            gate = false; var t = Target(); if (!t.HasValue || !Player.I) return t;
+            var o = Current; var to = t.Value;
+            if (o.type == "rescue" && level.RoomById(o.param) != null) to = level.RoomById(o.param).interior.center;
+            if (o.type == "bossroom" && level.bossTrigger) to = level.bossTrigger.zone.center;
+            if (o.type == "rescue" && Survivor.All.Count > 0 && Survivor.All[0]) to = Survivor.All[0].transform.position;
+            if (guide == null) guide = new GuidePath(level);
+            return guide.Next(Player.I.transform.position, to, out gate);
         }
 
         void Update()
@@ -173,6 +191,9 @@ namespace DeadZone
             {
                 lastRoom = room;
                 HUD.I?.RoomName(room.name);
+                // baru saja melewati gerbangnya: tulisan besar seperti di jalan tol
+                string area = room.id == "R7" ? "CORRIDOR A" : room.id == "R8" ? "CORRIDOR B" : room.id == "R6" ? "AREA HELIPAD" : null;
+                if (area != null) HUD.I?.Area(area);
             }
             int active = 0;
             foreach (var e in Enemy.Alive) if (e.Active) active++;

@@ -245,7 +245,7 @@ namespace DeadZone
             if (fy < 0) return false;
             int mid = (x0 + x1) / 2, top = fy + 1; while (top < lv.H && lv.At(mid, top) != '%' && lv.At(mid, top) != '#') top++;
             lv.camp = Rect.MinMaxRect(x0, fy, x1 + 1, top); float cx = (x0 + x1 + 1) * 0.5f;
-            fire = new Vector2(cx, fy + 3f);
+            fire = new Vector2(cx + 6.6f, fy + 3.3f); // di samping, supaya jalan dari gerbang ke survivor lega
             void Lock(float ax, float ay, float w, float h)
             {
                 for (int x = Mathf.FloorToInt(ax); x < Mathf.CeilToInt(ax + w); x++) for (int y = Mathf.FloorToInt(ay); y < Mathf.CeilToInt(ay + h); y++) if (lv.At(x, y) == '.') lv.grid[x, y] = 'c';
@@ -271,13 +271,13 @@ namespace DeadZone
             // ---- gerbang ayun terbuka di celah pagar + karung pasir & papan nama di luar
             if (ends.Count > 1)
             {
-                float gl = ends[0].y, gr = ends[1].x; int leaf = Mathf.Max(1, Mathf.FloorToInt((gr - gl) * 0.5f));
+                float gl = ends[0].y, gr = ends[1].x; int leaf = Mathf.Clamp(Mathf.FloorToInt((gr - gl) * 0.5f), 1, 3);
                 foreach (int s in new[] { -1, 1 })
                 {
                     var t = Put(root, "CampGate", StreetModel.Leaf(DoorKind.Auto, leaf, s > 0), new Vector2(s < 0 ? gl + 0.12f : gr - 0.12f, fy + 0.62f), s < 0 ? 98f : -98f);
                     Solid(t, new Vector2(leaf, 0.15f), Layers.Fence, new Vector2(s < 0 ? leaf * 0.5f : -leaf * 0.5f, 0f));
                     Put(root, "Sandbags", Bags(4, 4), new Vector2(s < 0 ? gl - 1.3f : gr + 1.3f, fy - 0.75f), s * 4f);
-                    Put(root, "Sandbags", Bags(2, 3), new Vector2(s < 0 ? gl - 0.2f : gr + 0.2f, fy - 1.2f), s * 62f);
+                    Put(root, "Sandbags", Bags(2, 3), new Vector2(s < 0 ? gl - 0.8f : gr + 0.8f, fy - 1.2f), s * 62f);
                 }
                 Put(root, "CampSign", Sign(), new Vector2(gl - 3.9f, fy - 0.45f), 2f);
             }
@@ -313,7 +313,7 @@ namespace DeadZone
     // berdatangan dari sekitar pemain sampai penyergapan di ruang kartu dimulai atau kartunya didapat.
     public class EscortHorde : MonoBehaviour
     {
-        float t = 1.2f; int left = Balance.EscortTotal; bool opened;
+        float t = 1.8f; int left = Balance.EscortTotal; bool opened;
 
         public static void Begin()
         {
@@ -329,7 +329,7 @@ namespace DeadZone
             t -= Time.deltaTime; if (t > 0f) return;
             if (!opened)
             {
-                opened = true; HUD.I?.Banner("HORDE MENDEKAT! BERTEMPUR BERSAMA SURVIVOR!", UIKit.Red); AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.05f); CameraRig.I?.Shake(0.15f, 0.5f);
+                opened = true; HUD.I?.Warning(); AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.05f); CameraRig.I?.Shake(0.15f, 0.5f);
                 for (int i = 0; i < Balance.EscortBurst; i++) Spawn(pl.transform.position); t = 2f; return;
             }
             t = Random.Range(0.35f, 0.75f); int near = 0;
@@ -340,13 +340,8 @@ namespace DeadZone
 
         void Spawn(Vector2 at)
         {
-            for (int k = 0; k < 30; k++)
-            {
-                var p = at + Random.insideUnitCircle.normalized * Random.Range(10f, 17f); var c = Level.Cell(p);
-                if (Level.I.At(c.x, c.y) != '.' || Level.I.RoomAt(p) == null || Level.I.camp.Contains(p)) continue;
-                float r = Random.value; var d = left % 17 == 9 ? Balance.Tank : r < 0.10f ? Balance.Bloater : r < 0.26f ? Balance.Crawler : r < 0.58f ? Balance.Runner : Balance.Walker;
-                Enemy.Spawn(d, Level.Center(c.x, c.y), true); left--; return;
-            }
+            float r = Random.value; var d = left % 17 == 9 ? Balance.Tank : r < 0.10f ? Balance.Bloater : r < 0.26f ? Balance.Crawler : r < 0.58f ? Balance.Runner : Balance.Walker;
+            if (SpawnDoors.Spawn(d, at, 6f, 19f, out _)) left--; // dari pintu bangunan di kiri-kanan jalan
         }
     }
 }

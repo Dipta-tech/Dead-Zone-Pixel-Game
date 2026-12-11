@@ -178,6 +178,37 @@ namespace DeadZone
             return cache[key] = Build(b, "Gate" + key);
         }
 
+        // Pelat huruf corridor (A/B) di daun gerbang, menghadap kamera.
+        public static Mesh MarkPlate(string s, DoorKind kind)
+        {
+            int key = 9000 + s[0] * 4 + (int)kind; if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); Plate(b, s, 1.12f); return cache[key] = Build(b, "Mark" + key);
+        }
+
+        // Papan bertiang dengan tulisan CORRIDOR + huruf, untuk gerbang yang membujur.
+        public static Mesh MarkSign(string s)
+        {
+            int key = 9900 + s[0]; if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); Tube(b, P(0, 0.05f, 0), P(0, 0.05f, 3.5f), 0.05f, GalvD, 8); Plate(b, s, 2.75f);
+            Box(b, P(0, 0, 2.02f), new Vector3(1.96f, 0.03f, 0.40f), Black, 1f); CarModel.Text(b, "CORRIDOR", P(0, -0.02f, 2.02f), Vector3.right, Vector3.back, 0.055f, White);
+            return cache[key] = Build(b, "Mark" + key);
+        }
+
+        static void Plate(MB b, string s, float h)
+        {
+            Box(b, P(0, 0, h), new Vector3(1.22f, 0.03f, 1.22f), Black, 1f); Box(b, P(0, -0.008f, h), new Vector3(1.12f, 0.03f, 1.12f), Yellow, 1f);
+            // huruf tebal 5x7; selain A/B memakai huruf papan biasa
+            string[] g = s == "A" ? new[] { "01110", "11011", "11011", "11111", "11011", "11011", "11011" } : s == "B" ? new[] { "11110", "11011", "11011", "11110", "11011", "11011", "11110" } : null;
+            if (g == null) { CarModel.Text(b, s, P(0, -0.028f, h), Vector3.right, Vector3.back, 0.185f, Black); return; }
+            const float px = 0.14f;
+            for (int y = 0; y < 7; y++)
+                for (int x = 0; x < 5; x++)
+                {
+                    if (g[y][x] != '1') continue; int e = x; while (e < 4 && g[y][e + 1] == '1') e++;
+                    Box(b, P(((x + e) * 0.5f - 2f) * px, -0.024f, h + (3f - y) * px), new Vector3((e - x + 1) * px, 0.02f, px * 1.02f), Black, 1f); x = e;
+                }
+        }
+
         internal static Mesh Build(MB b, string name)
         {
             if (b.v.Count <= 65000) return b.Build(name);

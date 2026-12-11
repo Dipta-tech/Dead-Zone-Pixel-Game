@@ -4,32 +4,47 @@ using UnityEngine.UI;
 
 namespace DeadZone
 {
-    // Peta: minimap kecil di pojok kanan atas (mengikuti pemain) + peta penuh dengan tombol M.
-    // Gambar peta dibuat dari denah level (1 piksel = 1 sel). Penanda: pemain (panah cyan), zombie (merah),
-    // boss (ungu), survivor (biru muda / hijau saat mengikuti), target objektif (kuning berkedip),
-    // helipad (hijau berkedip saat aktif).
+    // Peta taktis: minimap di pojok kanan atas (mengikuti pemain) + peta penuh dengan tombol M.
+    // Gambar dasar dibuat dari denah level (MapArt), lalu ditumpuk kabut area yang belum dijelajahi, gerbang, barang, rute ke
+    // tujuan, nama area, dan penanda. Area yang belum dikunjungi hanya bertanda "?" supaya isinya tetap kejutan.
     public class MapUI : MonoBehaviour
     {
         class View
         {
-            public RectTransform root;
-            public RawImage img;
+            public RectTransform root, gates, items, route, labels, foes, marks;
+            public RawImage img, fog;
             public Vector2 size;
-            public Image player, boss, target, heli;
-            public readonly List<Image> enemies = new List<Image>();
-            public readonly List<Image> survivors = new List<Image>();
-            public float dot = 2f;
+            public Image player, cone, boss, target, ring, heli;
+            public readonly List<Image> gateBars = new List<Image>(), itemPool = new List<Image>(), dots = new List<Image>(), enemies = new List<Image>(), survivors = new List<Image>();
+            public float dot;
         }
+        class Label { public Room room; public PixelText title, sub; public string name, detail; }
+
+        static readonly Color Cyan = new Color(0.35f, 0.92f, 1f), Gold = new Color(1f, 0.83f, 0.25f), Foe = new Color(1f, 0.27f, 0.2f), Friend = new Color(0.4f, 1f, 0.5f), Lost = new Color(0.45f, 0.78f, 1f), Pad = new Color(0.35f, 1f, 0.5f),
+            GateOpen = new Color(0.78f, 0.84f, 0.9f), GateRed = new Color(1f, 0.28f, 0.22f), GateBlue = new Color(0.32f, 0.56f, 1f), Line = new Color(0.36f, 0.5f, 0.6f, 0.75f),
+            Chest = new Color(0.95f, 0.66f, 0.3f), Med = new Color(1f, 0.5f, 0.5f), Ammo = new Color(0.95f, 0.9f, 0.5f), Off = new Color(0.2f, 0.22f, 0.26f);
 
         View mini, full;
         RectTransform fullRoot, miniRoot, fullFrame;
-        PixelText mapHint;
-        Texture2D tex;
+        PixelText mapHint, objText, distText, killText, foeText, teamText, exploreText;
+        Image cardRed, cardBlue;
+        Texture2D tex, fogTex;
+        Color32[] fogPx;
+        bool[] floor;
+        int floorCount;
+        float fogT, scanT;
         Level texFor;
         bool open;
+        readonly List<Label> labels = new List<Label>();
+        readonly HashSet<Room> visited = new HashSet<Room>();
+        readonly List<Vector2> route = new List<Vector2>();
+        Pickup[] pickups = new Pickup[0];
         public static bool Open { get; private set; } // peta penuh sedang tampil: pesan HUD disembunyikan
-        internal static void ResetStatics() { Open = false; }
-        const float MiniCells = 36f; // lebar area dunia yang terlihat di minimap (sel)
+        internal static void ResetStatics() { Open = false; MapArt.ResetStatics(); }
+        const float MiniCells = 44f, MiniSize = 54f;              // lebar area dunia di minimap (sel), ukuran kotaknya
+        const float MapX = 7f, MapY = 19f, MapW = 226f, MapH = 148f; // bidang peta penuh di bingkai 320x180
+        const float Reveal = 17f;                                 // jarak pandang yang membuka kabut (sel)
+        const byte FogA = 226;
 
         public static MapUI Create(RectTransform hud)
         {
@@ -42,186 +57,461 @@ namespace DeadZone
             return m;
         }
 
+        // ------------------------------------------------------------ susunan
         void Build(RectTransform rt)
         {
             // ---- minimap: kanan atas, di bawah credit/kill
             var tr = UIKit.Rect(rt, "MiniCorner", new Vector2(1, 1), Vector2.zero, new Vector2(320, 180), new Vector2(1, 1));
-            miniRoot = UIKit.Rect(tr, "Minimap", new Vector2(1, 1), new Vector2(-2, -23), new Vector2(46, 46)); // pivot kanan atas
-            UIKit.Fill(miniRoot, 0, 0, 46, 46, new Color(0.02f, 0.03f, 0.05f, 0.75f));
-            UIKit.Fill(miniRoot, 0, 0, 46, 1, new Color(1, 1, 1, 0.25f));
-            UIKit.Fill(miniRoot, 0, 45, 46, 1, new Color(1, 1, 1, 0.25f));
-            UIKit.Fill(miniRoot, 0, 0, 1, 46, new Color(1, 1, 1, 0.25f));
-            UIKit.Fill(miniRoot, 45, 0, 1, 46, new Color(1, 1, 1, 0.25f));
-            mini = MakeView(miniRoot, 2, 2, 42, 42, 1.5f);
-            mapHint = UIKit.Text(tr, "[M] PETA", 248, 71, 70, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperRight);
+            miniRoot = UIKit.Rect(tr, "Minimap", new Vector2(1, 1), new Vector2(-2, -23), new Vector2(MiniSize, MiniSize));
+            UIKit.Fill(miniRoot, 0, 0, MiniSize, MiniSize, new Color(0.02f, 0.03f, 0.05f, 0.85f));
+            mini = MakeView(miniRoot, 1, 1, MiniSize - 2, MiniSize - 2, 2.6f);
+            Frame(miniRoot, 0, 0, MiniSize, MiniSize, 8f);
+            Small(miniRoot, "U", MiniSize * 0.5f - 5, 2, 10, 5, Gold, 0.6f, TextAnchor.UpperCenter); // arah utara
+            mapHint = UIKit.Text(tr, "[M] PETA", 198, 71, 120, 8, new Color(0.62f, 0.7f, 0.78f, 0.95f), 1, TextAnchor.UpperRight);
 
             // ---- peta penuh (M)
             fullRoot = UIKit.Stretch(rt, "FullMap");
             var dim = fullRoot.gameObject.AddComponent<Image>();
-            dim.sprite = Art.Frame("pixel", 0); dim.color = new Color(0.01f, 0.01f, 0.02f, 0.78f); dim.raycastTarget = false;
+            dim.sprite = Art.Frame("pixel", 0); dim.color = new Color(0.01f, 0.015f, 0.025f, 0.93f); dim.raycastTarget = false;
             var c = fullFrame = UIKit.Rect(fullRoot, "Center", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320, 180));
-            UIKit.Text(c, "PETA KOTA", 0, 6, 320, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
-            full = MakeView(c, 10, 18, 300, 140, 3f);
-            UIKit.Text(c, "PEMAIN   ZOMBIE   SURVIVOR   TARGET   HELIPAD        [M] TUTUP", 0, 166, 320, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
+            UIKit.Text(c, "PETA TAKTIS", MapX, 6, 120, 8, UIKit.Amber);
+            Small(c, "[M] TUTUP", 214, 7, 100, 6, UIKit.Grey, 0.7f, TextAnchor.UpperRight);
+            UIKit.Fill(c, MapX, 15.5f, 307, 0.5f, Line);
+            UIKit.Fill(c, MapX, MapY, MapW, MapH, new Color(0.03f, 0.045f, 0.065f, 1f));
+            full = MakeView(c, MapX, MapY, MapW, MapH, 2.8f);
+            Frame(c, MapX - 1, MapY - 1, MapW + 2, MapH + 2, 14f);
+            Small(c, "AREA GELAP BELUM DIJELAJAHI", MapX, 170.5f, MapW, 6, UIKit.Grey, 0.6f);
+
+            // ---- panel kanan: objektif, status, legenda
+            const float X = 239f, W = 75f, X2 = X + 37f;
+            float y = MapY;
+            Head(c, "OBJEKTIF", X, ref y, W);
+            objText = Small(c, "", X, y, W, 27, UIKit.White, 0.6f, TextAnchor.UpperLeft, true); y += 23;
+            distText = Small(c, "", X, y, W, 6, Gold, 0.6f); y += 8;
+            Head(c, "STATUS", X, ref y, W);
+            killText = Row(c, "KILL", X, ref y, W);
+            foeText = Row(c, "ZOMBIE MEMBURU", X, ref y, W);
+            teamText = Row(c, "SURVIVOR IKUT", X, ref y, W);
+            exploreText = Row(c, "DIJELAJAHI", X, ref y, W);
+            Small(c, "KARTU AKSES", X, y, W, 6, UIKit.Grey, 0.55f);
+            cardRed = UIKit.Fill(c, X + W - 17, y, 7, 4.5f, Off); cardBlue = UIKit.Fill(c, X + W - 7, y, 7, 4.5f, Off); y += 9;
+            Head(c, "LEGENDA", X, ref y, W);
+            float y0 = y;
+            Key(c, "KAMU", "arrow", Cyan, X, ref y);
+            Key(c, "SURVIVOR", "dot", Lost, X, ref y);
+            Key(c, "ZOMBIE", "dot", Foe, X, ref y);
+            Key(c, "TUJUAN", "diamond", Gold, X, ref y);
+            Key(c, "RUTE", "dots", Gold, X, ref y);
+            Key(c, "HELIPAD", "heli", Pad, X, ref y);
+            y = y0;
+            Key(c, "GERBANG", "bar", GateOpen, X2, ref y);
+            Key(c, "KARTU 1", "bar", GateRed, X2, ref y);
+            Key(c, "KARTU 2", "bar", GateBlue, X2, ref y);
+            Key(c, "PETI", "box", Chest, X2, ref y);
+            Key(c, "OBAT", "cross", Med, X2, ref y);
+            Key(c, "PELURU", "ammo", Ammo, X2, ref y);
             fullRoot.gameObject.SetActive(false);
+        }
+
+        static PixelText Small(Transform p, string s, float x, float y, float w, float h, Color c, float k, TextAnchor al = TextAnchor.UpperLeft, bool wrap = false)
+        {
+            var t = UIKit.Text(p, s, x, y, w / k, h / k, c, 1, al, wrap);
+            t.rectTransform.localScale = new Vector3(k, k, 1f);
+            return t;
+        }
+
+        static void Head(Transform p, string s, float x, ref float y, float w)
+        {
+            UIKit.Fill(p, x, y, 1.5f, 5.5f, UIKit.Amber);
+            Small(p, s, x + 4, y, w, 6, UIKit.Amber, 0.7f);
+            UIKit.Fill(p, x, y + 7f, w, 0.5f, Line);
+            y += 10f;
+        }
+
+        static PixelText Row(Transform p, string s, float x, ref float y, float w)
+        {
+            Small(p, s, x, y, w, 6, UIKit.Grey, 0.55f);
+            var t = Small(p, "", x, y, w, 6, UIKit.White, 0.55f, TextAnchor.UpperRight);
+            y += 6.5f;
+            return t;
+        }
+
+        static void Key(Transform p, string s, string icon, Color c, float x, ref float y)
+        {
+            UIKit.Img(p, MapArt.Icon(icon), x, y - 0.8f, 6, 6, c);
+            Small(p, s, x + 7.5f, y, 40, 6, UIKit.White, 0.5f);
+            y += 7.4f;
+        }
+
+        // garis tepi tipis + siku terang di keempat sudut
+        static void Frame(Transform p, float x, float y, float w, float h, float arm)
+        {
+            UIKit.Fill(p, x, y, w, 0.5f, Line); UIKit.Fill(p, x, y + h - 0.5f, w, 0.5f, Line);
+            UIKit.Fill(p, x, y, 0.5f, h, Line); UIKit.Fill(p, x + w - 0.5f, y, 0.5f, h, Line);
+            foreach (bool r in new[] { false, true })
+                foreach (bool b in new[] { false, true })
+                {
+                    UIKit.Fill(p, r ? x + w - arm : x, b ? y + h - 1 : y, arm, 1, UIKit.Amber);
+                    UIKit.Fill(p, r ? x + w - 1 : x, b ? y + h - arm : y, 1, arm, UIKit.Amber);
+                }
+        }
+
+        static RawImage Raw(RectTransform p, string n)
+        {
+            var r = UIKit.Stretch(p, n).gameObject.AddComponent<RawImage>(); r.raycastTarget = false; return r;
         }
 
         View MakeView(RectTransform parent, float x, float y, float w, float h, float dot)
         {
             var v = new View { size = new Vector2(w, h), dot = dot };
             v.root = UIKit.TL(parent, "View", x, y, w, h);
-            v.img = v.root.gameObject.AddComponent<RawImage>();
-            v.img.raycastTarget = false;
-            v.heli = Marker(v, new Color(0.35f, 1f, 0.45f), dot * 2.5f);
-            v.target = Marker(v, new Color(1f, 0.85f, 0.2f), dot * 2f);
-            v.boss = Marker(v, new Color(0.8f, 0.35f, 1f), dot * 2.5f);
-            v.player = Marker(v, new Color(0.3f, 0.95f, 1f), dot * 2.5f, Art.Frame("arrow", 0));
+            v.root.gameObject.AddComponent<RectMask2D>();
+            // urutan lapisan: dasar, barang, kabut, gerbang, rute, nama area, zombie, penanda
+            v.img = Raw(v.root, "Base");
+            v.items = UIKit.Stretch(v.root, "Items");
+            v.fog = Raw(v.root, "Fog");
+            v.gates = UIKit.Stretch(v.root, "Gates");
+            v.route = UIKit.Stretch(v.root, "Route");
+            v.labels = UIKit.Stretch(v.root, "Labels");
+            v.foes = UIKit.Stretch(v.root, "Foes");
+            v.marks = UIKit.Stretch(v.root, "Marks");
+            v.cone = Marker(v.marks, new Color(0.5f, 0.95f, 1f, 0.35f), dot * 9f, MapArt.Cone);
+            v.heli = Marker(v.marks, Pad, dot * 2.8f, MapArt.Icon("heli"));
+            v.ring = Marker(v.marks, Gold, dot * 3f, MapArt.Icon("ring"));
+            v.target = Marker(v.marks, Gold, dot * 2.2f, MapArt.Icon("diamond"));
+            v.boss = Marker(v.marks, new Color(0.85f, 0.4f, 1f), dot * 3f, MapArt.Icon("skull"));
+            v.player = Marker(v.marks, Cyan, dot * 2.6f, MapArt.Icon("arrow"));
             return v;
         }
 
-        static Image Marker(View v, Color c, float s, Sprite spr = null)
+        static Image Marker(RectTransform layer, Color c, float s, Sprite spr)
         {
-            var im = UIKit.Img(v.root, spr ? spr : Art.Frame("pixel", 0), 0, 0, s, s, c);
+            var im = UIKit.Img(layer, spr, 0, 0, s, s, c);
             im.rectTransform.anchorMin = im.rectTransform.anchorMax = new Vector2(0, 0);
             im.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             im.gameObject.SetActive(false);
             return im;
         }
 
+        static Image Pooled(List<Image> pool, int i, RectTransform layer, float s, Sprite spr)
+        {
+            while (pool.Count <= i) pool.Add(Marker(layer, Color.white, s, spr));
+            return pool[i];
+        }
+
+        static void Hide(Image im) { if (im.gameObject.activeSelf) im.gameObject.SetActive(false); }
+        static void HideFrom(List<Image> pool, int n) { for (int i = n; i < pool.Count; i++) Hide(pool[i]); }
+
+        // ------------------------------------------------------------ gambar dasar, kabut, nama area
         void EnsureTexture()
         {
             var lv = Level.I;
             if (!lv || lv == texFor) return;
             texFor = lv;
             if (tex) Destroy(tex);
-            tex = new Texture2D(lv.W, lv.H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[lv.W * lv.H];
-            var bld = new Color32(18, 20, 26, 255);
-            var edge = new Color32(70, 76, 88, 255);
-            var road = new Color32(92, 98, 108, 255);
-            var cover = new Color32(150, 138, 100, 255);
-            for (int y = 0; y < lv.H; y++)
-                for (int x = 0; x < lv.W; x++)
-                {
-                    char ch = lv.At(x, y);
-                    Color32 col;
-                    if (ch == '#' || ch == ' ')
-                    {
-                        bool nearFloor = false;
-                        for (int dy = -1; dy <= 1 && !nearFloor; dy++) for (int dx = -1; dx <= 1 && !nearFloor; dx++)
-                            { char n = lv.At(x + dx, y + dy); if (n != '#' && n != ' ') nearFloor = true; }
-                        col = nearFloor ? edge : bld;
-                    }
-                    else if (ch == '%' || ch == 'f') col = cover;
-                    else if (ch == 'R') col = new Color32(220, 60, 50, 255);
-                    else if (ch == 'B') col = new Color32(60, 110, 230, 255);
-                    else if (ch == 'D') col = new Color32(170, 170, 170, 255);
-                    else col = road;
-                    px[x + y * lv.W] = col;
-                }
-            tex.SetPixels32(px);
-            tex.Apply(false);
-            mini.img.texture = tex; full.img.texture = tex;
+            if (fogTex) Destroy(fogTex);
+            tex = MapArt.Draw(lv);
+            fogTex = new Texture2D(lv.W, lv.H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            fogPx = new Color32[lv.W * lv.H]; floor = new bool[fogPx.Length]; floorCount = 0; fogT = scanT = 0f;
+            for (int i = 0; i < fogPx.Length; i++)
+            {
+                fogPx[i] = new Color32(7, 10, 15, FogA);
+                if (!MapArt.Wall(lv.At(i % lv.W, i / lv.W)) && lv.At(i % lv.W, i / lv.W) != '~' && lv.At(i % lv.W, i / lv.W) != '=') { floor[i] = true; floorCount++; }
+            }
+            fogTex.SetPixels32(fogPx); fogTex.Apply(false);
+            mini.img.texture = full.img.texture = tex;
+            mini.fog.texture = full.fog.texture = fogTex;
+
+            // muat seluruh peta ke bidangnya dengan rasio aspek tetap
+            float s = Mathf.Min(MapW / lv.W, MapH / lv.H);
+            var sz = new Vector2(lv.W * s, lv.H * s);
+            full.root.anchoredPosition = new Vector2(MapX + (MapW - sz.x) * 0.5f, -(MapY + (MapH - sz.y) * 0.5f));
+            full.root.sizeDelta = sz; full.size = sz;
+
+            BuildLabels(lv, s);
+            BuildGates(lv, mini, 0.7f);
+            BuildGates(lv, full, 0.75f);
         }
 
+        void BuildLabels(Level lv, float s)
+        {
+            visited.Clear();
+            foreach (var l in labels) { Destroy(l.title.gameObject); Destroy(l.sub.gameObject); }
+            labels.Clear();
+            const float K = 0.55f, K2 = 0.42f;
+            foreach (var r in lv.rooms)
+            {
+                // "CORRIDOR A - GUDANG SENJATA" -> judul + keterangan kecil
+                int cut = r.name.IndexOf(" - ", System.StringComparison.Ordinal);
+                var l = new Label { room = r, name = cut > 0 ? r.name.Substring(0, cut) : r.name, detail = cut > 0 ? r.name.Substring(cut + 3) : "" };
+                float w = r.interior.width * s;
+                var at = new Vector2(r.interior.center.x * s, r.interior.yMax * s - 4f);
+                l.title = Small(full.labels, l.name, 0, 0, w, 14, UIKit.Grey, K, TextAnchor.UpperCenter, true);
+                float drop = (l.title.PreferredHeight(w / K) + 2f) * K + 0.6f;
+                l.title.Text = "?";
+                l.sub = Small(full.labels, "", 0, 0, w, 10, UIKit.Grey, K2, TextAnchor.UpperCenter, true);
+                foreach (var t in new[] { l.title, l.sub })
+                {
+                    t.rectTransform.anchorMin = t.rectTransform.anchorMax = Vector2.zero;
+                    t.rectTransform.pivot = new Vector2(0.5f, 1f);
+                }
+                l.title.rectTransform.anchoredPosition = at;
+                l.sub.rectTransform.anchoredPosition = at - new Vector2(0, drop);
+                labels.Add(l);
+            }
+        }
+
+        static void BuildGates(Level lv, View v, float k)
+        {
+            foreach (var im in v.gateBars) Destroy(im.gameObject);
+            v.gateBars.Clear();
+            foreach (var d in lv.doors)
+            {
+                var im = Marker(v.gates, GateOpen, 1f, Art.Frame("pixel", 0));
+                v.gateBars.Add(im);
+                if (string.IsNullOrEmpty(d.mark)) continue;
+                var q = Small(im.transform, d.mark, 0, 0, 8, 6, Gold, k, TextAnchor.MiddleCenter).rectTransform; // huruf corridor di samping gerbang
+                q.anchorMin = q.anchorMax = q.pivot = new Vector2(0.5f, 0.5f);
+                q.anchoredPosition = d.vertical ? new Vector2(-5f, 0) : new Vector2(0, -5.5f);
+            }
+        }
+
+        // Kabut terbuka di sekitar pemain dan tetap terbuka selama misi.
+        void Explore(Level lv, Vector2 p)
+        {
+            bool dirty = false;
+            var c = Level.Cell(p);
+            int R = Mathf.CeilToInt(Reveal);
+            for (int y = Mathf.Max(0, c.y - R); y <= Mathf.Min(lv.H - 1, c.y + R); y++)
+                for (int x = Mathf.Max(0, c.x - R); x <= Mathf.Min(lv.W - 1, c.x + R); x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), p);
+                    if (d > Reveal) continue;
+                    byte a = (byte)(FogA * Mathf.SmoothStep(0f, 1f, (d - Reveal + 6f) / 6f));
+                    int i = x + y * lv.W;
+                    if (fogPx[i].a > a) { fogPx[i].a = a; dirty = true; }
+                }
+            if (dirty) { fogTex.SetPixels32(fogPx); fogTex.Apply(false); }
+            var room = lv.RoomAt(p);
+            if (room == null || !visited.Add(room)) return;
+            foreach (var l in labels) if (l.room == room) { l.title.Text = l.name; l.title.color = UIKit.White; l.sub.Text = l.detail; }
+        }
+
+        bool Seen(Vector2 p)
+        {
+            var c = Level.Cell(p); var lv = Level.I;
+            return c.x >= 0 && c.y >= 0 && c.x < lv.W && c.y < lv.H && fogPx[c.x + c.y * lv.W].a < FogA / 2;
+        }
+
+        // ------------------------------------------------------------ tiap frame
         void Update()
         {
             var g = Game.I;
             bool playing = g && g.State == GameState.Playing && Level.I && Player.I;
-            if (Controls.Map && playing) open = !open;
+            if (Controls.Map && playing) { open = !open; scanT = 0f; }
             if (!playing) open = false;
             Open = open;
             float k = UIRoot.PanelPerHud; // peta lebih besar dari teks HUD supaya tetap terbaca
             miniRoot.localScale = fullFrame.localScale = new Vector3(k, k, 1f);
-            mapHint.rectTransform.anchoredPosition = new Vector2(248, -(23 + 46 * k + 2));
+            mapHint.rectTransform.anchoredPosition = new Vector2(198, -(23 + MiniSize * k + 2));
             mapHint.gameObject.SetActive(playing && !open);
             miniRoot.gameObject.SetActive(playing && !open);
             fullRoot.gameObject.SetActive(playing && open);
             if (!playing) return;
             EnsureTexture();
             if (!tex) return;
-            var lv = Level.I;
+            var lv = Level.I; var ms = Mission.I;
             var pp = (Vector2)Player.I.transform.position;
+
+            fogT -= Time.unscaledDeltaTime;
+            if (fogT <= 0f)
+            {
+                fogT = 0.2f;
+                Explore(lv, pp);
+                if (ms) ms.Route(route); else route.Clear();
+            }
+            scanT -= Time.unscaledDeltaTime;
+            if (scanT <= 0f)
+            {
+                scanT = 0.6f;
+                pickups = FindObjectsByType<Pickup>(FindObjectsInactive.Exclude);
+                if (open) Panel(ms);
+            }
+
+            var goal = ms ? ms.Target() : null;
+            string far = goal.HasValue ? Mathf.RoundToInt(Vector2.Distance(pp, goal.Value)) + " M" : "";
+            mapHint.Text = far.Length > 0 ? "TUJUAN " + far + "  [M] PETA" : "[M] PETA";
             if (open)
             {
-                // muat seluruh peta ke kotak 300x140 dengan rasio aspek tetap
-                float s = Mathf.Min(300f / lv.W, 140f / lv.H);
-                var sz = new Vector2(lv.W * s, lv.H * s);
-                full.root.anchoredPosition = new Vector2(10 + (300 - sz.x) * 0.5f, -(18 + (140 - sz.y) * 0.5f));
-                full.root.sizeDelta = sz; full.size = sz;
-                full.img.uvRect = new Rect(0, 0, 1, 1);
-                Draw(full, new Rect(0, 0, lv.W, lv.H));
+                distText.Text = far.Length > 0 ? "JARAK " + far : "";
+                Draw(full, new Rect(0, 0, lv.W, lv.H), goal);
             }
-            else
-            {
-                float hw = MiniCells * 0.5f;
-                var r = new Rect(pp.x - hw, pp.y - hw, MiniCells, MiniCells);
-                mini.img.uvRect = new Rect(r.x / lv.W, r.y / lv.H, r.width / lv.W, r.height / lv.H);
-                Draw(mini, r);
-            }
+            else Draw(mini, new Rect(pp.x - MiniCells * 0.5f, pp.y - MiniCells * 0.5f, MiniCells, MiniCells), goal);
         }
 
-        bool Place(View v, Image m, Rect world, Vector2 p, bool clampEdge = false)
+        void Panel(Mission ms)
         {
-            var k = new Vector2((p.x - world.x) / world.width, (p.y - world.y) / world.height);
-            bool inside = k.x >= 0 && k.x <= 1 && k.y >= 0 && k.y <= 1;
-            if (!inside && !clampEdge) { m.gameObject.SetActive(false); return false; }
-            k.x = Mathf.Clamp01(k.x); k.y = Mathf.Clamp01(k.y);
-            m.gameObject.SetActive(true);
-            m.rectTransform.anchoredPosition = new Vector2(Mathf.Round(k.x * v.size.x), Mathf.Round(k.y * v.size.y));
+            if (!ms) return;
+            objText.Text = ms.ObjectiveText;
+            killText.Text = ms.kills.ToString();
+            foeText.Text = Enemy.ActiveCount.ToString();
+            int team = 0, seen = 0;
+            foreach (var s in Survivor.All) if (s && s.following) team++;
+            teamText.Text = team.ToString();
+            for (int i = 0; i < floor.Length; i++) if (floor[i] && fogPx[i].a < FogA / 2) seen++;
+            exploreText.Text = (floorCount > 0 ? seen * 100 / floorCount : 0) + "%";
+            cardRed.color = ms.redKey ? GateRed : Off;
+            cardBlue.color = ms.blueKey ? GateBlue : Off;
+        }
+
+        // pad = jarak dari tepi saat penanda dijepit; < 0 = disembunyikan bila di luar
+        static bool Place(View v, Image m, Rect world, Vector2 p, float pad = -1f)
+        {
+            var q = new Vector2((p.x - world.x) / world.width * v.size.x, (p.y - world.y) / world.height * v.size.y);
+            bool inside = q.x >= -2f && q.y >= -2f && q.x <= v.size.x + 2f && q.y <= v.size.y + 2f;
+            if (!inside && pad < 0f) { Hide(m); return false; }
+            if (pad >= 0f) { q.x = Mathf.Clamp(q.x, pad, v.size.x - pad); q.y = Mathf.Clamp(q.y, pad, v.size.y - pad); }
+            if (!m.gameObject.activeSelf) m.gameObject.SetActive(true);
+            m.rectTransform.anchoredPosition = q;
             return true;
         }
 
-        void Draw(View v, Rect world)
+        void Draw(View v, Rect world, Vector2? goal)
         {
-            float blink = Mathf.Repeat(Time.unscaledTime * 2.5f, 1f);
-            var pl = Player.I;
+            var lv = Level.I;
+            bool big = v == full;
+            float now = Time.unscaledTime;
+            v.img.uvRect = v.fog.uvRect = new Rect(world.x / lv.W, world.y / lv.H, world.width / lv.W, world.height / lv.H);
+            DrawGates(v, world, big, now);
+            DrawItems(v, world, big);
+            DrawRoute(v, world, big, now);
+            DrawPeople(v, world);
+            DrawMarks(v, world, goal, big ? 3f : 4f, now);
+        }
 
-            // musuh
+        // gerbang: merah/biru berdenyut selama terkunci, pucat bila boleh lewat
+        static void DrawGates(View v, Rect world, bool big, float now)
+        {
+            var doors = Level.I.doors;
+            float unit = v.size.x / world.width, thick = big ? 1.6f : 2f;
+            for (int i = 0; i < v.gateBars.Count && i < doors.Count; i++)
+            {
+                var d = doors[i]; var im = v.gateBars[i];
+                if (!Place(v, im, world, d.Center)) continue;
+                bool shut = d.kind != DoorKind.Auto && !d.unlockedByKey;
+                im.rectTransform.sizeDelta = d.vertical ? new Vector2(thick, d.Bounds.height * unit) : new Vector2(d.Bounds.width * unit, thick);
+                var col = !shut ? GateOpen : d.kind == DoorKind.Red ? GateRed : GateBlue;
+                col.a = shut ? 0.65f + 0.35f * Mathf.Sin(now * 5f) : 0.85f;
+                im.color = col;
+            }
+        }
+
+        // barang di area yang sudah dijelajahi
+        void DrawItems(View v, Rect world, bool big)
+        {
+            int n = 0;
+            float s = v.dot * (big ? 1.5f : 1.8f);
+            foreach (var c in Level.I.crates) if (c && !c.opened) Item(v, world, c.transform.position, "box", Chest, s, ref n);
+            foreach (var p in pickups)
+            {
+                if (!p || !p.isActiveAndEnabled) continue;
+                switch (p.kind)
+                {
+                    case PickupKind.Health: case PickupKind.BigHealth: Item(v, world, p.transform.position, "cross", Med, s, ref n); break;
+                    case PickupKind.Ammo: case PickupKind.Supply: Item(v, world, p.transform.position, "ammo", Ammo, s, ref n); break;
+                    case PickupKind.Armor: case PickupKind.ArmorMax: Item(v, world, p.transform.position, "box", Lost, s, ref n); break;
+                    case PickupKind.Weapon: Item(v, world, p.transform.position, "diamond", Color.white, s, ref n); break;
+                }
+            }
+            HideFrom(v.itemPool, n);
+        }
+
+        void Item(View v, Rect world, Vector2 p, string icon, Color c, float s, ref int n)
+        {
+            if (!Seen(p)) return;
+            var im = Pooled(v.itemPool, n, v.items, s, MapArt.Icon(icon));
+            if (!Place(v, im, world, p)) return;
+            im.sprite = MapArt.Icon(icon); im.color = c; n++;
+        }
+
+        // rute ke tujuan: titik-titik yang cahayanya berjalan ke arah tujuan
+        void DrawRoute(View v, Rect world, bool big, float now)
+        {
+            int n = 0;
+            for (int i = 0; i < route.Count; i++)
+            {
+                var im = Pooled(v.dots, n, v.route, big ? 1.3f : 1.6f, MapArt.Icon("spot"));
+                if (!Place(v, im, world, route[i])) continue;
+                var c = Gold; c.a = 0.4f + 0.6f * Mathf.Pow(Mathf.Repeat(now * 1.2f - (i - route.Count) * 0.12f, 1f), 3f);
+                im.color = c; n++;
+            }
+            HideFrom(v.dots, n);
+        }
+
+        void DrawPeople(View v, Rect world)
+        {
+            // zombie yang sedang memburu (tank lebih besar dan jingga)
             int n = 0;
             foreach (var e in Enemy.Alive)
             {
                 if (!e || !e.Active) continue;
-                if (n >= v.enemies.Count) { var im = Marker(v, new Color(1f, 0.22f, 0.18f), v.dot); im.transform.SetSiblingIndex(0); v.enemies.Add(im); }
-                if (Place(v, v.enemies[n], world, e.transform.position)) n++;
-                if (n >= 160) break;
+                var im = Pooled(v.enemies, n, v.foes, v.dot, MapArt.Icon("dot"));
+                if (!Place(v, im, world, e.transform.position)) continue;
+                bool tank = e.def.id == "tank";
+                im.color = tank ? new Color(1f, 0.5f, 0.15f) : Foe;
+                im.rectTransform.sizeDelta = Vector2.one * v.dot * (tank ? 1.6f : 1f);
+                if (++n >= 160) break;
             }
-            for (int i = n; i < v.enemies.Count; i++) v.enemies[i].gameObject.SetActive(false);
+            HideFrom(v.enemies, n);
 
-            // survivor
+            // survivor: yang belum ikut hanya tampak bila areanya sudah dijelajahi
             n = 0;
             foreach (var s in Survivor.All)
             {
-                if (!s) continue;
-                if (n >= v.survivors.Count) v.survivors.Add(Marker(v, Color.white, v.dot * 1.6f));
-                var im = v.survivors[n];
-                im.color = s.following ? new Color(0.4f, 1f, 0.5f) : new Color(0.45f, 0.8f, 1f);
-                if (Place(v, im, world, s.transform.position)) n++;
+                if (!s || (!s.following && !Seen(s.transform.position))) continue;
+                var im = Pooled(v.survivors, n, v.foes, v.dot * 1.4f, MapArt.Icon("dot"));
+                if (!Place(v, im, world, s.transform.position)) continue;
+                im.color = s.following ? Friend : Lost; n++;
             }
-            for (int i = n; i < v.survivors.Count; i++) v.survivors[i].gameObject.SetActive(false);
-
-            // boss
-            var b = Boss.I;
-            if (b && b.Awake && !b.IsDead) Place(v, v.boss, world, b.transform.position, true);
-            else v.boss.gameObject.SetActive(false);
-
-            // helipad
-            var ex = Level.I.extraction;
-            if (ex && ex.active) { Place(v, v.heli, world, ex.transform.position, true); v.heli.enabled = blink < 0.6f; }
-            else v.heli.gameObject.SetActive(false);
-
-            // target objektif (di tepi minimap bila di luar jangkauan)
-            var t = Mission.I ? Mission.I.Target() : null;
-            if (t.HasValue) { Place(v, v.target, world, t.Value, true); v.target.enabled = blink < 0.65f; }
-            else v.target.gameObject.SetActive(false);
-
-            // pemain (panah sesuai arah bidik)
-            Place(v, v.player, world, pl.transform.position, true);
-            var a = pl.AimDir;
-            v.player.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(a.y, a.x) * Mathf.Rad2Deg);
-            v.player.transform.SetAsLastSibling();
+            HideFrom(v.survivors, n);
         }
 
-        void OnDestroy() { Open = false; if (tex) Destroy(tex); }
+        void DrawMarks(View v, Rect world, Vector2? goal, float pad, float now)
+        {
+            var b = Boss.I;
+            if (b && b.Awake && !b.IsDead)
+            {
+                Place(v, v.boss, world, b.transform.position, pad);
+                v.boss.rectTransform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(now * 7f));
+            }
+            else Hide(v.boss);
+
+            var ex = Level.I.extraction;
+            if (ex && ex.active)
+            {
+                Place(v, v.heli, world, ex.transform.position, pad);
+                v.heli.rectTransform.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(now * 5f));
+            }
+            else Hide(v.heli);
+
+            // tujuan: permata kuning + cincin yang melebar; menempel di tepi minimap bila di luar jangkauan
+            if (goal.HasValue)
+            {
+                Place(v, v.target, world, goal.Value, pad);
+                Place(v, v.ring, world, goal.Value, pad);
+                float q = Mathf.Repeat(now * 0.9f, 1f);
+                v.ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.5f, 2f, q);
+                v.ring.color = new Color(Gold.r, Gold.g, Gold.b, 1f - q);
+            }
+            else { Hide(v.target); Hide(v.ring); }
+
+            // pemain: panah + sorot pandang ke arah bidik
+            var a = Player.I.AimDir;
+            Place(v, v.cone, world, Player.I.transform.position, 0f);
+            Place(v, v.player, world, Player.I.transform.position, 0f);
+            v.cone.rectTransform.localRotation = v.player.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(a.y, a.x) * Mathf.Rad2Deg);
+        }
+
+        void OnDestroy() { Open = false; if (tex) Destroy(tex); if (fogTex) Destroy(fogTex); }
     }
 }

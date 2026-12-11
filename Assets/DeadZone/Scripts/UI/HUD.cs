@@ -17,6 +17,9 @@ namespace DeadZone
         RectTransform crosshair, arrow, bossRoot;
         Image crossReloadBg, crossReloadFill;
         readonly List<(PixelText t, float life)> toasts = new List<(PixelText, float)>();
+        // tanda bahaya penyergapan: segitiga merah berlogo tengkorak + tulisan WARNING, berdenyut bersama tepi layar
+        RectTransform warnRoot; Image warnIcon, warnL, warnR; PixelText warnText; float warnT;
+        const float WarnTime = 2.8f;
         float hurtT, bannerT, hintT, roomT, ammoFlashT, objFlashT;
         int shownCredits, shownKills;
         PixelText arText, evacLabel, evacTimer, grenadeCount;
@@ -149,6 +152,17 @@ namespace DeadZone
             banner = UIKit.Text(rt, "", 0, 0, 320, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
             banner.rectTransform.anchorMin = banner.rectTransform.anchorMax = banner.rectTransform.pivot = new Vector2(0.5f, 1f);
 
+            warnRoot = UIKit.Rect(rt, "Warning", new Vector2(0.5f, 1f), Vector2.zero, new Vector2(220, 118), new Vector2(0.5f, 1f));
+            var wt = Resources.Load<Texture2D>("Art/hd/v3/warning");
+            warnIcon = UIKit.Img(warnRoot, wt ? Sprite.Create(wt, new Rect(0, 0, wt.width, wt.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect) : null, 60, 0, 100, 90);
+            warnIcon.rectTransform.pivot = new Vector2(0.5f, 0.5f); warnIcon.rectTransform.anchoredPosition = new Vector2(110, -45); warnIcon.enabled = wt;
+            warnText = UIKit.Text(warnRoot, "WARNING", 70, 92, 80, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
+            warnText.rectTransform.pivot = new Vector2(0.5f, 1f); warnText.rectTransform.anchoredPosition = new Vector2(110, -91); warnText.rectTransform.localScale = new Vector3(2f, 2f, 1f);
+            warnL = UIKit.Fill(warnRoot, 0, 0, 60, 1, UIKit.Red); warnR = UIKit.Fill(warnRoot, 0, 0, 60, 1, UIKit.Red);
+            warnL.rectTransform.pivot = new Vector2(1f, 0.5f); warnL.rectTransform.anchoredPosition = new Vector2(62, -99);
+            warnR.rectTransform.pivot = new Vector2(0f, 0.5f); warnR.rectTransform.anchoredPosition = new Vector2(158, -99);
+            warnRoot.gameObject.SetActive(false);
+
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
 
@@ -198,7 +212,11 @@ namespace DeadZone
             if (toasts.Count > 3) { Destroy(toasts[0].t.gameObject); toasts.RemoveAt(0); }
         }
 
-        public void Banner(string s, Color c) { banner.Text = s; banner.color = c; bannerT = 1.6f; }
+        public void Banner(string s, Color c) { banner.Text = s; banner.color = c; bannerT = 1.6f; areaName = null; }
+        public void Warning() { if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
+        // nama area setelah melewati gerbang; kalau berbarengan dengan WARNING / banner lain, ditampilkan sesudahnya
+        string areaName, areaNext;
+        public void Area(string s) { areaNext = s; }
         public void Hint(string s) { hint.Text = s; hintT = 9f; }
         public void RoomName(string s) { roomText.Text = s; roomT = 2.2f; }
         public void Hurt() { hurtT = 0.15f; }
@@ -275,6 +293,7 @@ namespace DeadZone
                 hurtT -= dt;
                 float va = hurtT > 0 ? 0.45f : 0f;
                 if (low) va = Mathf.Max(va, 0.18f + 0.12f * Mathf.Sin(Time.unscaledTime * 6f));
+                if (warnT > 0f && !quiet) va = Mathf.Max(va, 0.28f * Mathf.Clamp01(warnT / 0.5f) * (0.55f + 0.45f * Mathf.Cos((WarnTime - warnT) * 9f)));
                 vignette.color = new Color(0.9f, 0.1f, 0.1f, va);
 
                 // crosshair
@@ -299,7 +318,7 @@ namespace DeadZone
                 objective.Text = ms.ObjectiveText;
                 objFlashT -= dt;
                 UpdateObjectives(ms);
-                UpdateArrow(ms.Target(), playing);
+                var way = ms.Waypoint(out bool gate); UpdateArrow(way, gate, playing);
             }
 
             int cr = g.run.credits;
@@ -351,12 +370,28 @@ namespace DeadZone
                 var c = t.color; c.a = quiet ? 0f : Mathf.Clamp01(life / 0.3f); t.color = c;
             }
             bannerT -= dt;
+            if (areaNext != null && bannerT <= 0f && warnT <= 0f && !quiet) { string s = areaNext; areaNext = null; Banner(s, UIKit.Red); areaName = s; }
             banner.gameObject.SetActive(bannerT > 0 && !quiet);
+            UpdateWarning(dt, quiet);
             PlaceTop(evac);
             hintT -= dt;
             hint.color = new Color(1, 1, 1, quiet ? 0f : Mathf.Clamp01(hintT / 1f));
             roomT -= dt;
             roomText.color = new Color(UIKit.Grey.r, UIKit.Grey.g, UIKit.Grey.b, Mathf.Clamp01(roomT / 0.5f));
+        }
+
+        void UpdateWarning(float dt, bool quiet)
+        {
+            warnT -= dt; bool on = warnT > 0f && !quiet;
+            if (warnRoot.gameObject.activeSelf != on) warnRoot.gameObject.SetActive(on);
+            if (!on) return;
+            float age = WarnTime - warnT, pulse = 0.5f + 0.5f * Mathf.Cos(age * 9f), fade = Mathf.Clamp01(warnT / 0.45f) * Mathf.Clamp01(age / 0.08f);
+            warnRoot.anchoredPosition = new Vector2(age < 0.35f ? Random.Range(-1.6f, 1.6f) * (1f - age / 0.35f) : 0f, -Mathf.Round(rt.rect.size.y * 0.06f));
+            float pop = age < 0.16f ? Mathf.Lerp(1.7f, 1f, Mathf.SmoothStep(0f, 1f, age / 0.16f)) : 1f + 0.05f * pulse; // menghantam masuk, lalu berdenyut
+            warnIcon.rectTransform.localScale = Vector3.one * pop; warnIcon.color = new Color(1f, 1f, 1f, fade * (0.8f + 0.2f * pulse));
+            var c = Color.Lerp(new Color(0.75f, 0.08f, 0.06f), new Color(1f, 0.28f, 0.2f), pulse); c.a = fade; warnText.color = c;
+            c.a *= 0.8f; warnL.color = warnR.color = c;
+            float w = 60f * Mathf.SmoothStep(0f, 1f, age / 0.35f); warnL.rectTransform.sizeDelta = warnR.rectTransform.sizeDelta = new Vector2(w, 1f);
         }
 
         // Hitung mundur helikopter + pengumuman besar (banner) di sepertiga atas layar, tidak di tengah permainan.
@@ -375,6 +410,7 @@ namespace DeadZone
                 y = Mathf.Max(y, ey + EvacH + 5f);
             }
             if (bannerT <= 0) return;
+            if (warnT > 0f) y = Mathf.Max(y, size.y * 0.06f + 116f); // di bawah tanda bahaya
             float u = UIRoot.HudScale, full = size.x * u, w = Mathf.Max(1, banner.Width);
             float px = Mathf.Clamp(Mathf.Floor(full * 0.55f / w), u, Mathf.Round(u * 1.5f));
             if (bannerT > 1.48f) px += 1f; // hentakan kecil saat muncul
@@ -477,16 +513,23 @@ namespace DeadZone
             return lp;
         }
 
-        void UpdateArrow(Vector2? target, bool playing)
+        void UpdateArrow(Vector2? target, bool gate, bool playing)
         {
             if (!target.HasValue || !playing) { arrow.gameObject.SetActive(false); return; }
             var cam = CameraRig.I.cam;
             Vector3 vp = cam.WorldToViewportPoint(target.Value);
             bool behind = vp.z < 0; // kamera 3D: target jauh di belakang bidang kamera -> koordinat terbalik
             bool inside = !behind && vp.x > 0.03f && vp.x < 0.97f && vp.y > 0.05f && vp.y < 0.95f;
-            arrow.gameObject.SetActive(!inside);
-            if (inside) return;
+            arrow.gameObject.SetActive(!inside || gate);
             var size = rt.rect.size;
+            if (inside)
+            {
+                if (!gate) return;
+                // gerbangnya sudah terlihat: panah melayang di atasnya, menunjuk ke bawah
+                arrow.localPosition = new Vector3(Mathf.Round((vp.x - 0.5f) * size.x), Mathf.Round(Mathf.Min((vp.y - 0.5f) * size.y + 20f, size.y / 2f - 34f) + 3f * Mathf.Sin(Time.unscaledTime * 6f)), 0);
+                arrow.localRotation = Quaternion.Euler(0, 0, -90f); arrow.localScale = Vector3.one * UIRoot.PanelPerHud * 1.5f;
+                return;
+            }
             Vector2 dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
             if (behind) dir = -dir;
             dir = new Vector2(dir.x * size.x, dir.y * size.y);

@@ -178,6 +178,29 @@ namespace DeadZone
             root3d.SetActive(false);
         }
 
+        // Huruf besar corridor. Gerbang melintang: pelat di tiap daun. Gerbang membujur terlihat dari samping, jadi papannya berdiri menghadap kamera.
+        public string mark; // huruf corridor di gerbang ini (juga tampil di peta)
+        public void Mark(string s)
+        {
+            mark = s;
+            if (string.IsNullOrEmpty(s) || !root3d) return;
+            if (!vertical)
+            {
+                for (int i = 0; i < leaves.Count; i++)
+                {
+                    float half = cells.Count * 0.25f; var t = CarModel.Part(leaves[i], "mark", StreetModel.MarkPlate(s, kind), CarModel.Mat, Order.Wall + 2);
+                    t.localPosition = new Vector3(i == 0 ? half : -half, -0.09f, 0f);
+                }
+                return;
+            }
+            foreach (float y in new[] { Bounds.yMin + 0.1f, Bounds.yMax - 0.1f })
+            {
+                var t = CarModel.Part(root3d.transform, "mark", StreetModel.MarkSign(s), CarModel.Mat, Order.Wall + 2);
+                t.position = new Vector2(Bounds.center.x - slideSide * 1.25f, y); t.rotation = Quaternion.identity;
+                CarModel.Part(t, "shadow", StreetModel.MarkSign(s), CarModel.ShadowMat, Order.Blood + 1);
+            }
+        }
+
         void Update3D()
         {
             bool on = View.On && root3d;
@@ -691,10 +714,10 @@ namespace DeadZone
         public Rect zone;
         public List<SpawnVent> vents;
         public bool triggered, cleared;
+        bool burst;
         readonly List<EnemyDef> queue = new List<EnemyDef>();
         readonly List<Enemy> spawned = new List<Enemy>();
         float timer;
-        List<Door> lockedDoors;
 
         public static AmbushZone Create(Transform parent, AmbushJson a, Room room, Rect zone, List<SpawnVent> vents)
         {
@@ -707,13 +730,10 @@ namespace DeadZone
 
         void Trigger()
         {
-            triggered = true;
-            lockedDoors = Level.I.doors.FindAll(d => d.rooms.Contains(room));
-            foreach (var d in lockedDoors) d.lockCount++;
-            Level.I.MarkFlowDirty();
+            triggered = true; // gerbang tidak dikunci: pintu biasa tetap terbuka, pintu kartu cukup dengan kartunya
             AudioManager.I.Play("sfx_ambush_alarm");
             AudioManager.I.SetCombat(true);
-            HUD.I?.Banner("AMBUSH!", UIKit.Red);
+            HUD.I?.Warning();
             CameraRig.I?.Shake(0.08f, 0.3f);
             for (int i = 0; i < data.walkers; i++) queue.Add(i % 4 == 1 ? Balance.Crawler : i % 6 == 3 ? Balance.Bloater : Balance.Walker);
             for (int i = 0; i < data.runners; i++) queue.Add(Balance.Runner);
@@ -740,15 +760,16 @@ namespace DeadZone
             }
             if (room.light) room.light.color = Color.Lerp(new Color(1f, 0.15f, 0.15f), new Color(0.4f, 0.05f, 0.05f), Mathf.PingPong(Time.time * 2.5f, 1f));
             spawned.RemoveAll(e => !e || e.IsDead);
+            if (Outside(pl.transform.position) > 20f) { End(); return; } // pemain menerobos pergi: sisa gelombang tidak dikirim lagi
             timer -= Time.deltaTime;
             if (queue.Count > 0 && timer <= 0)
             {
-                if (spawned.Count >= (data.alive > 0 ? data.alive : Balance.AmbushAlive) || Enemy.Alive.Count >= Balance.EnemyCap) { timer = 0.2f; return; }
-                var ok = vents.FindAll(v => Vector2.Distance(v.transform.position, pl.transform.position) > Balance.SpawnMinDist);
-                if (ok.Count == 0) { timer = 0.3f; return; }
-                var v = ok[Random.Range(0, ok.Count)];
-                spawned.Add(Enemy.Spawn(queue[0], v.transform.position, true));
-                queue.RemoveAt(0);
+                int max = data.alive > 0 ? data.alive : Balance.AmbushAlive, n = !burst ? max / 2 : spawned.Count < max / 2 ? 3 : 1; burst = true; // serbuan pembuka, lalu diisi cepat selama masih sepi
+                for (int i = 0; i < n && queue.Count > 0 && spawned.Count < max && Enemy.ActiveCount < Balance.EnemyCap; i++)
+                {
+                    if (!FromDoor(queue[0], pl.transform.position, out var z)) break;
+                    spawned.Add(z); queue.RemoveAt(0);
+                }
                 timer = Balance.SpawnInterval;
             }
             if (queue.Count == 0 && spawned.Count == 0) Clear();
@@ -756,14 +777,29 @@ namespace DeadZone
 
         void Clear()
         {
-            cleared = true;
-            foreach (var d in lockedDoors) d.lockCount = Mathf.Max(0, d.lockCount - 1);
-            Level.I.MarkFlowDirty();
-            if (room.light) room.light.color = Color.white * 0.8f;
             AudioManager.I.Play("sfx_area_clear");
             AudioManager.I.SetCombat(false);
-            HUD.I?.Banner("AREA AMAN", UIKit.Green);
+            End();
+        }
+
+        // dari pintu bangunan di sekeliling ruangan; lubang ventilasi hanya cadangan bila tak ada pintu yang bebas
+        bool FromDoor(EnemyDef def, Vector2 p, out Enemy z)
+        {
+            if (SpawnDoors.Spawn(def, p, 5f, 18f, out z, q => room.interior.Contains(q))) return true;
+            var ok = vents.FindAll(v => Vector2.Distance(v.transform.position, p) > Balance.SpawnMinDist); if (ok.Count == 0 || Random.value > 0.25f) return false;
+            z = Enemy.Spawn(def, (Vector2)ok[Random.Range(0, ok.Count)].transform.position + Random.insideUnitCircle * 0.5f, true); return true;
+        }
+
+        void End()
+        {
+            cleared = true; queue.Clear();
+            if (room.light) room.light.color = Color.white * 0.8f;
             Mission.I.OnAmbushCleared(this);
+        }
+
+        float Outside(Vector2 p) // jarak pemain dari tepi ruangan (0 = di dalam)
+        {
+            var r = room.rect; return new Vector2(Mathf.Max(0f, r.xMin - p.x, p.x - r.xMax), Mathf.Max(0f, r.yMin - p.y, p.y - r.yMax)).magnitude;
         }
     }
 

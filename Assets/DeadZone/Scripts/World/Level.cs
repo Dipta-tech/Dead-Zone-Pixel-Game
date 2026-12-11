@@ -6,7 +6,7 @@ using UnityEngine.Tilemaps;
 
 namespace DeadZone
 {
-    [Serializable] public class RoomJson { public string id, name; public int x, y, w, h; }
+    [Serializable] public class RoomJson { public string id, name, mark; /* mark = huruf besar di gerbang menuju ruangan ini */ public int x, y, w, h; }
     [Serializable] public class AmbushJson { public string id, room; public int walkers, runners, tanks, alive; }
     [Serializable] public class ObjectiveJson { public string type, param, text, target; }
     [Serializable]
@@ -14,7 +14,7 @@ namespace DeadZone
     {
         public int id; public string name, theme, briefing, music;
         public int width, height;
-        public RoomJson[] rooms; public AmbushJson[] ambush; public ObjectiveJson[] objectives;
+        public RoomJson[] rooms; public AmbushJson[] ambush; public ObjectiveJson[] objectives; public string[] goals; // goals = ringkasan di layar briefing
         public bool hasBoss; public string bossRoom; public int[] summon66, summon33;
     }
 
@@ -52,6 +52,7 @@ namespace DeadZone
         public Light2D globalLight;
         public Rect camp; // kamp survivor (petak 'f'); lebar 0 = tidak ada
         public Rect massacre; // zona pembantaian (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
+        public Rect field; // lapangan rumput helipad (World/HeliField.cs)
         Vector2? sergeantSpot;
         Tilemap floorTM, shadowTM, decorTM, wallTM, coverTM, trackTM;
         float flowTimer;
@@ -122,14 +123,15 @@ namespace DeadZone
                 var rect = new Rect(r.x * S, H - (r.y + r.h) * S, r.w * S, r.h * S);
                 rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
+            if (City) { OpenRoad(); SpawnDoors.Clear(); CampModel.PlanField(this); CampModel.PlanStart(this); }
             BuildTiles();
-            if (City) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); }
+            if (City) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); CampModel.BuildField(this, transform); CampModel.BuildStart(this, transform); }
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
                 for (int y = 0; y < H; y++)
                     flow.SetBlocked(x, y, IsSolidChar(grid[x, y]));
-            BuildEntities();
+            BuildEntities(); SpawnDoors.Build(this);
             if (data.hasBoss)
             {
                 bossFlow = new FlowField(W, H);
@@ -145,13 +147,43 @@ namespace DeadZone
             }
         }
 
+        // Jalan tol (R9) tidak buntu di dinding gedung: petak di kedua ujungnya sampai tepi peta menjadi jalan yang terputus ('~', World/RoadEnds.cs).
+        void OpenRoad()
+        {
+            var s = RoomById("R1");
+            if (s != null) // jalan di belakang titik awal: tembus ke barat sampai tepi peta (World/StartRoad.cs)
+                for (int y = (int)s.interior.center.y - 8; y < (int)s.interior.center.y + 8; y++)
+                    for (int x = (int)s.interior.xMin - 1; x >= 0 && (grid[x, y] == '#' || grid[x, y] == ' '); x--) grid[x, y] = '=';
+            var r = RoomById("R9"); if (r == null || r.interior.width < 100f) return;
+            for (int y = (int)r.interior.yMin; y < (int)r.interior.yMax; y++)
+            {
+                for (int x = (int)r.interior.xMin - 1; x >= 0 && (grid[x, y] == '#' || grid[x, y] == ' '); x--) grid[x, y] = '~';
+                for (int x = (int)r.interior.xMax; x < W && (grid[x, y] == '#' || grid[x, y] == ' '); x++) grid[x, y] = '~';
+            }
+        }
+
         // Semua misi memakai tema kota hancur (aset v3). Set false untuk kembali ke tema fasilitas lama.
         public static readonly bool City = true;
 
-        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C' || c == 'c' || c == 'f'; // 'c' = mobil/puing kota, 'f' = pagar kawat kamp
+        public static bool IsSolidChar(char c) => c == '#' || c == '%' || c == ' ' || c == 'o' || c == 'C' || c == 'c' || c == 'f' || c == '~' || c == '='; // '~' = jalan tol di seberang patahan, '=' = jalan di belakang titik awal, 'c' = mobil/puing kota, 'f' = pagar kawat kamp
         public char At(int x, int y) => x < 0 || y < 0 || x >= W || y >= H ? ' ' : grid[x, y];
         public static Vector2 Center(int x, int y) => new Vector2(x + 0.5f, y + 0.5f);
         public static Vector2Int Cell(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
+
+        // Huruf di gerbang: ruangan bertanda di kedua ujung lorongnya (A/B); di antara dua ruangan bertanda dipakai huruf terjauh.
+        string MarkOf(Door d)
+        {
+            string best = null; var n = d.vertical ? Vector2.right : Vector2.up;
+            foreach (int s in new[] { -1, 1 })
+                for (float k = 1f; k < 32f; k++)
+                {
+                    var r = RoomAt(d.Center + n * (s * k)); if (r == null) continue;
+                    var m = Array.Find(data.rooms, x => x.id == r.id)?.mark;
+                    if (!string.IsNullOrEmpty(m) && (best == null || string.CompareOrdinal(m, best) > 0)) best = m;
+                    break;
+                }
+            return best;
+        }
 
         public Room RoomAt(Vector2 p)
         {
@@ -321,6 +353,8 @@ namespace DeadZone
                 foreach (var r in rooms)
                     if (r.rect.Overlaps(d.Bounds)) d.rooms.Add(r);
 
+            foreach (var d in doors) d.Mark(MarkOf(d));
+
             if (data.ambush != null)
                 foreach (var a in data.ambush)
                 {
@@ -417,26 +451,68 @@ namespace DeadZone
         void SpawnHorde()
         {
             int mission = data.id > 0 ? data.id : 1;
-            int n = Balance.HordeBase + Balance.HordePerMission * (mission - 1);
-            var bossR = data.hasBoss ? RoomById(data.bossRoom) : null;
-            var cells = new List<Vector2>();
+            var cells = HordeCells(start, 16f);
+            for (int i = 0, n = Balance.HordeBase + Balance.HordePerMission * (mission - 1); i < n; i++) SpawnPack(cells, mission);
+        }
+
+        // Dipanggil saat Commander Gazz bergabung: WARNING, zombie jalan tol menyerbu masuk ke pos dalam jumlah banyak,
+        // dan jalan yang sudah dilewati terisi zombie lagi.
+        public void Repopulate() { StartCoroutine(TollRush()); StartCoroutine(Refill()); }
+
+        System.Collections.IEnumerator TollRush()
+        {
+            yield return new WaitForSeconds(1.7f); // beri waktu membaca pesan bergabung
+            if (!player || player.Dead) yield break;
+            HUD.I?.Warning(); HUD.I?.Toast("ZOMBIE DARI JALAN TOL MENYERBU MASUK!", UIKit.Red); AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
+            // yang masih tidur di jalan tol ikut bangun dan menyerbu
+            foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.EnemyCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
+            int left = Balance.TollRushTotal, burst = Balance.TollRushBurst;
+            while (left > 0 && player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
+            {
+                int near = 0; foreach (var e in Enemy.Alive) if (e.Active && massacre.Contains(e.transform.position)) near++;
+                if (near < Balance.TollRushAlive && Enemy.ActiveCount < Balance.EnemyCap)
+                {
+                    // keluar dari pintu bangunan di kiri-kanan jalan tol, cukup dekat supaya cepat sampai
+                    float r = UnityEngine.Random.value; var d = left % 20 == 9 ? Balance.Tank : r < 0.08f ? Balance.Bloater : r < 0.20f ? Balance.Crawler : r < 0.58f ? Balance.Runner : Balance.Walker;
+                    if (SpawnDoors.Spawn(d, player.transform.position, 8f, 40f, out _, q => massacre.Contains(q))) left--;
+                }
+                yield return new WaitForSeconds(burst-- > 0 ? 0.05f : UnityEngine.Random.Range(0.12f, 0.3f));
+            }
+        }
+
+        System.Collections.IEnumerator Refill()
+        {
+            yield return new WaitForSeconds(2.6f);
+            if (!player || player.Dead) yield break;
+            var cells = HordeCells(player.transform.position, 26f);
+            for (int i = 0; i < Balance.ReturnHorde; i++) { SpawnPack(cells, 1); if (i % 3 == 2) yield return null; } // dicicil supaya tidak tersendat
+        }
+
+        // petak jalan yang boleh diisi: bukan arena boss, kamp, atau pos militer, dan tidak dekat titik `from`
+        List<Vector2> HordeCells(Vector2 from, float minDist)
+        {
+            var bossR = data.hasBoss ? RoomById(data.bossRoom) : null; var cells = new List<Vector2>();
             for (int x = 1; x < W - 1; x++)
                 for (int y = 1; y < H - 1; y++)
                 {
                     if (grid[x, y] != '.') continue;
                     var c = Center(x, y);
                     var r = RoomAt(c);
-                    if (r == null || r == bossR || camp.Contains(c) || (massacre.Contains(c) && c.x < massacre.xMin + CampModel.SafeU + 4f) || Vector2.Distance(c, start) < 16f) continue;
+                    if (r == null || r == bossR || camp.Contains(c) || (massacre.Contains(c) && c.x < massacre.xMin + CampModel.SafeU + 4f) || Vector2.Distance(c, start) < 16f || Vector2.Distance(c, from) < minDist) continue;
                     cells.Add(c);
                 }
-            var used = new List<Vector2>();
-            for (int i = 0, tries = 0; i < n && tries < n * 30 && cells.Count > 0; tries++)
+            return cells;
+        }
+
+        void SpawnPack(List<Vector2> cells, int mission)
+        {
+            for (int tries = 0; tries < 30 && cells.Count > 0; tries++)
             {
                 var c = cells[UnityEngine.Random.Range(0, cells.Count)];
+                if (UnityEngine.Random.value > Mathf.Lerp(0.06f, 1f, (Vector2.Distance(c, start) - 18f) / 50f)) continue; // sekitar titik awal tetap sepi
                 bool ok = true;
-                foreach (var u in used) if (Vector2.Distance(u, c) < 3.5f) { ok = false; break; }
+                foreach (var e in Enemy.Alive) if (((Vector2)e.transform.position - c).sqrMagnitude < 3.2f * 3.2f) { ok = false; break; }
                 if (!ok) continue;
-                used.Add(c);
                 float r = UnityEngine.Random.value;
                 var def = mission >= 2 && r < 0.06f ? Balance.Tank : r < 0.15f ? Balance.Bloater : r < 0.3f ? Balance.Crawler : r < 0.5f ? Balance.Runner : Balance.Walker;
                 Enemy.Spawn(def, c, false);
@@ -447,7 +523,7 @@ namespace DeadZone
                 var c3 = c - UnityEngine.Random.insideUnitCircle.normalized * 0.9f;
                 var c3c = Cell(c3);
                 if (UnityEngine.Random.value < 0.2f && At(c3c.x, c3c.y) == '.') Enemy.Spawn(UnityEngine.Random.value < 0.5f ? Balance.Runner : Balance.Walker, c3, false);
-                i++;
+                return;
             }
         }
 

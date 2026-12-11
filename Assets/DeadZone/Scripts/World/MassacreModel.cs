@@ -152,6 +152,7 @@ namespace DeadZone
             for (int i = 0; i < 16; i++) { var p = spots.Count > 0 ? spots[rnd.Next(spots.Count)] : At(60, 12); Put(root, "Suitcase", Suitcase(i % 4), p + new Vector2(R(-1f, 1f), R(-0.9f, 0.9f)), R(0, 360)); }
             for (int i = 0; i < 26; i++) Grounded(root, "Blood", Art.Frame("blood_big", i % 3), At(R(46f, 92f), R(2f, 22f)), R(0, 360), R(0.8f, 1.5f), Order.Blood, new Color(0.5f, 0.44f, 0.44f));
 
+            RoadEnds(lv, root);
             root.gameObject.AddComponent<MassacreHorde>();
         }
 
@@ -385,33 +386,26 @@ namespace DeadZone
             if (state == 0)
             {
                 if (p.y < r.yMin + 1.5f) return; state = 1;
-                HUD.I?.Banner("GEROMBOLAN ZOMBIE! TEROBOS SAMPAI UJUNG!", UIKit.Red); HUD.I?.Toast("SERSAN BIMA (RADIO): \"TERUS KE BARAT! AKU LINDUNGI DARI POS MILITER!\"", UIKit.Amber);
+                HUD.I?.Banner("AREA JALAN TOL", UIKit.Red); HUD.I?.Toast("COMMANDER GAZZ (RADIO): \"TERUS KE BARAT! AKU LINDUNGI DARI POS MILITER!\"", UIKit.Amber);
                 AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
                 foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && r.Contains(e.transform.position) && ((Vector2)e.transform.position - p).sqrMagnitude < 30f * 30f) e.Activate(false);
-                for (int i = 0; i < Balance.MassacreBurst; i++) Spawn(p, u); return;
+                for (int i = 0; i < Balance.MassacreBurst; i++) Spawn(p); return;
             }
             int near = 0, all = 0; foreach (var e in Enemy.Alive) if (e.Active) { all++; if (r.Contains(e.transform.position)) near++; }
             if (u < CampModel.SafeU || lv.massacre.width < 1f || (Mission.I && Mission.I.blueKey)) left = 0; // sudah di balik karung pasir
             if (left <= 0)
             {
-                if (near > 0) return; state = 2; HUD.I?.Banner("GEROMBOLAN HABIS!", UIKit.Green); AudioManager.I.Play("sfx_area_clear"); return;
+                if (near > 0) return; state = 2; AudioManager.I.Play("sfx_area_clear"); return;
             }
             t -= Time.deltaTime; if (t > 0f) return; t = Random.Range(0.3f, 0.65f);
-            for (int i = 0, n = near < Balance.MassacreAlive / 2 ? 3 : 1; i < n && near + i < Balance.MassacreAlive && all + i < Balance.EnemyCap && left > 0; i++) Spawn(p, u);
+            for (int i = 0, n = near < Balance.MassacreAlive / 2 ? 3 : 1; i < n && near + i < Balance.MassacreAlive && all + i < Balance.EnemyCap && left > 0; i++) Spawn(p);
         }
 
-        void Spawn(Vector2 p, float u)
+        void Spawn(Vector2 p)
         {
-            var lv = Level.I; var r = lv.massacre;
-            for (int k = 0; k < 40; k++)
-            {
-                // kebanyakan datang dari depan (barat), sebagian dari samping & belakang
-                float x = k < 24 && Random.value < 0.8f ? u - Random.Range(10f, 22f) : u + Random.Range(-18f, 14f), y = Random.Range(1.5f, r.height - 1.5f);
-                if (x < CampModel.SafeU + 3f || x > r.width - 2f) continue;
-                var q = r.min + new Vector2(x, y); var c = Level.Cell(q); if (lv.At(c.x, c.y) != '.' || (q - p).sqrMagnitude < 81f) continue;
-                float a = Random.value; var d = left % 19 == 7 ? Balance.Tank : a < 0.10f ? Balance.Bloater : a < 0.24f ? Balance.Crawler : a < 0.56f ? Balance.Runner : Balance.Walker;
-                Enemy.Spawn(d, Level.Center(c.x, c.y), true); left--; return;
-            }
+            // keluar dari pintu bangunan di kiri-kanan jalan tol; kebanyakan dari depan (barat) pemain
+            var r = Level.I.massacre; float a = Random.value; var d = left % 19 == 7 ? Balance.Tank : a < 0.10f ? Balance.Bloater : a < 0.24f ? Balance.Crawler : a < 0.56f ? Balance.Runner : Balance.Walker;
+            if ((Random.value < 0.75f && SpawnDoors.Spawn(d, p, 7f, 24f, out _, q => r.Contains(q) && q.x < p.x + 2f)) || SpawnDoors.Spawn(d, p, 7f, 24f, out _, q => r.Contains(q))) left--;
         }
     }
 }
