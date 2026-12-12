@@ -40,7 +40,7 @@ namespace DeadZone
                 var hres = new Sprite[cnt];
                 for (int i = 0; i < cnt; i++)
                 {
-                    var os = orig != null && i < orig.Length ? orig[i] : null;
+                    var os = orig != null && orig.Length > 0 ? orig[Mathf.Min(i, orig.Length - 1)] : null; // huruf baru di ujung font HD ($) memakai ukuran huruf terakhir
                     float ppu = os ? os.pixelsPerUnit : 16f;
                     var piv = os ? new Vector2(os.pivot.x / os.rect.width, os.pivot.y / os.rect.height) : new Vector2(0.5f, 0.5f);
                     hres[i] = Sprite.Create(hdTex, new Rect(i * cell + HdGutter, HdGutter, sz, sz), piv, ppu * k, 0, SpriteMeshType.FullRect);

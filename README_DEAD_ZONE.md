@@ -501,13 +501,14 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - Default sama seperti sebelumnya: VSync ON, SMAA, resolusi 100%, bloom & efek film ON.
 
 ## Pembaruan: Commander di garis kuning & serbuan kiamat
-- **Commander Gazz** (`CampModel.GatePost`): berjaga di tengah gerbang pos, sedikit maju, tepat di belakang **turret gerbang**
-  (`GunTower.cs`: senapan mesin berat di atas tripod dalam karung pasir berbentuk U, ikut menembak setelah Commander bergabung).
-- **Serbuan pembuka**: 0,6 dtk setelah Commander bergabung, 46 zombie kalap (banyak runner, beberapa tank) langsung muncul di
-  jalan tol tepat di depan gerbang dan menerjang masuk camp (`TollRushOpening`), plus 60 zombie dari pintu bangunan.
-- **Serbuan kiamat** setelah Commander bergabung (`Level.TollRush`, `RoadHorde`): selain dari pintu bangunan, tiap 18 dtk
-  gelombang 40 zombie + gerombolan 22-32 zombie membanjir dari ujung timur jalan tol; tank tiap 10 zombie; semua kalap x1,45.
-  Batas zombie aktif (`EnemyCap`) kini 100.
+- **Commander Gazz** (`CampModel.GatePost`): berjaga di tengah gerbang pos, sedikit maju ke arah jalan tol
+  (tanpa turret: tempat itu khusus untuk Commander).
+- **Serbuan pembuka**: 1 dtk setelah Commander bergabung, 70 zombie kalap (banyak runner, beberapa tank) langsung muncul di
+  jalan tol tepat di depan gerbang dan menerjang masuk camp (`TollRushOpening`), plus 70 zombie dari pintu bangunan.
+- **Serbuan kiamat** setelah Commander bergabung (`Level.TollRush`, `RoadHorde`): selain dari pintu bangunan, tiap 15 dtk
+  gelombang 55 zombie + gerombolan 30-40 zombie membanjir dari ujung timur jalan tol; tank tiap 10 zombie; semua kalap x1,45.
+  Batas zombie aktif (`EnemyCap`) kini 112, batas zombie di jalan tol naik dari 90. Selama serbuan (`Level.Apocalypse`)
+  zombie tidak menjatuhkan barang dan pesan "xx KILL! MANTAP" tidak muncul (bonusnya tetap masuk) supaya tidak lag.
 - **Pertahanan jebol** (`CampModel.Breach`, `Topple` di `GunTower.cs`): mulai detik 9, tiap 13 dtk satu segmen karung pasir
   + kawat silet roboh terdorong ke dalam pos (collider mati, petak peta jalur dibuka) sampai keempatnya jebol dan zombie
   menerobos dari segala arah, bukan cuma lewat gerbang. Ada WARNING, getaran, dan suara hantaman.
@@ -532,3 +533,5 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   rak kayu berisi AKM, SCAR & sniper yang bersandar, peti AKM terbuka berisi dua AKM di atas jerami, tumpukan peti hijau
   bertuliskan SCAR / AKM / SNIPER dengan SCAR di atasnya, sniper berkaki dua di atas peti dengan peluru berdiri, dan satu
   AKM tergeletak di tanah. Semuanya padat (collider + petak peta jalur terkunci).
+- **Uang pakai logo dollar**: font HD kini punya huruf `$` (`FontData.Chars`, `make_font_hd.ps1`; huruf lain tidak berubah).
+  HUD menampilkan `$18154` (dulu `CREDITS 18154`), toast `+$10`, toko `$harga` / `BELI  $harga`, layar hasil "UANG DARI KILL".

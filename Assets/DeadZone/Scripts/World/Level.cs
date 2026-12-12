@@ -51,7 +51,8 @@ namespace DeadZone
         public Vector2 start;
         public Light2D globalLight;
         public Rect camp; // kamp survivor (petak 'f'); lebar 0 = tidak ada
-        public Rect massacre; // zona pembantaian (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
+        public Rect massacre; // zona pembantaian
+        public bool Apocalypse; // serbuan kiamat sedang berjalan (TollRush) (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
         public Rect field; // lapangan rumput helipad (World/HeliField.cs)
         Vector2? sergeantSpot;
         Tilemap floorTM, shadowTM, decorTM, wallTM, coverTM, trackTM;
@@ -516,6 +517,8 @@ namespace DeadZone
             int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery, nextBreach = t0 + Balance.TollRushBreachAt;
             bool warned = false;
             StartCoroutine(RoadHorde(Balance.TollRushHorde, 62f, 999f, 20f)); // banjir susulan dari ujung timur
+            Apocalypse = true; // selama serbuan: zombie tidak menjatuhkan barang & pesan "xx KILL!" tidak muncul (lebih ringan)
+            try {
             while (player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
             {
                 float heat = Mathf.Clamp01((Time.time - t0) / 90f); // makin lama makin ganas
@@ -548,6 +551,7 @@ namespace DeadZone
                 }
                 yield return new WaitForSeconds(burst-- > 0 ? 0.035f : UnityEngine.Random.Range(0.05f, 0.14f) * (1f - 0.4f * heat));
             }
+            } finally { Apocalypse = false; }
         }
 
         // gerombolan membanjir dari jalan tol di timur gerbang (u0..u1 dari tepi barat zona, minimal `away` dari pemain),

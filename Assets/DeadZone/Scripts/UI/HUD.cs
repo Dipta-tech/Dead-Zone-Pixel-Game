@@ -353,7 +353,7 @@ namespace DeadZone
                 creditAcc -= step;
                 shownCredits = (int)Mathf.MoveTowards(shownCredits, cr, Mathf.Max(1, step));
             }
-            credits.Text = "CREDITS " + shownCredits;
+            credits.Text = "$" + shownCredits;
             kills.Text = "KILLS " + (ms ? ms.kills : 0);
 
             var bs = Boss.I;

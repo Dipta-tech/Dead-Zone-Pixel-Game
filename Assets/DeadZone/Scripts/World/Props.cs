@@ -697,12 +697,12 @@ namespace DeadZone
                         var r = pl.AddAmmoPickup();
                         if (r == null) return false;
                         AudioManager.I.Play(r == "credit" ? "sfx_pickup_credit" : "sfx_pickup_ammo");
-                        HUD.I?.Toast(r == "credit" ? "+10 CR" : r, UIKit.Amber);
+                        HUD.I?.Toast(r == "credit" ? "+$10" : r, UIKit.Amber);
                         return true;
                     }
                 case PickupKind.Credit:
                     Mission.I.AddCredits(amount, false);
-                    AudioManager.I.Play("sfx_pickup_credit"); HUD.I?.Toast("+" + amount + " CR", UIKit.Amber); return true;
+                    AudioManager.I.Play("sfx_pickup_credit"); HUD.I?.Toast("+$" + amount, UIKit.Amber); return true;
                 case PickupKind.RedKey:
                 case PickupKind.BlueKey:
                     Mission.I.CollectKey(kind == PickupKind.RedKey);

@@ -71,7 +71,8 @@ namespace DeadZone
             if (kills % 10 == 0)
             {
                 AddCredits(25, true);
-                HUD.I?.Toast(kills + " KILL! MANTAP  +25 CREDIT", UIKit.Green);
+                if (Level.I && Level.I.Apocalypse) return; // serbuan kiamat: bonus tetap masuk, tapi tanpa pesan & suara
+                HUD.I?.Toast(kills + " KILL! MANTAP  +$25", UIKit.Green);
                 AudioManager.I.Play("sfx_keycard_pickup", 0.5f);
             }
         }

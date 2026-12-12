@@ -521,7 +521,7 @@ namespace DeadZone
                         break;
                     }
             }
-            if (reason == "" && r.credits < price) reason = "CREDIT KURANG";
+            if (reason == "" && r.credits < price) reason = "UANG KURANG";
             return reason == "";
         }
 

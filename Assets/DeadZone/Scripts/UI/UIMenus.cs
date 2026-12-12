@@ -184,8 +184,8 @@ namespace DeadZone
             MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f));
             var run = Game.I.run; var f = Frame(s); int m = run.nextMission;
             MenuKit.Title(f, "ARMORY", "MISI " + m + ": " + Balance.MissionNames[Mathf.Clamp(m, 1, 3)]);
-            MenuKit.Txt(f, "CREDIT", 230, 8, 82, 6, MenuKit.Soft, 0.55f, TextAnchor.UpperRight);
-            UIKit.Text(f, run.credits.ToString(), 230, 13.5f, 82, 8, MenuKit.Gold, 1, TextAnchor.UpperRight);
+            MenuKit.Txt(f, "UANG", 230, 8, 82, 6, MenuKit.Soft, 0.55f, TextAnchor.UpperRight);
+            UIKit.Text(f, "$" + run.credits, 230, 13.5f, 82, 8, MenuKit.Gold, 1, TextAnchor.UpperRight);
 
             // ---- daftar barang
             MenuKit.Panel(f, 8, 29, 122, 126);
@@ -208,7 +208,7 @@ namespace DeadZone
                 var nt = MenuKit.Txt(f, it.name, 31, y + 1.6f, 70, 7, sel ? MenuKit.Bone : MenuKit.Bone, 0.75f);
                 var hv = row.gameObject.AddComponent<UIHover>(); hv.label = nt; hv.normal = nt.color; hv.button = b;
                 bool done = reason == "DIMILIKI" || reason == "MAKS";
-                MenuKit.Txt(f, done ? reason : price + " CR", 86, y + 1.9f, 39, 7, done ? new Color(0.58f, 0.72f, 0.50f) : reason == "" ? MenuKit.Gold : UIKit.Grey, 0.65f, TextAnchor.UpperRight);
+                MenuKit.Txt(f, done ? reason : "$" + price, 86, y + 1.9f, 39, 7, done ? new Color(0.58f, 0.72f, 0.50f) : reason == "" ? MenuKit.Gold : UIKit.Grey, 0.65f, TextAnchor.UpperRight);
                 if (it.category == "UPGRADE") MenuKit.Pips(f, 94, y + 3.2f, run.Level(it.id), it.prices.Length, MenuKit.Gold, 1.8f);
                 y += RH;
             }
@@ -231,7 +231,7 @@ namespace DeadZone
                 if (cur.category == "UPGRADE") { MenuKit.Txt(f, "LEVEL", 139, 120, 30, 6, MenuKit.Soft, 0.55f); MenuKit.Pips(f, 160, 119.6f, run.Level(cur.id), cur.prices.Length, MenuKit.Gold, 4f); }
             }
             bool can = CanBuy(cur, out var why, out var cost);
-            MenuKit.Btn(f, can ? "BELI  " + cost + " CR" : why == "" ? "BELI" : why, 139, 136, 84, 14, () => Buy(cur), true, can);
+            MenuKit.Btn(f, can ? "BELI  $" + cost : why == "" ? "BELI" : why, 139, 136, 84, 14, () => Buy(cur), true, can);
 
             // ---- perlengkapan
             MenuKit.Panel(f, 232, 29, 80, 126, 0.82f, "PERLENGKAPAN");
@@ -342,7 +342,7 @@ namespace DeadZone
                 MenuKit.Txt(f, i == 0 ? "X" + run.grenades : "LV " + i, x, 132, 21, 5, has ? MenuKit.Bone : UIKit.Grey, 0.5f, TextAnchor.UpperCenter);
             }
             MenuKit.Txt(f, "KILLS", 239, 142, 30, 5, MenuKit.Soft, 0.5f); MenuKit.Txt(f, (ms ? ms.kills : 0).ToString(), 239, 141, 68, 6, MenuKit.Bone, 0.75f, TextAnchor.UpperRight);
-            MenuKit.Txt(f, "CREDIT", 239, 149, 30, 5, MenuKit.Soft, 0.5f); MenuKit.Txt(f, run.credits.ToString(), 239, 148, 68, 6, MenuKit.Gold, 0.75f, TextAnchor.UpperRight);
+            MenuKit.Txt(f, "UANG", 239, 149, 30, 5, MenuKit.Soft, 0.5f); MenuKit.Txt(f, "$" + run.credits, 239, 148, 68, 6, MenuKit.Gold, 0.75f, TextAnchor.UpperRight);
 
             // ---- objektif
             MenuKit.Panel(f, 8, 158, 304, 14, 0.6f);
@@ -403,8 +403,8 @@ namespace DeadZone
             var lines = new (string, string)[]
             {
                 ("KILLS", r.kills.ToString()), ("WAKTU", Clock(r.time)), ("AKURASI", Mathf.RoundToInt(r.accuracy * 100) + "%"),
-                ("CREDIT DARI KILL", r.creditsKill.ToString()), ("CREDIT DARI PICKUP", r.creditsPickup.ToString()),
-                ("BONUS MISI", r.bonus.ToString()), ("TOTAL", r.Total + " CR"),
+                ("UANG DARI KILL", "$" + r.creditsKill), ("UANG DARI PICKUP", "$" + r.creditsPickup),
+                ("BONUS MISI", "$" + r.bonus), ("TOTAL", "$" + r.Total),
             };
             int score = (r.accuracy >= 0.6f ? 2 : r.accuracy >= 0.4f ? 1 : 0) + (r.time <= 720f ? 2 : r.time <= 1200f ? 1 : 0) + (r.kills >= 150 ? 2 : r.kills >= 80 ? 1 : 0);
             string rank = score >= 5 ? "S" : score >= 4 ? "A" : score >= 2 ? "B" : "C";
@@ -417,7 +417,7 @@ namespace DeadZone
         public void ShowVictory(RunState run)
         {
             Ending("DEAD ZONE BERAKHIR", "MUTANT TUMBANG DAN FASILITAS DITINGGALKAN. KAMU SELAMAT.",
-                new (string, string)[] { ("TOTAL KILLS", run.kills.ToString()), ("TOTAL CREDIT", run.creditsEarnedTotal.ToString()), ("TOTAL WAKTU", Clock(run.timeSeconds)) }, null, false, "MAIN MENU", Game.I.ShowMainMenu);
+                new (string, string)[] { ("TOTAL KILLS", run.kills.ToString()), ("TOTAL UANG", "$" + run.creditsEarnedTotal), ("TOTAL WAKTU", Clock(run.timeSeconds)) }, null, false, "MAIN MENU", Game.I.ShowMainMenu);
         }
 
         void Ending(string title, string story, (string, string)[] lines, string rank, bool teaser, string button, Action act)

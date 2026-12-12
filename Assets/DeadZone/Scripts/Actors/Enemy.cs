@@ -517,6 +517,7 @@ namespace DeadZone
             if (def.id == "tank") CameraRig.I.Shake(0.06f, 0.15f);
             if (!reward) return;
             Mission.I.OnEnemyKilled(this);
+            if (Level.I && Level.I.Apocalypse) return; // serbuan kiamat: tanpa barang jatuh supaya tidak lag
             if (def.weaponDrop > 0 && Random.value < def.weaponDrop && Pickup.RandomWeapon(out var wid))
                 Pickup.CreateWeapon(Level.I.transform, p + Random.insideUnitCircle * 0.3f, wid, true, p);
             else if (Random.value < def.dropChance)

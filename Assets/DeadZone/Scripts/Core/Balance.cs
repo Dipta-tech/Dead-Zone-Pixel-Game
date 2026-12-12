@@ -107,8 +107,8 @@ namespace DeadZone
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
         public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
-        public const int TollRushBurst = 60, TollRushAlive = 76, TollRushWave = 40, TollRushHorde = 22, TollRushOpening = 46; // serbuan kiamat (Level.TollRush)
-        public const float TollRushFrenzy = 1.45f, TollRushWaveEvery = 18f, TollRushBreachAt = 9f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
+        public const int TollRushBurst = 70, TollRushAlive = 90, TollRushWave = 55, TollRushHorde = 30, TollRushOpening = 70; // serbuan kiamat (Level.TollRush)
+        public const float TollRushFrenzy = 1.45f, TollRushWaveEvery = 15f, TollRushBreachAt = 9f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
         public const float AmbushMul = 2.4f;                   // pengali jumlah zombie penyergapan
 
         public const int MassacreBurst = 22, MassacreAlive = 32, MassacreTotal = 100; // gerombolan zona pembantaian (MassacreModel.cs)
@@ -158,7 +158,7 @@ namespace DeadZone
         public const float PickupHealth = 30, PickupArmor = 20, PickupBigHealth = 60; public const int PickupShotgun = 6, PickupRifle = 30;
         public const int LootBase = 30, LootPerMission = 5; // item acak yang disebar di peta per misi
         public const float LootMinDistStart = 5f, LootSpacing = 3f;
-        public const int EnemyCap = 100, AmbushAlive = 18, DecalCap = 200;
+        public const int EnemyCap = 112, AmbushAlive = 18, DecalCap = 200;
         public const float SpawnInterval = 0.4f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
 
         // -------------------------------------------------------- ekonomi

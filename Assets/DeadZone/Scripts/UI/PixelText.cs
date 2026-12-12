@@ -132,7 +132,7 @@ namespace DeadZone
                     foreach (var raw in line)
                     {
                         char c = Norm(raw);
-                        if (!index.TryGetValue(c, out var gi)) { x += 4 * scale; continue; }
+                        if (!index.TryGetValue(c, out var gi) || gi >= g.Length) { x += 4 * scale; continue; }
                         var s = g[gi];
                         var tr = s.textureRect;
                         var uv0 = new Vector2(tr.xMin / tw, tr.yMin / th);
