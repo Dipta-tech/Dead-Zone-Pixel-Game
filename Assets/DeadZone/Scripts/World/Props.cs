@@ -452,6 +452,7 @@ namespace DeadZone
         public PickupKind kind;
         public int amount;
         public WeaponId weapon;
+        public bool ownedOnly; float nextHint; // supply peluru yang hanya bisa diambil bila senjatanya sudah dimiliki (peluru M60 di pos militer)
         SpriteRenderer sr;
         Vector2 home, popFrom;
         float t, pop = 1f;
@@ -684,6 +685,11 @@ namespace DeadZone
                         return true;
                     }
                 case PickupKind.Supply:
+                    if (ownedOnly && !Game.I.run.Owns(weapon))
+                    {
+                        if (Time.time >= nextHint) { HUD.I?.Toast("PELURU " + Balance.Weapons[(int)weapon].name + " - AMBIL SENJATANYA DULU", UIKit.Grey); nextHint = Time.time + 3f; }
+                        return false;
+                    }
                     pl.AddSupply(weapon, amount);
                     AudioManager.I.Play("sfx_pickup_ammo"); HUD.I?.Toast("+" + amount + " PELURU " + Balance.Weapons[(int)weapon].name, UIKit.Amber); return true;
                 case PickupKind.ArmorMax:

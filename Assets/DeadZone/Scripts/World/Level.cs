@@ -390,15 +390,17 @@ namespace DeadZone
             if (massacre.width > 1f) CampStock(ents);
         }
 
-        // Persediaan di dalam pos militer Commander: 6 supply peluru di depan dua truk militer, 6 medkit (3 di depan truk
+        // Persediaan di dalam pos militer Commander: 6 peluru M60 (isi 100) di depan dua truk militer, 6 medkit (3 di depan truk
         // selatan, 3 dekat api unggun), 3 armor, dan 2 peti tambahan yang bisa dihancurkan. Petak terhalang dilewati.
         void CampStock(Transform ents)
         {
             Vector2 o = massacre.min;
             bool Free(Vector2 uv) { var c = Cell(o + uv); return !IsSolidChar(At(c.x, c.y)); }
             void Put(PickupKind k, float u, float v) { if (Free(new Vector2(u, v))) Pickup.Create(ents, o + new Vector2(u, v), k, 0, false); }
-            foreach (var u in new[] { 8.0f, 9.4f, 10.8f }) Put(PickupKind.Supply, u, 17.6f);   // depan truk barat laut
-            foreach (var u in new[] { 17.2f, 18.6f, 20.0f }) Put(PickupKind.Supply, u, 17.8f); // depan truk utara
+            // peluru M60 (RAMBO) isi 100 per ambil; hanya bisa diambil setelah M60 dimiliki
+            void Ammo(float u, float v) { if (Free(new Vector2(u, v))) Pickup.Create(ents, o + new Vector2(u, v), PickupKind.Supply, Balance.CampM60Ammo, false, null, WeaponId.M60).ownedOnly = true; }
+            foreach (var u in new[] { 8.0f, 9.4f, 10.8f }) Ammo(u, 17.6f);   // depan truk barat laut
+            foreach (var u in new[] { 17.2f, 18.6f, 20.0f }) Ammo(u, 17.8f); // depan truk utara
             foreach (var u in new[] { 9.2f, 10.6f, 12.0f }) Put(PickupKind.Health, u, 5.7f);   // depan truk selatan
             foreach (var u in new[] { 16.5f, 17.8f, 19.0f }) Put(PickupKind.Health, u, 10.1f); // dekat api unggun
             foreach (var u in new[] { 12.6f, 13.8f, 15.0f }) Put(PickupKind.Armor, u, 16.0f);

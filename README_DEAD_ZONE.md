@@ -558,5 +558,10 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Serbuan pembuka lebih liar**: 130 zombie, 85% runner, kalap x1,85 (`TollRushOpeningFrenzy`), muncul 9+ unit dari pemain
   di jalan tol tepat di depan pos dan langsung berlari menyerbu Commander.
 - Toast pagar jebol kini "ZOMBIE MENEROBOS PAGAR KAWAT PERTAHANAN!".
-- **Persediaan pos militer** (`Level.CampStock`): 6 supply peluru di depan dua truk militer, 6 medkit (depan truk selatan &
+- **Persediaan pos militer** (`Level.CampStock`): 6 kotak peluru M60 RAMBO (isi 100 per ambil,
+  `Balance.CampM60Ammo`; hanya bisa diambil setelah M60 dimiliki, `Pickup.ownedOnly`) di depan dua truk militer, 6 medkit (depan truk selatan &
   dekat api unggun), 3 armor, dan 2 peti tambahan yang bisa dihancurkan. Petak yang terhalang dilewati otomatis.
+- **Turret MG di depan gerbang pos militer** (`GunTower.cs`, `Turret` (48,6; 12), `preRecruit`): senapan mesin berat di atas
+  tripod dalam karung pasir berbentuk U, di depan tanggul Commander (celah ~1,6 unit di kiri-kanannya). Menembaki zombie yang
+  menyerbu SEBELUM Commander direkrut; begitu Commander bergabung turret ini berhenti menembak (hanya menyapu pelan),
+  sementara dua menara MG justru mulai menembak.
