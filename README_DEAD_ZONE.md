@@ -537,3 +537,17 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   HUD menampilkan `$18154` (dulu `CREDITS 18154`), toast `+$10`, toko `$harga` / `BELI  $harga`, layar hasil "UANG DARI KILL".
 - **Lewati cutscene pembuka**: kini TAHAN SPASI ~1,2 dtk (bar emas di pojok kanan bawah terisi; lepas = bar turun lagi).
   Petunjuk "TAHAN SPASI UNTUK MELEWATI" tampil 4 dtk di awal dan muncul lagi bila menekan tombol apa pun.
+- **Warning tidak dobel**: selama peringatan kiamat (+2 dtk) `HUD.Warning` diabaikan, dan pagar yang jebol tidak lagi
+  memunculkan WARNING kedua (cukup toast "ZOMBIE MENEROBOS PAGAR KAWAT!").
+- **Gerbang geser kamp survivor** (`CampSlideGate` di `CampModel.cs`): dua daun pagar di atas rel baja, tertutup saat sepi,
+  menggeser terbuka ke balik panel pagar (~1,6 dtk) saat pemain/survivor mendekat, lalu menutup lagi; motor gerbang dengan
+  lampu putar kuning berkedip dan bunyi `sfx_gate_slide` selama bergerak.
+- **Papan AREA MILITER**: papan kayu bertiang (gaya papan KAMP SURVIVOR, `CampModel.Sign(top, bottom)`) di luar gerbang pos
+  militer Commander. Di lobby disembunyikan karena berada di jalur zombie.
+- Toast "GELOMBANG ZOMBIE BERIKUTNYA..." dihapus (gelombangnya tetap datang, hanya tanpa tulisan).
+- **Tanggul karung pasir di depan Commander** (`CampModel.GateCover` di `GunTower.cs`): satu tanggul pendek setinggi dada
+  (~1,5 unit) tepat di depan Commander + karung merosot di kakinya; celah kiri & kanan (~1,1-1,4 unit) tetap jalan masuk camp.
+- **HUD lebih bersih**: pesan "xx KILL! MANTAP +$25" dihapus (bonusnya tetap masuk; kill & uang sudah tampil di kanan atas),
+  banner kartu kini cukup "KARTU AKSES LV 1" / "KARTU AKSES LV 2".
+- **Serbuan kiamat lebih brutal**: pembuka 100 zombie + 90 dari pintu bangunan, gelombang 80 zombie tiap 12 dtk, banjir jalan
+  tol 45-55, batas zombie di jalan tol 110 naik ke `TollRushCap` 140 (khusus serbuan ini; di luar itu tetap `EnemyCap` 112), kalap x1,5.

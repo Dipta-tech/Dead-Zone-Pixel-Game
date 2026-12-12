@@ -178,11 +178,28 @@ namespace DeadZone
         });
 
         // papan nama dari bilah kayu di samping gerbang
-        static Mesh Sign() => Get("CampSign", b =>
+        // rel baja gerbang geser di tanah + roda pemandu
+        static Mesh Rail(float len) => Get("GateRail" + len, b =>
+        {
+            CarModel.Box(b, P(0, 0, 0.015f), new Vector3(len, 0.16f, 0.03f), G(96, 96, 92));
+            Tube(b, P(-len * 0.5f, 0, 0.05f), P(len * 0.5f, 0, 0.05f), 0.025f, Steel, 6);
+        });
+        // kotak motor gerbang + tiang lampu putar kuning
+        static Mesh GateMotor() => Get("GateMotor", b =>
+        {
+            CarModel.Box(b, P(0, 0, 0.25f), new Vector3(0.42f, 0.32f, 0.5f), G(70, 76, 82, 0.5f));
+            CarModel.Box(b, P(0, -0.165f, 0.32f), new Vector3(0.3f, 0.01f, 0.18f), G(226, 178, 52));
+            Tube(b, P(0, 0, 0.5f), P(0, 0, 0.62f), 0.05f, Steel, 8);
+            CarModel.Cyl(b, P(0, 0, 0.62f), P(0, 0, 0.76f), 0.075f, 0.06f, G(255, 160, 40, 0f), 10);
+        });
+
+        static Mesh Sign() => Sign("KAMP", "SURVIVOR");
+        // papan kayu bertiang dua (gaya papan kamp survivor), dua baris tulisan
+        internal static Mesh Sign(string top, string bottom) => Get("Sign" + top + bottom, b =>
         {
             foreach (int s in new[] { -1, 1 }) Tube(b, P(s * 0.92f, 0.04f, 0), P(s * 0.90f, 0.04f, 1.95f), 0.045f, WoodD, 7);
             for (int i = 0; i < 4; i++) CarModel.Box(b, P(0.03f * Mathf.Sin(i * 2.1f), -0.03f, 1.12f + i * 0.215f), new Vector3(2.14f - 0.07f * (i % 3), 0.05f, 0.20f), i % 2 == 0 ? Wood : Color.Lerp(Wood, WoodD, 0.45f));
-            CarModel.Text(b, "KAMP", P(0, -0.062f, 1.64f), Vector3.right, Vector3.back, 0.068f, White); CarModel.Text(b, "SURVIVOR", P(0, -0.062f, 1.25f), Vector3.right, Vector3.back, 0.052f, G(226, 178, 52));
+            CarModel.Text(b, top, P(0, -0.062f, 1.64f), Vector3.right, Vector3.back, 0.068f, White); CarModel.Text(b, bottom, P(0, -0.062f, 1.25f), Vector3.right, Vector3.back, 0.052f, G(226, 178, 52));
         });
 
         // panel pagar kawat besi sepanjang len: tiang besi, jaring, kawat duri, gulungan silet di puncak dan di kaki luar
@@ -268,18 +285,29 @@ namespace DeadZone
                 float len = x - a; var t = Put(root, "BarbedFence", Fence(len, 11 + a % 5), new Vector2(a + len * 0.5f, fy + 0.5f));
                 Solid(t, new Vector2(len, 0.5f), Layers.Fence); ends.Add(new Vector2(a, x));
             }
-            // ---- gerbang ayun terbuka di celah pagar + karung pasir & papan nama di luar
+            // ---- gerbang GESER dua daun di celah pagar (rel di tanah, motor & lampu putar kuning) + karung pasir & papan nama di luar
             if (ends.Count > 1)
             {
-                float gl = ends[0].y, gr = ends[1].x; int leaf = Mathf.Clamp(Mathf.FloorToInt((gr - gl) * 0.5f), 1, 3);
+                float gl = ends[0].y, gr = ends[1].x; int leaf = Mathf.Clamp(Mathf.CeilToInt((gr - gl) * 0.5f), 1, 3);
+                float gy = fy + 0.95f; // rel tepat di balik pagar (sisi dalam kamp), daun bergeser di belakang panel pagar
+                var gate = new GameObject("CampSlideGate").AddComponent<CampSlideGate>(); gate.transform.SetParent(root, false);
+                gate.center = new Vector2((gl + gr) * 0.5f, fy + 0.5f);
+                float railL = gl - leaf - 0.4f, railR = gr + leaf + 0.4f;
+                Put(root, "GateRail", Rail(railR - railL), new Vector2((railL + railR) * 0.5f, gy));
                 foreach (int s in new[] { -1, 1 })
                 {
-                    var t = Put(root, "CampGate", StreetModel.Leaf(DoorKind.Auto, leaf, s > 0), new Vector2(s < 0 ? gl + 0.12f : gr - 0.12f, fy + 0.62f), s < 0 ? 98f : -98f);
-                    Solid(t, new Vector2(leaf, 0.15f), Layers.Fence, new Vector2(s < 0 ? leaf * 0.5f : -leaf * 0.5f, 0f));
+                    var t = Put(root, "CampGate", StreetModel.Leaf(DoorKind.Auto, leaf, s > 0), new Vector2(s < 0 ? gl : gr, gy), 0f);
+                    t.gameObject.layer = Layers.Fence;
+                    var rb = t.gameObject.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
+                    var bc = t.gameObject.AddComponent<BoxCollider2D>(); bc.size = new Vector2(leaf, 0.2f); bc.offset = new Vector2(s < 0 ? leaf * 0.5f : -leaf * 0.5f, 0f);
+                    gate.Add(t, s < 0 ? -leaf - 0.1f : leaf + 0.1f);
                     Put(root, "Sandbags", Bags(4, 4), new Vector2(s < 0 ? gl - 1.3f : gr + 1.3f, fy - 0.75f), s * 4f);
                     Put(root, "Sandbags", Bags(2, 3), new Vector2(s < 0 ? gl - 0.8f : gr + 0.8f, fy - 1.2f), s * 62f);
                 }
                 Put(root, "CampSign", Sign(), new Vector2(gl - 3.9f, fy - 0.45f), 2f);
+                Put(root, "GateMotor", GateMotor(), new Vector2(railR + 0.3f, gy + 0.1f));
+                gate.lamp = LightKit.Make("GateLamp", root, Light2D.LightType.Point); gate.lamp.transform.position = new Vector2(railR + 0.3f, gy - 0.4f);
+                gate.lamp.color = new Color(1f, 0.62f, 0.12f); gate.lamp.pointLightOuterRadius = 3.2f; gate.lamp.intensity = 0f; gate.lamp.falloffIntensity = 0.6f;
             }
             // ---- tenda (dinding bagi peluru & cahaya), api unggun, kursi kayu
             for (int i = 0; i < 3; i++)
@@ -342,6 +370,36 @@ namespace DeadZone
         {
             float r = Random.value; var d = left % 17 == 9 ? Balance.Tank : r < 0.10f ? Balance.Bloater : r < 0.26f ? Balance.Crawler : r < 0.58f ? Balance.Runner : Balance.Walker;
             if (SpawnDoors.Spawn(d, at, 6f, 19f, out _)) left--; // dari pintu bangunan di kiri-kanan jalan
+        }
+    }
+}
+
+namespace DeadZone
+{
+    // gerbang geser kamp survivor: menutup saat tidak ada orang di dekatnya, menggeser terbuka (di balik pagar) saat pemain
+    // atau survivor mendekat; lampu putar kuning berkedip & bunyi motor selama bergerak
+    public class CampSlideGate : MonoBehaviour
+    {
+        public Vector2 center; public Light2D lamp;
+        readonly List<Transform> leaves = new List<Transform>(); readonly List<Vector3> home = new List<Vector3>(); readonly List<float> run = new List<float>();
+        float k, holdT; bool wasMoving;
+        public void Add(Transform t, float slide) { leaves.Add(t); home.Add(t.position); run.Add(slide); }
+
+        void Update()
+        {
+            if (Game.I == null || Game.I.State != GameState.Playing) return;
+            bool want = false; var pl = Player.I;
+            if (pl && !pl.Dead && ((Vector2)pl.transform.position - center).sqrMagnitude < 5f * 5f) want = true;
+            if (!want) foreach (var s in Survivor.All) if (s && ((Vector2)s.transform.position - center).sqrMagnitude < 3.5f * 3.5f) { want = true; break; }
+            if (want) holdT = 1.2f; else holdT -= Time.deltaTime;
+            float target = holdT > 0f ? 1f : 0f, prev = k;
+            k = Mathf.MoveTowards(k, target, Time.deltaTime / 1.6f); // berat: ~1,6 dtk dari tertutup ke terbuka penuh
+            bool moving = !Mathf.Approximately(prev, k);
+            if (moving && !wasMoving) AudioManager.I?.Play("sfx_gate_slide", 0.55f, 0.05f, center);
+            wasMoving = moving;
+            float e = Mathf.SmoothStep(0f, 1f, k);
+            for (int i = 0; i < leaves.Count; i++) if (leaves[i]) leaves[i].position = home[i] + new Vector3(run[i] * e, 0f, 0f);
+            if (lamp) lamp.intensity = moving && Mathf.Repeat(Time.time * 2.5f, 1f) < 0.5f ? 1.6f : 0f;
         }
     }
 }

@@ -234,9 +234,10 @@ namespace DeadZone
 
         public void Banner(string s, Color c) { banner.Text = s; banner.color = c; bannerT = 1.6f; areaName = null; }
         // tanda bahaya selalu berbunyi (sirene), dari mana pun dipanggil
-        public void Warning() { if (warnT < WarnTime - 1.2f) AudioManager.I?.Play("sfx_ambush_alarm", 0.9f, 0f); if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
+        float doomUntil = -99f; // selama peringatan kiamat (+2 dtk) WARNING biasa tidak ditampilkan supaya tidak dobel
+        public void Warning() { if (Time.unscaledTime < doomUntil) return; if (warnT < WarnTime - 1.2f) AudioManager.I?.Play("sfx_ambush_alarm", 0.9f, 0f); if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
         // peringatan kiamat: menggantikan WARNING biasa & banner yang sedang tampil, dengan suara sirene + dentuman seram
-        public void Doom() { doomT = DoomTime; warnT = 0f; bannerT = 0f; hurtT = 0.2f; AudioManager.I?.Play("sfx_doom_warning", 1f, 0f); }
+        public void Doom() { doomUntil = Time.unscaledTime + DoomTime + 2f; doomT = DoomTime; warnT = 0f; bannerT = 0f; hurtT = 0.2f; AudioManager.I?.Play("sfx_doom_warning", 1f, 0f); }
         // nama area setelah melewati gerbang; kalau berbarengan dengan WARNING / banner lain, ditampilkan sesudahnya
         string areaName, areaNext;
         public void Area(string s) { areaNext = s; }

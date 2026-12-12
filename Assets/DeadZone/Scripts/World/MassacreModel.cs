@@ -100,6 +100,7 @@ namespace DeadZone
             Put(root, "GunCrate", GunCrate(), At(31.7f, 14.9f), -8f);
             BuildArmory(root, o); // rak & peti senjata hiasan di sekitar M60 (ArmoryModel.cs)
             Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(41.2f, 22.2f), 1f);
+            Put(root, "MilitarySign", Sign("AREA", "MILITER"), At(48.6f, 16.3f), -3f); // papan kayu di luar gerbang, seperti papan kamp survivor
             Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f); Glow(root, "PostGlow", At(21f, 12f), new Color(1f, 0.76f, 0.5f), 24f, 0.5f);
             Glow(root, "KeyGlow", At(4.5f, 12.5f), new Color(0.35f, 0.6f, 1f), 3.2f, 0.9f);
             // komandan pos yang gugur di samping kartu akses LV 2: seolah kartunya terlepas dari tangan pemiliknya

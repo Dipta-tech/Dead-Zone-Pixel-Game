@@ -15,6 +15,8 @@ namespace DeadZone
         static readonly Vector2[] Towers = { new Vector2(40.6f, 5.9f), new Vector2(40.4f, 16.4f) }; // (u, v) seperti benda lain
         // Commander Gazz berjaga di tengah gerbang, sedikit maju ke arah jalan tol
         public static Vector2 GatePost(Level lv) => O(lv) + new Vector2(45.3f, 12f);
+        // tanggul karung pasir pendek setinggi dada tepat di depan Commander; celah kiri-kanan (~1,4) tetap jadi jalan masuk camp
+        static readonly Vector3 GateCover = new Vector3(46.5f, 12f, 92f);
         const float DeckH = 3.2f;
 
         // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
@@ -57,6 +59,7 @@ namespace DeadZone
         {
             var o = O(lv);
             foreach (var t in Towers) Lock(lv, o + t, 1.3f, 1.3f);
+            Lock(lv, o + (Vector2)GateCover, 0.2f, 0.6f);
         }
         static void Lock(Level lv, Vector2 c, float rx, float ry)
         {
@@ -67,6 +70,8 @@ namespace DeadZone
 
         static void BuildTowers(Transform root, Vector2 o)
         {
+            Solid(Put(root, "Sandbags", Bags(3, 3), o + (Vector2)GateCover, GateCover.z), new Vector2(1.5f, 0.4f), Layers.Fence);
+            Put(root, "Sandbags", Bags(2, 2), o + (Vector2)GateCover + new Vector2(0.4f, -0.1f), 98f); // karung yang merosot di kaki tanggul (sisi luar)
             for (int i = 0; i < Towers.Length; i++)
             {
                 var p = o + Towers[i];

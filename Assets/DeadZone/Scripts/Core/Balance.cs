@@ -107,8 +107,8 @@ namespace DeadZone
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
         public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
-        public const int TollRushBurst = 70, TollRushAlive = 90, TollRushWave = 55, TollRushHorde = 30, TollRushOpening = 70; // serbuan kiamat (Level.TollRush)
-        public const float TollRushFrenzy = 1.45f, TollRushWaveEvery = 15f, TollRushBreachAt = 9f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
+        public const int TollRushBurst = 90, TollRushAlive = 110, TollRushWave = 80, TollRushHorde = 45, TollRushOpening = 100, TollRushCap = 140; // serbuan kiamat (Level.TollRush)
+        public const float TollRushFrenzy = 1.5f, TollRushWaveEvery = 12f, TollRushBreachAt = 9f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
         public const float AmbushMul = 2.4f;                   // pengali jumlah zombie penyergapan
 
         public const int MassacreBurst = 22, MassacreAlive = 32, MassacreTotal = 100; // gerombolan zona pembantaian (MassacreModel.cs)

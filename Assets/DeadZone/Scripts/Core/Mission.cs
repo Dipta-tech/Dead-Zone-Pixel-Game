@@ -46,7 +46,7 @@ namespace DeadZone
         {
             if (red) redKey = true; else blueKey = true;
             AudioManager.I.Play("sfx_keycard_pickup");
-            HUD.I?.Banner(red ? "KARTU AKSES LV 1 DIDAPAT" : "KARTU AKSES LV 2 DIDAPAT", red ? UIKit.Red : UIKit.Blue);
+            HUD.I?.Banner(red ? "KARTU AKSES LV 1" : "KARTU AKSES LV 2", red ? UIKit.Red : UIKit.Blue);
             Evaluate(true);
         }
 
@@ -70,10 +70,7 @@ namespace DeadZone
             // Tiap 10 kill dalam satu misi muncul pesan dan bonus credit kecil.
             if (kills % 10 == 0)
             {
-                AddCredits(25, true);
-                if (Level.I && Level.I.Apocalypse) return; // serbuan kiamat: bonus tetap masuk, tapi tanpa pesan & suara
-                HUD.I?.Toast(kills + " KILL! MANTAP  +$25", UIKit.Green);
-                AudioManager.I.Play("sfx_keycard_pickup", 0.5f);
+                AddCredits(25, true); // tanpa pesan "xx KILL!": uang & jumlah kill sudah tampil di kanan atas HUD
             }
         }
 

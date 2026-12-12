@@ -57,7 +57,7 @@ namespace DeadZone
             var level = Level.Build(1, transform);
             foreach (var m in level.GetComponentsInChildren<MonoBehaviour>(true))
                 if (m is Enemy || m is Survivor || m is Boss || m is Player || m is Pickup) m.gameObject.SetActive(false); // senjata & barang pungutan juga disembunyikan (cuma latar)
-            foreach (var tr in level.GetComponentsInChildren<Transform>(true)) if (tr.name == "GunCrate") tr.gameObject.SetActive(false); // peti bertulisan M60
+            foreach (var tr in level.GetComponentsInChildren<Transform>(true)) if (tr.name == "GunCrate" || tr.name == "MilitarySign") tr.gameObject.SetActive(false); // peti bertulisan M60 & papan AREA MILITER (di jalur zombie lobby)
             // barang kecil di sekitar adegan disingkirkan supaya tidak menutupi
             var clear = new Rect(HeroAt.x - 3f, HeroAt.y - 2.5f, 20f, 5.5f);
             var wreckSpot = new Rect(HeroAt.x - 4.6f - 2.6f, HeroAt.y - 3.7f - 1.3f, 5.2f, 2.6f); // tempat bangkai mobil terbakar
