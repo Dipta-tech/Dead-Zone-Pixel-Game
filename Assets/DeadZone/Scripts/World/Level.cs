@@ -457,7 +457,7 @@ namespace DeadZone
 
         // Dipanggil saat Commander Gazz bergabung: WARNING, zombie jalan tol menyerbu masuk ke pos dalam jumlah banyak,
         // dan jalan yang sudah dilewati terisi zombie lagi.
-        public void Repopulate() { StartCoroutine(TollRush()); StartCoroutine(Refill()); }
+        public void Repopulate() { StartCoroutine(TollRush()); StartCoroutine(Refill()); GunTower.Arm(); }
 
         System.Collections.IEnumerator TollRush()
         {
@@ -466,17 +466,28 @@ namespace DeadZone
             HUD.I?.Warning(); HUD.I?.Toast("ZOMBIE DARI JALAN TOL MENYERBU MASUK!", UIKit.Red); AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
             // yang masih tidur di jalan tol ikut bangun dan menyerbu
             foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.EnemyCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
-            int left = Balance.TollRushTotal, burst = Balance.TollRushBurst;
-            while (left > 0 && player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
+            // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
+            // (raungan tank, layar bergetar, puluhan zombie sekaligus) dan batas zombie hidup makin naik sampai maksimum.
+            int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery;
+            while (player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
             {
-                int near = 0; foreach (var e in Enemy.Alive) if (e.Active && massacre.Contains(e.transform.position)) near++;
-                if (near < Balance.TollRushAlive && Enemy.ActiveCount < Balance.EnemyCap)
+                float heat = Mathf.Clamp01((Time.time - t0) / 90f); // makin lama makin ganas
+                int cap = Mathf.RoundToInt(Mathf.Lerp(Balance.TollRushAlive, Balance.EnemyCap - 4, heat));
+                if (Time.time >= nextWave) // diukur dengan jam game (bukan dikurangi deltaTime per putaran: putaran ini menunggu ~0,1 dtk)
                 {
-                    // keluar dari pintu bangunan di kiri-kanan jalan tol, cukup dekat supaya cepat sampai
-                    float r = UnityEngine.Random.value; var d = left % 20 == 9 ? Balance.Tank : r < 0.08f ? Balance.Bloater : r < 0.20f ? Balance.Crawler : r < 0.58f ? Balance.Runner : Balance.Walker;
-                    if (SpawnDoors.Spawn(d, player.transform.position, 8f, 40f, out _, q => massacre.Contains(q))) left--;
+                    nextWave = Time.time + Balance.TollRushWaveEvery; burst = Balance.TollRushWave;
+                    HUD.I?.Toast("GELOMBANG ZOMBIE BERIKUTNYA MENDOBRAK MASUK!", UIKit.Red);
+                    AudioManager.I.Play("sfx_tank_roar", 1f, 0.08f); AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f); CameraRig.I?.Shake(0.16f, 0.6f);
                 }
-                yield return new WaitForSeconds(burst-- > 0 ? 0.05f : UnityEngine.Random.Range(0.12f, 0.3f));
+                int near = 0; foreach (var e in Enemy.Alive) if (e.Active && massacre.Contains(e.transform.position)) near++;
+                if (near < cap && Enemy.ActiveCount < Balance.EnemyCap)
+                {
+                    // keluar dari pintu bangunan di kiri-kanan jalan tol, cukup dekat supaya cepat sampai;
+                    // banyak runner, semuanya kalap (lebih cepat) dan langsung menyerbu pos Commander
+                    float r = UnityEngine.Random.value; var d = n % 13 == 9 ? Balance.Tank : r < 0.1f ? Balance.Bloater : r < 0.2f ? Balance.Crawler : r < 0.72f ? Balance.Runner : Balance.Walker;
+                    if (SpawnDoors.Spawn(d, player.transform.position, 8f, 40f, out var z, q => massacre.Contains(q))) { n++; if (z) { z.Frenzy(Balance.TollRushFrenzy * (1f + 0.15f * heat)); z.Activate(false); } }
+                }
+                yield return new WaitForSeconds(burst-- > 0 ? 0.035f : UnityEngine.Random.Range(0.05f, 0.14f) * (1f - 0.4f * heat));
             }
         }
 

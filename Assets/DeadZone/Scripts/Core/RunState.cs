@@ -174,6 +174,21 @@ namespace DeadZone
             set { PlayerPrefs.SetInt("dz_full", value ? 1 : 0); Screen.fullScreen = value; Changed(); }
         }
 
+        // ---- grafis (diterapkan oleh PostFX.Apply)
+        public static readonly int[] FpsOpt = { 30, 60, 90, 120, 144, 240, -1 };         // -1 = tanpa batas
+        public static readonly float[] ScaleOpt = { 0.5f, 0.67f, 0.75f, 0.85f, 1f };      // resolusi render dunia 3D
+        public static readonly string[] AaOpt = { "OFF", "FXAA", "SMAA" };
+        static int Idx(string k, int def, int n) => Mathf.Clamp(PlayerPrefs.GetInt(k, def), 0, n - 1);
+        static void SetIdx(string k, int v, int n) { PlayerPrefs.SetInt(k, ((v % n) + n) % n); Changed(); }
+        public static int FpsIndex { get => Idx("dz_fps", 3, FpsOpt.Length); set => SetIdx("dz_fps", value, FpsOpt.Length); }
+        public static bool VSync { get => PlayerPrefs.GetInt("dz_vsync", 1) == 1; set { PlayerPrefs.SetInt("dz_vsync", value ? 1 : 0); Changed(); } }
+        public static int ScaleIndex { get => Idx("dz_rscale", ScaleOpt.Length - 1, ScaleOpt.Length); set => SetIdx("dz_rscale", value, ScaleOpt.Length); }
+        public static int AaIndex { get => Idx("dz_aa", 2, AaOpt.Length); set => SetIdx("dz_aa", value, AaOpt.Length); }
+        public static int Brightness { get => PlayerPrefs.GetInt("dz_bright", 50); set { PlayerPrefs.SetInt("dz_bright", Mathf.Clamp(value, 0, 100)); Changed(); } }
+        public static bool Bloom { get => PlayerPrefs.GetInt("dz_bloom", 1) == 1; set { PlayerPrefs.SetInt("dz_bloom", value ? 1 : 0); Changed(); } }
+        public static bool FilmFx { get => PlayerPrefs.GetInt("dz_film", 1) == 1; set { PlayerPrefs.SetInt("dz_film", value ? 1 : 0); Changed(); } }
+        public static bool ShowFps { get => PlayerPrefs.GetInt("dz_showfps", 0) == 1; set { PlayerPrefs.SetInt("dz_showfps", value ? 1 : 0); Changed(); } }
+
         public static event Action OnChanged;
         internal static void ResetStatics() { OnChanged = null; }
         static void Changed() { PlayerPrefs.Save(); OnChanged?.Invoke(); }

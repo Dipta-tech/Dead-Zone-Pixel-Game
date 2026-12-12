@@ -260,19 +260,19 @@ namespace DeadZone
             if (want > stage)
             {
                 stage = want;
-                if (stage == 1) { HUD.I?.Banner("ZOMBIE SEMAKIN BANYAK!", UIKit.Amber); Burst(8, m); }
-                else { HUD.I?.Warning(); Burst(13, m); CameraRig.I.Shake(0.25f, 0.8f); }
+                if (stage == 1) { HUD.I?.Banner("ZOMBIE SEMAKIN BANYAK!", UIKit.Amber); Burst(11, m); }
+                else { HUD.I?.Warning(); Burst(18, m); CameraRig.I.Shake(0.25f, 0.8f); }
                 AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.05f);
                 Enemy.Noise(center, 30f);
             }
             waveT -= dt;
             if (waveT > 0) return;
             float prog = Mathf.Clamp01(1f - holdLeft / Mathf.Max(1f, Balance.EvacHold));
-            float baseT = stage == 2 ? 0.32f : stage == 1 ? 0.48f : Mathf.Lerp(0.95f, 0.65f, prog);
+            float baseT = stage == 2 ? 0.27f : stage == 1 ? 0.42f : Mathf.Lerp(0.85f, 0.58f, prog);
             waveT = baseT / (1f + 0.1f * (m - 1));
             int alive = 0;
             foreach (var e in Enemy.Alive) if (e.Active) alive++;
-            if (alive > 52 + 5 * m + 15 * stage) return;
+            if (alive > 58 + 5 * m + 15 * stage) return;
             int n = stage == 2 ? Random.Range(3, 5) : stage == 1 ? Random.Range(2, 4) : Random.Range(1, 3);
             SpawnSome(n);
         }

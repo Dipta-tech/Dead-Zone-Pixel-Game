@@ -160,9 +160,15 @@ namespace DeadZone
 
         // ------------------------------------------------------------ terbang
         // pos = titik tanah di bawah heli, height = ketinggian roda (unit), heading = arah hidung (derajat)
+        float lastAlt = -1f, settle, settleT = 9f; // roda menyentuh tanah: badan menekan peredam lalu memantul pelan
         public void Fly(Vector2 pos, float height, float heading, float dt, float volume = 1f)
         {
             vol = volume; alt = Mathf.Max(0f, height); ground = pos;
+            if (dt > 1e-5f)
+            {
+                if (lastAlt > 0.06f && alt <= 0.06f) { settle = Mathf.Clamp((lastAlt - alt) / dt * 0.05f, 0.04f, 0.14f); settleT = 0f; CameraRig.I?.Shake(0.06f, 0.2f); }
+                lastAlt = alt; settleT += dt;
+            }
             var p = new Vector3(pos.x, pos.y, -alt);
             if (first) { first = false; yaw = heading; lastPos = p; }
             if (dt > 1e-5f)
@@ -187,7 +193,8 @@ namespace DeadZone
             model.rotation = Basis(f, -u);
             float flat = View.On ? 0f : alt; // mode 2D: ketinggian diwakili skala & geser
             if (!View.On) p.z *= 0.35f;      // kamera 2D ada di z = -10, jangan sampai rotor terpotong bidang dekatnya
-            model.position = p + bob + shake + new Vector3(0f, flat * 0.22f, 0f);
+            float dip = settleT < 1.5f ? settle * Mathf.Exp(-settleT * 4.5f) * Mathf.Cos(settleT * 14f) : 0f; // +z = turun ke tanah
+            model.position = p + bob + shake + new Vector3(0f, flat * 0.22f, View.On ? dip : 0f);
             model.localScale = Vector3.one * (1f + flat * 0.05f);
             groundT.position = pos;
             shadowMat.SetFloat("_Alpha", Mathf.Lerp(0.62f, 0.3f, Mathf.Clamp01(alt / 7f)));

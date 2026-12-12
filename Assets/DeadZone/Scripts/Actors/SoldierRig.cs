@@ -83,6 +83,7 @@ namespace DeadZone
         public readonly SoldierPose pose = new SoldierPose();
         public WeaponId weapon;
         public bool aiming = true;
+        public bool unarmed;
         float readyV = 1f, kick, shotT = 9f, swap, toss = -1f, hurt, move;
         readonly float seed = (count++ % 16) * 0.63f; // napas tiap tentara tidak serempak (bukan Random: dilarang Unity di konstruktor)
         static int count;
@@ -109,7 +110,7 @@ namespace DeadZone
             if (toss >= 0f) { toss += dt / 0.5f; if (toss >= 1f) toss = -1f; }
             readyV = Mathf.MoveTowards(readyV, aiming ? 1f : 0f, dt * (aiming ? 9f : 3.5f));
             pose.aim = aimDeg; pose.ready = readyV * readyV * (3f - 2f * readyV); pose.move = move; pose.time = time + seed;
-            pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave;
+            pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave; pose.unarmed = unarmed;
             pose.Solve(look, Hold);
         }
     }
@@ -128,10 +129,11 @@ namespace DeadZone
         Sprite torsoF, torsoB, headF, headB; // tampak depan & belakang
         SpriteRenderer muzzle; // kilatan tembakan, menempel di ujung laras
         float muzzleT;
+        public bool MuzzleOn => muzzleT > 0f;
         // senter taktis di senjata: lensa menyala, silau, dan batang cahaya yang keluar dari lensa
         SpriteRenderer lampLens, lampFlare, lampBeam;
         Sprite[] legFr;
-        bool visible = true, dead;
+        bool visible = true, dead, noGun;
         float flashT, aimDeg, deadT;
 
         public static SoldierRig Create(Transform feet, SoldierLook look, WeaponId w)
@@ -193,6 +195,10 @@ namespace DeadZone
         }
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
+        // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
+        public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
+        public Transform GunMount => gun.transform;
+        public void SetHands(Sprite near, Sprite far) { if (near) nearH.sprite = near; if (far) farH.sprite = far; }
         // Satu tembakan: recoil + kilatan di moncong.
         public void Shoot()
         {
@@ -304,7 +310,7 @@ namespace DeadZone
             gun.transform.localScale = new Vector3(p.gun.s * p.fs, p.gun.s, 1f); mag.transform.localScale = new Vector3(p.mag.s * p.fs, p.mag.s, 1f);
             bool back = p.rear && torsoB && headB;
             torso.sprite = back ? torsoB : torsoF; head.sprite = back ? headB : headF;
-            mag.enabled = visible && p.magOn;
+            mag.enabled = visible && p.magOn && !noGun; gun.enabled = visible && !noGun;
             // membidik ke atas (menjauhi kamera): senjata & lengan bawah berada di balik badan
             int o = p.behind ? -20 : 0;
             farU.sortingOrder = p.behind ? -20 : 1; nearU.sortingOrder = back ? -8 : 12;

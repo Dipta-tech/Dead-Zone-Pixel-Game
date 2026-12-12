@@ -731,8 +731,7 @@ namespace DeadZone
         void Trigger()
         {
             triggered = true; // gerbang tidak dikunci: pintu biasa tetap terbuka, pintu kartu cukup dengan kartunya
-            AudioManager.I.Play("sfx_ambush_alarm");
-            AudioManager.I.SetCombat(true);
+            AudioManager.I.SetCombat(true); // sirene dibunyikan oleh HUD.Warning
             HUD.I?.Warning();
             CameraRig.I?.Shake(0.08f, 0.3f);
             for (int i = 0; i < data.walkers; i++) queue.Add(i % 4 == 1 ? Balance.Crawler : i % 6 == 3 ? Balance.Bloater : Balance.Walker);

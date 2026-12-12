@@ -123,6 +123,9 @@ Shader "DeadZone/Car"
                 if (_DZCot <= 0.0) V = float3(0, 0, -1);
                 float3 N = normalize(i.nWS);
                 if (dot(N, V) < 0) N = -N;
+                // permukaan tidak rata sempurna: penyok halus & kulit jeruk cat, lebih kasar di bangkai terbakar
+                half3 bump = Noise(float2(i.posOS.x * 2.7 + i.posOS.y * 1.3, i.posOS.y * 2.1 + h * 2.4) + i.seed * 0.53) - 0.5;
+                if (!glassy) N = normalize(N + (float3)bump * (i.uv.y > 0.5 ? 0.22 : paint ? 0.045 : 0.09));
                 half up = saturate(-N.z);
 
                 half gloss = 0, crack = 0;
@@ -196,6 +199,7 @@ Shader "DeadZone/Car"
                 c += (env + L2 * 0.16) * shine * (fres + 0.13);
                 half pw = glassy ? 110 : paint ? 64 : 22, sk = (glassy ? 0.9 : paint ? 0.42 * gloss : 0.08 + 0.4 * metal) * (1 - burnt * 0.8);
                 c += half3(0.65, 0.78, 1.0) * pow(saturate(dot(N, H)), pw) * sk;
+                if (paint && burnt < 0.5) c += half3(0.85, 0.92, 1.0) * pow(saturate(dot(N, H)), 420) * gloss * 0.7; // lapisan bening: titik kilap tajam
                 c += L2 * torch * pow(saturate(dot(N, normalize(Lt + V))), pw * 0.6) * sk * 1.5;        // kilau senter di cat & kaca
                 c += crack * (half3(0.16, 0.19, 0.23) + L2 * 0.45) * (1 - burnt);
                 if (lamp && burnt < 0.5) c += i.color.rgb * 0.55 * i.color.a;

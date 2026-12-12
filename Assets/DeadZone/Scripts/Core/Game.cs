@@ -18,6 +18,7 @@ namespace DeadZone
         public Level level;
         public Mission mission;
         Transform worldRoot;
+        public Transform WorldRoot => worldRoot;
         public event Action<GameState, GameState> OnStateChanged;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -32,8 +33,8 @@ namespace DeadZone
 
         void Init()
         {
-            Application.targetFrameRate = 120;
-            QualitySettings.vSyncCount = 1;
+            Application.targetFrameRate = Settings.FpsOpt[Settings.FpsIndex]; // diatur di menu Settings (PostFX.Apply)
+            QualitySettings.vSyncCount = Settings.VSync ? 1 : 0;
             Physics2D.gravity = Vector2.zero;
             for (int a = 8; a <= 13; a++) Physics2D.IgnoreLayerCollision(Layers.Trigger, a, a != Layers.Player);
 #if UNITY_EDITOR
@@ -85,6 +86,7 @@ namespace DeadZone
 
         void ClearWorld()
         {
+            MenuWorld.Hide(); // latar 3D lobby (kalau ada) dibuang sekarang, bukan di akhir frame
             foreach (Transform c in worldRoot) Destroy(c.gameObject);
             level = null; mission = null;
             FX.I.Clear();
@@ -113,7 +115,7 @@ namespace DeadZone
         {
             run = new RunState();
             run.Save();
-            ShowArmory();
+            IntroCutscene.Play(ShowArmory); // cutscene pembuka Chapter 1, lalu persiapan misi
         }
 
         public void Continue()
@@ -245,6 +247,7 @@ namespace DeadZone
 
         void Update()
         {
+            if (IntroCutscene.Active) return; // Esc/Spasi dipakai untuk melewati cutscene
             if (Controls.Pause)
             {
                 if (State == GameState.Playing) Pause();

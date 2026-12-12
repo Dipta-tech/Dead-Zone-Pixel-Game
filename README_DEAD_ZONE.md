@@ -361,6 +361,29 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   - Mayat warga = `korban_0..7.png`, dibuat ulang dengan `make_zombies.ps1 -Only korban`.
   - Posisi semua benda ada di tabel paling atas `MassacreModel.cs`, dalam petak dari sudut barat daya ruangan.
   - Kedua ujungnya terputus (`World/RoadEnds.cs`): jalan berlanjut sampai tepi peta, tetapi aspalnya runtuh. Petaknya `~`, tidak bisa diinjak.
+- **Latar lobby 3D** (`UI/MenuWorld.cs`): menu utama, pilih chapter, kredit & pengaturan memakai peta Chapter 1 asli
+  (jalan tol, gedung) di belakang menu: tentara bersenter menahan gerombolan zombie dari kanan, mobil polisi dengan sirene
+  merah-biru, bangkai mobil & van terbakar, helikopter (`RescueHeli`) berputar dengan lampu sorot, zombie berkeliaran di
+  latar belakang, kamera bergerak pelan. Saat game baru dibuka `Game.run` masih kosong, jadi dipinjamkan `RunState` kosong
+  selama peta dibangun (Player butuh data run). Pemain & musuh misi dimatikan; selama latar ini ada `Time.timeScale` = 1 supaya api & darah bergerak.
+  Dibuang oleh `Game.ClearWorld` (CONTINUE / Armory) dan saat cutscene NEW GAME dimulai. Kalau gagal dibangun, menu kembali
+  memakai lukisan `menu_night` + tentara 2D yang lama.
+- **Cutscene pembuka Chapter 1** (`UI/IntroCutscene.cs`, `UI/CutsceneKit.cs`): diputar saat NEW GAME -> MAIN, sebelum persiapan misi, 35 detik.
+  Dimainkan di dunia game 3D: peta kota Chapter 1 yang asli dibangun (`Level.Build(1)`), tokoh misi disembunyikan, lalu kamera sinematik
+  (sudut, tinggi, guling, guncangan) bergerak di atasnya. Set lab dibangun di luar peta (x = -80).
+  Alur: kota malam + "SHENZHEN, CHINA / 27 OKTOBER 2012" -> lab RS Huaxin, subjek uji kejang lalu memecahkan tabung -> pemain (kemeja putih,
+  dasi hitam) kabur ke mobil di jalan tol dikejar runner -> mobil melindas dua zombie lalu menghantam barikade bangkai mobil -> terpojok,
+  pisau lipat dari saku -> gerombolan menerjang -> hening, DEADZONE / CHAPTER 1.
+  - Pemeran: `CutHero` (rangka pemain `SoldierLook.Exec`, senjata disembunyikan, pisau di `GunMount`), `CutZombie` (strip zombie v3 asli),
+    `CutShards` (pecahan kaca). Detik tiap kejadian ada di atas `IntroCutscene.cs` (`Lab`, `Burst`, `Run`, `Crash`, `Knife`, `Lunge`, ...).
+  - Musik `Audio/mus_intro.wav` digubah tepat pada detik-detik itu (`Tools/audio/IntroScore.cs`, buat ulang: `make_audio.ps1 -Only intro`).
+    Kalau detik adegan diubah, samakan `WarpTo` di `IntroScore.cs` (partitur diregangkan per bagian), lalu buat ulang.
+  - Tanpa kilatan layar putih & asap ledakan (asap naik ke kamera rendah dan menutupi layar). Judul akhir: layar hitam, DEADZONE merah
+    dibanting masuk, darahnya menetes pelan, pendar merah berdenyut, CHAPTER 1 di bawahnya.
+  - Gambar: `Tools/art/make_cutscene.ps1` (`CutKit.cs`, `CutProps.cs`): `-only rig` mewarnai ulang `hero_*` jadi `exec_*` & `hand_exec_*`;
+    `-only props` membuat set lab, pisau, teks pembuka & judul di `Art/cut`.
+  - Narasi singkat diketik di bawah layar tiap babak (`Lines` di `IntroCutscene.cs`).
+  - Tekan Spasi/Enter/Esc/klik dua kali untuk melewati.
 - **Jalan di belakang titik awal** (`World/StartRoad.cs`): jalan tembus ke barat sampai keluar peta (petak `=`, tidak bisa diinjak), dengan barikade
   yang baru diterobos dan SUV tempur berbumper duri yang masih menyala. Jalan yang keluar peta (`=` dan `~`) diteruskan di margin gedung (`CityBuilder.Ext`).
 - **Pintu kemunculan zombie** (`World/SpawnDoors.cs`): semua zombie gelombang (jalan menuju kartu, jalan tol, penyergapan, evakuasi, panggilan boss) keluar
@@ -383,3 +406,96 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - **Senjata baru**: M60 (tombol 6, 100 peluru, menembus 2 zombie) dan SCAR-L (tombol 7) sebelum kamp. M60 hanya ada di ujung jalan tol,
   tidak keluar dari peti, zombie, atau item acak. Damage sniper naik menjadi 150.
 - **Tampak belakang** hero dan survivor (`rig/*_torsob.png`, `*_headb.png`): kepala dan badan terlihat dari belakang saat membidik ke atas.
+
+## Pembaruan: nama area, suara warning & zombie, reload baru, serbuan lebih brutal
+- **Nama area Mission 1** (`Resources/Levels/Mission01_meta.json`): POS JAGA -> PERBATASAN KOTA, RUANG KEAMANAN -> JALAN UTAMA.
+- **Suara WARNING**: `HUD.Warning()` sendiri yang membunyikan sirene `sfx_ambush_alarm`, jadi semua tanda bahaya (ambush,
+  serbuan jalan tol, kamp, evakuasi) pasti bersuara.
+- **Suara mati zombie per jenis** (`Tools/audio/Deaths.cs`, `make_audio.ps1 -Only deaths`): walker `sfx_enemy_death_1..3`,
+  runner `sfx_runner_death_1..2` (jeritan tinggi yang tercekik), tank `sfx_tank_death` (raungan turun + roboh berat),
+  bloater `sfx_bloater_death` (gelegak perut), crawler `sfx_crawler_death`. Dipilih di `Enemy.DeathSfx`.
+- **Suara reload** (`Tools/audio/Foley.cs`): gaya shooter kompetitif, klik pelepas tajam, magasin masuk "chunk" berat,
+  baut menutup keras, kain dikurangi, ruang lebih kering.
+- **Titik kuning survivor/Commander** (`Survivor.MarkPose`): di tampilan 3D melayang di atas kepala (dulu tergeletak di
+  belakang badan dan tertutup karung pasir). Hilang begitu direkrut.
+- **Serbuan setelah Commander Gazz ikut** (`Level.TollRush`, `Balance.TollRush*`): 160 zombie (dulu 120), lebih banyak runner,
+  semua kalap `TollRushFrenzy` x1,25 lebih cepat (`Enemy.Frenzy`), raungan tiap 40 zombie.
+- **Evakuasi**: gelombang saat menunggu helikopter sedikit lebih rapat & banyak (`Evac.Waves`).
+- **Tangan tokoh cutscene** (`SoldierPose.Empty`, aktif lewat `SoldierRig.HideGun`): lengan menggantung dan berayun saat
+  lari; saat pisau keluar, tangan dekat memegang pisau rendah di depan dan tangan jauh melindungi dada.
+
+## Pembaruan: poles HD (hilangkan kesan piksel)
+- **Font HUD & menu halus** (`Tools/art/make_font_hd.ps1` -> `Resources/Art/hd/font.png`): huruf kotak 5x7 diganti
+  Bahnschrift SemiBold Condensed yang dirender halus. Tata letak sama persis (lebar huruf tetap dari `FontData.Widths`),
+  jadi `PixelText` tidak berubah.
+- **Filter tekstur** (`Art.Strip/Image`): hanya pixel art lama setinggi <= 64 px yang memakai filter Point. Efek besar
+  non-HD (asap, ledakan, asam, tentakel boss, heli) kini halus, dulu tepinya bergerigi.
+- **Darah & asam realistis** (`Tools/art/make_gore.ps1`): genangan, bercak, semburan tembakan, isi perut bloater dan cipratan
+  asam (`v3/monsters/acid_0..2`) digambar per piksel: tetesan memanjang, kabut percikan, tepi kering, kilap basah.
+  Bloater meledak kini meninggalkan genangan hijau + cipratan asam (`Enemy.BloaterBurst`).
+- **Gradasi sinematik** (`Core/PostFX.cs`): split toning (bayangan biru-kehijauan, terang hangat), bayangan lebih pekat,
+  white balance sedikit dingin, bloom kualitas tinggi, butir film lebih halus; color grading HDR (`Settings/UniversalRP.asset`).
+- **Anti-aliasing SMAA High** di kamera + anisotropic filtering: tepi model 3D & tanah miring tidak bergerigi.
+- **Mobil, truk militer & bangkai** (`Shaders/DZCar.shader`): penyok halus/kulit jeruk pada cat, permukaan bangkai lebih
+  kasar, titik kilap lapisan bening.
+- Karakter, zombie, Commander dan boss tetap sprite 2D HD (bukan model 3D); model 3D asli butuh aset 3D dari luar.
+
+## Pembaruan: animasi lebih hidup
+- **Tangan tokoh cutscene saat lari** (`SoldierPose.RunArms/FK`): lengan digerakkan dari bahu (bukan IK ke titik tangan),
+  berayun maju-mundur berlawanan, siku menekuk sampai ~95 derajat saat lari, lengan bawah selalu ke depan. Pose pisau tetap IK.
+- **Lobby**: logo DEADZONE (lebar 152) dan tombol NEW GAME / CONTINUE / dst. (tinggi 13, teks skala 1) diperbesar.
+- **Zombie jalan/lari** (`Enemy` bagian visual): condong sebanding laju, hentakan maju tiap langkah, terhuyung acak per zombie
+  (`gaitSeed`), badan sedikit memendek saat kaki menapak, berdiri goyah saat diam, dan perpindahan pose (jalan -> ancang-ancang
+  -> serang) dihaluskan (`tiltS`).
+- **Boss** (`Boss.Weight`): tiap kaki menapak tanah bergetar, debu mengepul, suara hentakan berat, badan menahan bobot; bernapas saat diam.
+- **Helikopter** (`RescueHeli.Fly`): saat roda menyentuh tanah badan menekan peredam lalu memantul pelan, kamera sedikit bergetar.
+- **Commander & rekrutmen** (`Survivor`): Commander yang belum direkrut menoleh dan melambai memanggil pemain bila tidak ada
+  zombie untuk ditembak; begitu bergabung (Commander maupun 4 survivor) mereka menoleh & melambai sebentar baru ikut bertempur.
+
+## Pembaruan: animasi zombie mati
+- **Penyebab "muter-muter"**: condong/roboh diputar pada sumbu z, padahal di kamera 3D sumbu z tanah = sumbu tegak, jadi
+  badan berputar seperti gasing. Sekarang diputar di bidang gambar lewat `Billboard.roll` + `Billboard.lay`
+  (0 = berdiri, 1 = rebah rata di tanah; `Billboard.Pose`). Squash badan dipindah ke `sr.transform.localScale`.
+- **Zombie in-game** (`Enemy.Die/LateUpdate/FallImpact/Slide`): 3 gaya acak - terjengkang ke belakang, tersungkur ke depan
+  (runner yang sedang lari biasanya ini), atau lutut lemas lalu ambruk ke samping. Urutannya tersentak kena peluru -> lutut
+  lemas -> jatuh makin cepat sambil rebah -> menghantam tanah (debu, genangan darah di bawah kepala, `sfx_body_fall_1..3`,
+  tank menggetarkan kamera) -> memantul kecil -> jadi mayat. Badan terseret sisa dorongan peluru / laju lari, berhenti di tembok.
+- **Zombie lobby & cutscene** (`CutZombie.Kill/Fling`): yang ditembak di lobby roboh dengan urutan yang sama (dulu terlempar
+  sambil berputar); yang ditabrak mobil di cutscene terguling setengah putaran di udara lalu terkapar dan terseret.
+- **Boss** (`Boss.DeathFx/SlowMo`): gerak lambat 0,9 dtk, terhuyung & kejang, inti infeksi meledup (kilat hijau, isi perut),
+  lutut patah lalu ambruk cepat ke depan; saat menghantam tanah gempa, debu mengepul, genangan darah, badan memantul sekali.
+- Suara baru `sfx_body_fall_1..3` dari `Tools/audio/Deaths.cs` (`BodyFall`), dibuat lewat `make_audio.ps1 -Only deaths`.
+
+## Pembaruan: serbuan nonstop, menara senapan mesin, panggilan boss
+- **Serbuan setelah Commander bergabung** (`Level.TollRush`): tidak ada batas jumlah lagi - zombie terus keluar selama pemain
+  masih di jalan tol. Tiap 22 dtk gelombang besar (`TollRushWave` 28 zombie sekaligus, raungan tank, layar bergetar), batas
+  zombie hidup naik dari 64 ke hampir `EnemyCap` (kini 84) dalam 90 dtk, zombie makin kalap dan jeda keluar makin pendek.
+- **Menara senapan mesin** (`World/GunTower.cs`): dua menara kayu (tangga, lantai papan, dinding karung pasir, atap seng,
+  lampu suar merah) mengapit gerbang pos militer di (u, v) 40,6/5,9 dan 40,4/16,4. Senapan mesin berat berpelindung baja
+  dan lampu sorot berputar membidik; diam menyapu pelan sampai Commander bergabung (`GunTower.Arm`), lalu menembak zombie
+  di depan menara (jarak 25) dengan berondongan pendek: pelacak dari moncong, kilat, asap, selongsong jatuh, suara M60,
+  peluru tembus 2 zombie.
+- **Boss memanggil lebih banyak**: ganti fase x2,1 (dulu x1,6), panggilan berkala tiap 12/8 dtk (dulu 14/9) sebanyak 5/8
+  zombie (dulu 3/5) + crawler di fase 3, batas zombie hidup 40 (dulu 30).
+
+## Pembaruan: musik cutscene, boss & bertahan
+- Dibuat ulang lewat `powershell -ExecutionPolicy Bypass -File Tools/audio/make_audio.ps1 -Only music`.
+- **Cutscene** (`IntroScore.cs`): lapisan ketegangan baru di atas partitur lama - denyut senar & detak jantung di kota,
+  ostinato semitone yang memburu di lab, senar 16-an + tom + nada Shepard (terasa naik tanpa henti) saat kabur & mengebut,
+  detak jantung & jam yang makin cepat + logam menjerit saat terpojok, ostinato & tom sebelum menerjang.
+- **Boss** (`BattleScore.cs`, `BossTheme` -> `mus_boss`): 160 BPM D minor, 48 dtk loop. Intro taiko & paduan suara, riff
+  gitar distorsi gallop + senar 16-an, motif D-F-E-A (motif cutscene) di kuningan & paduan suara, puncak double kick.
+- **Bertahan menunggu helikopter** (`SurviveTheme` -> `mus_evac`): 128 BPM E minor, 32 bar = 60 dtk (pas SURVIVE 60).
+  Jam berdetak & denyut bass -> drum penuh & stab kuningan -> melodi kuningan heroik -> puncak paling rapat + sirene.
+- Instrumen baru: senar spiccato, gitar power chord, tom, crash, nada Shepard, logam menjerit, kuningan, sidechain pump,
+  mastering dengan kompresor (`Master`). `BossMusic`/`EvacMusic` lama di `Synth.cs` tidak dipakai lagi.
+
+## Pembaruan: menu Settings bertab
+- `UIRoot.ShowSettings` kini punya tab **AUDIO** (master, musik, SFX), **GRAFIS**, dan **LAINNYA** (fullscreen,
+  screen shake, tampilkan FPS).
+- **GRAFIS**: batas FPS 30/60/90/120/144/240/MAX (memilih batas FPS mematikan VSync; saat VSync ON tertulis MONITOR),
+  VSync, resolusi 3D 50-100% (`renderScale` URP; nilai aset dikembalikan saat keluar Play/game), anti-aliasing
+  OFF/FXAA/SMAA, kecerahan (post exposure), bloom, efek film (grain + chromatic aberration).
+- Disimpan di PlayerPrefs (`Settings` di `RunState.cs`), diterapkan oleh `PostFX.Apply` setiap kali berubah.
+  `FpsCounter` (di `PostFX.cs`) menampilkan FPS di pojok kanan atas.
+- Default sama seperti sebelumnya: VSync ON, SMAA, resolusi 100%, bloom & efek film ON.

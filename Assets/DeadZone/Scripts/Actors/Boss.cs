@@ -105,7 +105,7 @@ namespace DeadZone
             b.eyeGlow.color = new Color(1f, 0.45f, 0.12f); b.eyeGlow.pointLightOuterRadius = 4.2f; b.eyeGlow.intensity = 0.8f;
             b.core = LightKit.Make("CoreGlow", go.transform, Light2D.LightType.Point); // inti infeksi menerangi tanah di sekelilingnya
             b.core.color = new Color(0.72f, 1f, 0.32f); b.core.pointLightOuterRadius = 6.5f; b.core.intensity = 0.7f; b.core.falloffIntensity = 0.6f;
-            go.AddComponent<Billboard>().target = b.sr.transform;
+            (b.bb = go.AddComponent<Billboard>()).target = b.sr.transform;
             b.legs = AlienLegs.Create(b, b.sr);
             var hb = new GameObject("Hurtbox");
             hb.layer = Layers.Enemy;
@@ -202,8 +202,81 @@ namespace DeadZone
         }
 
         // lapisan menyala mengikuti frame badan; berdenyut, makin ganas tiap fase, memutih saat bersiap menyerang
+        // langkah berat: tiap kaki menapak (frame 0 & tengah siklus jalan) tanah bergetar, debu mengepul, badan sedikit
+        // memendek menahan bobot; saat diam badan bernapas pelan. Hanya skala & efek, frame gambarnya tetap.
+        Sprite lastSpr; float stompK;
+        Billboard bb;
+        void Weight(float dt)
+        {
+            if (state == S.Dead) { DeathFx(dt); return; }
+            if (Air > 0.05f) { sr.transform.localScale = Vector3.one; return; }
+            if (anim.frames == Walk && sr.sprite != lastSpr && Walk.Length > 1)
+            {
+                int idx = System.Array.IndexOf(Walk, sr.sprite);
+                if (idx == 0 || idx == Walk.Length / 2)
+                {
+                    stompK = 1f;
+                    Vector2 p = transform.position;
+                    FX.I?.Dust(p + new Vector2(sr.flipX ? 0.5f : -0.5f, -0.1f));
+                    var pl = Player.I; float d = pl ? Vector2.Distance(p, pl.transform.position) : 99f;
+                    if (d < 16f) { CameraRig.I?.Shake(0.05f * (1f - d / 16f), 0.12f); AudioManager.I.Play("sfx_tank_slam", 0.28f * (1f - d / 16f), 0.1f, p, 0.6f); }
+                }
+            }
+            lastSpr = sr.sprite;
+            stompK = Mathf.MoveTowards(stompK, 0f, dt * 6f);
+            float breathe = anim.frames == Idle ? Mathf.Sin(Time.time * 1.6f) * 0.012f : 0f, sq = stompK * stompK * 0.035f;
+            sr.transform.localScale = new Vector3(1f + sq * 0.6f - breathe * 0.4f, 1f - sq + breathe, 1f); // squash pada sumbu badan
+        }
+
+        // Mati: terhuyung & kejang (lambat) -> inti infeksi meledup -> lutut patah, ambruk ke depan (cepat, gravitasi) ->
+        // menghantam tanah: gempa, debu mengepul, genangan darah, badan memantul sekali lalu diam.
+        float deadT; int deadStage;
+        void DeathFx(float dt)
+        {
+            deadT += dt;
+            int idx = System.Array.IndexOf(Death, sr.sprite);
+            anim.speed = idx < 0 ? 1f : idx < 5 ? 0.7f : idx < 9 ? 1.8f : 1f;
+            Vector2 c = rb.position; float front = sr.flipX ? -1f : 1f;
+            if (deadStage == 0 && idx >= 3)
+            {
+                deadStage = 1;
+                FX.I.LightFlash(c + new Vector2(0f, 0.4f), new Color(0.65f, 1f, 0.35f), 7f, 3f, 0.4f);
+                var gore = Art.Image("v3/monsters/gore_green", 64f, new Vector2(0.5f, 0.5f));
+                if (gore) FX.I.Decal(gore, c + new Vector2(front * 0.5f, 0f), Random.Range(0, 360f), Order.Blood + 1, 1.7f);
+                for (int i = 0; i < 5; i++) FX.I.BloodHit(c + Random.insideUnitCircle * 0.9f, new Vector2(Random.Range(-1f, 1f), Random.Range(-0.5f, 1f)).normalized);
+                AudioManager.I.Play("sfx_bloater_burst", 0.75f, 0.05f, c, 0.7f);
+                CameraRig.I.Shake(0.2f, 0.3f);
+            }
+            if (deadStage == 1 && idx >= 9)
+            {
+                deadStage = 2; deadT = 0f;
+                CameraRig.I.Shake(0.55f, 0.7f);
+                for (int i = 0; i < 8; i++) FX.I.Dust(c + new Vector2(front * Random.Range(-1.4f, 3.4f), Random.Range(-0.9f, 0.9f)));
+                FX.I.BloodSplat(c + new Vector2(front * 2.2f, 0.1f), true); FX.I.BloodSplat(c + new Vector2(front * 1.1f, -0.2f), true);
+                FX.I.BloodSplat(c + new Vector2(front * 3.0f, 0.3f), false);
+                AudioManager.I.Play("sfx_boss_charge_impact", 1f, 0f, c, 0.75f);
+                AudioManager.I.Play("sfx_body_fall", 1f, 0f, c, 0.5f);
+            }
+            // kejang sebelum ambruk; setelah menghantam tanah badan memantul sekali lalu diam
+            float shake = deadStage < 2 && idx < 6 ? 1f : 0f;
+            bb.roll = (Mathf.PerlinNoise(Time.time * 13f, 3.7f) - 0.5f) * 7f * shake;
+            float e = deadStage == 2 ? Mathf.Exp(-deadT * 7f) * Mathf.Abs(Mathf.Cos(deadT * 18f)) : 0f;
+            sr.transform.localScale = new Vector3(1f + 0.07f * e, 1f - 0.07f * e, 1f);
+        }
+
+        // detik terakhir boss: gerak lambat sinematik
+        // dijalankan di Game (selalu aktif), supaya timeScale pasti kembali normal walau objek boss dihapus di tengah jalan
+        static System.Collections.IEnumerator SlowMo()
+        {
+            if (Game.I.State != GameState.Playing) yield break;
+            Time.timeScale = 0.3f;
+            for (float t = 0f; t < 0.9f; t += Time.unscaledDeltaTime) yield return null;
+            if (Game.I.State == GameState.Playing && Time.timeScale > 0f) Time.timeScale = 1f;
+        }
+
         void LateUpdate()
         {
+            if (sr && visual) Weight(Time.deltaTime);
             if (!glowSr) return;
             glowSr.sprite = sr.sprite && glowOf.TryGetValue(sr.sprite, out var g) ? g : null; glowSr.flipX = sr.flipX;
             bool rage = state == S.Telegraph || state == S.Charging || state == S.Phase || state == S.Casting;
@@ -669,10 +742,10 @@ namespace DeadZone
             periodicT = phase >= 3 ? Balance.BossSummonEveryP3 : Balance.BossSummonEvery;
             int alive = 0;
             foreach (var e in Enemy.Alive) if (e.Active) alive++;
-            if (alive > 30) return;
-            int n = phase >= 3 ? 5 : 3;
+            if (alive > 40) return;
+            int n = phase >= 3 ? 8 : 5;
             for (int i = 0; i < n; i++) summonQueue.Enqueue(i % 2 == 0 ? Balance.Runner : Balance.Walker);
-            if (phase >= 3) summonQueue.Enqueue(Random.value < 0.5f ? Balance.Bloater : Balance.Crawler);
+            if (phase >= 3) { summonQueue.Enqueue(Random.value < 0.5f ? Balance.Bloater : Balance.Crawler); summonQueue.Enqueue(Balance.Crawler); }
             AudioManager.I.Play("sfx_boss_roar", 0.7f, 0.05f);
             HUD.I?.Toast("BOSS ZOMBIE MEMANGGIL PASUKAN!", new Color(0.8f, 0.4f, 1f));
         }
@@ -719,9 +792,11 @@ namespace DeadZone
             eyeGlow.intensity = 0;
             summonQueue.Clear();
             anim.Play(Death, Death.Length / 2.5f, false, true);
+            deadT = 0f; deadStage = 0;
             AudioManager.I.Play("sfx_boss_death");
             AudioManager.I.StopMusic();
-            CameraRig.I.Shake(0.3f, 2.0f);
+            CameraRig.I.Shake(0.18f, 1.2f);
+            Game.I.StartCoroutine(SlowMo());
             for (int i = 0; i < 6; i++)
             {
                 var p = rb.position + Random.insideUnitCircle * 2.5f;

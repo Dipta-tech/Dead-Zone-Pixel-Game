@@ -8,7 +8,7 @@
  "rooms": [
   {
    "id": "R1",
-   "name": "POS JAGA",
+   "name": "PERBATASAN KOTA",
    "x": 2,
    "y": 30,
    "w": 18,
@@ -32,7 +32,7 @@
   },
   {
    "id": "R4",
-   "name": "RUANG KEAMANAN",
+   "name": "JALAN UTAMA",
    "x": 54,
    "y": 28,
    "w": 24,

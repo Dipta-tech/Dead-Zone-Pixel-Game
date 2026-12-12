@@ -37,6 +37,7 @@ namespace DeadZone
         Light2D torch; float torchOut; // senter kecil redup, hanya Commander Gazz
         int shots;
         float cd, scanT, helpT, stuckT;
+        float greetT; // baru direkrut: menoleh ke pemain & melambai/memberi isyarat dulu sebelum ikut bertempur
         Vector2 aimDir = Vector2.right, lastPos;
         IDamageable target;
         Vector2 targetPos;
@@ -74,7 +75,7 @@ namespace DeadZone
             s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);
             s.mark.transform.localPosition = new Vector3(0, 1.95f, 0);
             s.mark.transform.localScale = Vector3.one * 0.32f;
-            s.mark.color = new Color(1f, 0.85f, 0.2f, 0.9f);
+            s.mark.color = new Color(1f, 0.85f, 0.2f, 0.95f);
             var l = LightKit.Make("SurvivorGlow", go.transform, Light2D.LightType.Point);
             l.color = new Color(1f, 0.85f, 0.55f); l.pointLightOuterRadius = 1.6f; l.intensity = 0.35f; l.falloffIntensity = 0.7f;
             if (s.kind == Sergeant)
@@ -94,7 +95,7 @@ namespace DeadZone
         {
             if (Rescued) return;
             Rescued = true;
-            foreach (var s in All) if (s && s.kind != Sergeant) { s.following = true; s.mark.enabled = false; }
+            foreach (var s in All) if (s && s.kind != Sergeant) { s.following = true; s.mark.enabled = false; s.greetT = 0.9f + s.kind * 0.2f; }
             AudioManager.I.Play("sfx_area_clear");
             HUD.I?.Banner("4 SURVIVOR DISELAMATKAN!", UIKit.Green);
             HUD.I?.Toast("RAKA (PISTOL) - DIMAS (SHOTGUN) - YOGA (AR) - BAYU (SNIPER) IKUT BERTEMPUR", UIKit.Green);
@@ -106,24 +107,36 @@ namespace DeadZone
         bool Holding => kind == Sergeant && !following;
         void Join()
         {
-            following = true; mark.enabled = false; AudioManager.I.Play("sfx_area_clear");
+            following = true; mark.enabled = false; greetT = 1.4f; AudioManager.I.Play("sfx_area_clear");
             HUD.I?.Banner("COMMANDER GAZZ BERGABUNG!", UIKit.Green);
             HUD.I?.Toast("\"AMBIL M60 DI PETI ITU, KARTU LV 2 ADA DI UJUNG POS!\"", UIKit.Amber);
             Level.I.Repopulate();
         }
 
+        // Titik kuning "belum diajak" melayang di atas kepala. Di tampilan 3D "atas" = -z: dulu titik ini diletakkan +y
+        // (di tanah, di belakang badan), sehingga tertutup karung pasir/dinding dan tidak terlihat.
+        void MarkPose()
+        {
+            if (!mark || !mark.enabled) return;
+            float bob = Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, pulse = 1f + 0.15f * Mathf.Sin(Time.time * 6f);
+            if (View.On) { mark.transform.localPosition = new Vector3(0, Feet, -(2.05f + bob)); mark.transform.localRotation = View.Upright; }
+            else { mark.transform.localPosition = new Vector3(0, 1.95f + bob, 0); mark.transform.localRotation = Quaternion.identity; }
+            mark.transform.localScale = Vector3.one * 0.36f * pulse;
+        }
+
         void Update()
         {
             var pl = Player.I;
+            if (!following) MarkPose();
             if (!pl || Game.I.State != GameState.Playing) { if (Time.timeScale > 0f) Pose(Time.deltaTime, Vector2.zero, following); return; }
             if (pl.Evacuated) { BoardStep(Time.deltaTime, pl); return; } // ikut naik helikopter
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
-            if (Holding) { mark.transform.localPosition = new Vector3(0, 1.95f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0); if (!pl.Dead && Vector2.Distance(pos, pp) < 5f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) Join(); }
+            if (Holding) { MarkPose(); if (!pl.Dead && Vector2.Distance(pos, pp) < 5f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) Join(); }
             if (!following && !Holding)
             {
-                mark.transform.localPosition = new Vector3(0, 1.95f + Mathf.Abs(Mathf.Sin(Time.time * 4f)) * 0.12f, 0);
+                MarkPose();
                 if (!pl.Dead && Vector2.Distance(pos, pp) < 4.2f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) RescueAll();
                 else if (!pl.Dead && Vector2.Distance(pos, pp) < 12f)
                 {
@@ -136,7 +149,16 @@ namespace DeadZone
                 Pose(dt, Vector2.zero, false);
                 return;
             }
-            waveV = Mathf.MoveTowards(waveV, 0f, dt * 5f);
+            // rekrutmen: yang baru bergabung menoleh & melambai ke pemain; Commander yang belum direkrut memberi isyarat
+            // "ke sini!" bila pemain sudah dekat dan tidak ada zombie yang harus ditembak
+            bool greet = greetT > 0f; if (greet) greetT -= dt;
+            bool beckon = Holding && target == null && !pl.Dead && Vector2.Distance(pos, pp) < 11f;
+            waveV = Mathf.MoveTowards(waveV, greet || beckon ? 1f : 0f, dt * (greet || beckon ? 4f : 5f));
+            if (greet)
+            {
+                if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f);
+                target = null; aimedT = 0f; Pose(dt, rb.linearVelocity, false); return;
+            }
 
             // cari target tiap 0.15 dtk
             scanT -= dt;
@@ -156,6 +178,7 @@ namespace DeadZone
                 }
             }
             else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;
+            else if (beckon && Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f); // menoleh ke pemain
             else if (Holding) aimDir = Vector2.right; // mengawasi jalan masuk
 
             aimedT = target != null ? aimedT + dt : 0f;
@@ -329,6 +352,9 @@ namespace DeadZone
     public class Billboard : MonoBehaviour
     {
         public Transform target;
+        // roll = condong/roboh di bidang gambar (derajat, + = berlawanan jarum jam), lay = 0 berdiri .. 1 rebah rata di tanah.
+        // Dulu condong diputar pada sumbu tegak (sumbu z tanah) -> di kamera 3D badan "berputar" seperti gasing, bukan roboh.
+        public float roll, lay;
         void Start()
         {
             // karakter berdiri memakai material cahaya "berdiri" (lihat Art.LitStand)
@@ -339,7 +365,12 @@ namespace DeadZone
         void LateUpdate()
         {
             if (!target) return;
-            target.localRotation = View.Upright;
+            target.localRotation = Pose(roll, lay);
+        }
+        public static Quaternion Pose(float roll, float lay)
+        {
+            var up = View.On && lay > 0f ? Quaternion.Euler(-View.TiltDeg * (1f - lay), 0f, 0f) : View.Upright;
+            return roll == 0f ? up : up * Quaternion.Euler(0f, 0f, roll);
         }
     }
 }

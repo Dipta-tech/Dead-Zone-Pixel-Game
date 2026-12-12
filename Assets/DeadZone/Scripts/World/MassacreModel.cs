@@ -55,6 +55,7 @@ namespace DeadZone
             foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(t.x + 3.4f, t.y), 4.2f, 0.5f, 90f); }
             foreach (var t in Nests) Lock(t, 2.3f, 0.4f, t.z);
             Lock(ArmyFire, 1.2f, 1.2f, 0f);
+            LockTowers(lv);
             return true;
         }
 
@@ -119,6 +120,8 @@ namespace DeadZone
                 l.color = new Color(0.86f, 0.93f, 1f); l.pointLightOuterRadius = 24f; l.pointLightInnerRadius = 2f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.55f; l.intensity = 0.8f; l.shadowsEnabled = true; l.shadowIntensity = 0.8f;
                 if (i == 1) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.8f; }
             }
+
+            BuildTowers(root, o); // menara senapan mesin mengapit gerbang (GunTower.cs)
 
             // ---- ladang pembantaian
             WreckHeli(root, o, rnd);

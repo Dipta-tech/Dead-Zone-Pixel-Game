@@ -35,7 +35,10 @@ namespace DeadZone
         // Skin v3 (Tools/art/import_v3.ps1): pose tunggal PPU 48 yang dianimasikan secara prosedural
         // (ayunan langkah, condong saat ancang-ancang/menerjang, roboh saat mati). null = sprite v2 beranimasi.
         Sprite skin;
-        float feetY, animPh, deathT;
+        Billboard bb;
+        // animasi roboh: 0 = terjengkang ke belakang, 1 = tersungkur ke depan, 2 = lutut lemas lalu ambruk ke samping
+        int deathStyle; float deathAng; bool deathHit; Vector2 slideV;
+        float feetY, animPh, deathT, tiltS, gaitSeed = -1f; // tiltS = condong yang dihaluskan, gaitSeed = pola terhuyung tiap zombie
         bool corpsed;
         static readonly Dictionary<string, Sprite[]> skins = new Dictionary<string, Sprite[]>();
         // semua zombie: model 3D yang dirender per frame (Tools/art/ZombieSDF.cs, make_zombies.ps1):
@@ -173,7 +176,7 @@ namespace DeadZone
             e.hurtbox.isTrigger = true;
             e.hurtbox.size = new Vector2(def.radius * 2f + 0.15f, def.height * 0.85f);
             e.hurtbox.offset = new Vector2(0, feet + def.height * 0.47f);
-            go.AddComponent<Billboard>().target = e.sr.transform;
+            (e.bb = go.AddComponent<Billboard>()).target = e.sr.transform;
             var ds = go.AddComponent<DepthSort>();
             ds.renderers = new[] { e.sr, e.flashSr };
             ds.offsets = new[] { 0, 1 };
@@ -186,7 +189,7 @@ namespace DeadZone
 
         void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
-            exitDir = exit; exitWait = wait; exitIn = inset;
+            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
@@ -203,6 +206,7 @@ namespace DeadZone
             if (faceDir == Vector2.zero) faceDir = Vector2.right;
             visual.localRotation = Quaternion.identity;
             visual.localScale = Vector3.one;
+            sr.transform.localScale = Vector3.one; if (bb) { bb.roll = 0f; bb.lay = 0f; }
             visual.localPosition = new Vector3(0, feetY, 0);
             var pool = Skins(def.id);
             skin = pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null; // semua zombie memakai skin v3 beranimasi penuh
@@ -246,6 +250,9 @@ namespace DeadZone
             foreach (var e in Alive)
                 if (e.state == S.Dormant && ((Vector2)e.transform.position - pos).sqrMagnitude <= r2) e.Activate(true);
         }
+
+        // kalap: lebih cepat dari biasanya (serbuan jalan tol setelah Commander Gazz ikut)
+        public void Frenzy(float mul) { speed *= mul; }
 
         public void Activate(bool propagate)
         {
@@ -459,6 +466,18 @@ namespace DeadZone
             if (hp <= 0) Die(d.dir);
         }
 
+        static string DeathSfx(string id)
+        {
+            switch (id)
+            {
+                case "crawler": return "sfx_crawler_death";
+                case "runner": return "sfx_runner_death";
+                case "tank": return "sfx_tank_death";
+                case "bloater": return "sfx_bloater_death";
+                default: return "sfx_enemy_death";
+            }
+        }
+
         public void Kill() { if (state != S.Dead) Die(Random.insideUnitCircle.normalized, false); }
 
         void Die(Vector2 dir, bool reward = true)
@@ -468,6 +487,12 @@ namespace DeadZone
             if (tele) tele.Stop();
             col.enabled = false;
             hurtbox.enabled = false;
+            Vector2 mv = rb.linearVelocity, sd = dir.sqrMagnitude > 0.01f ? dir.normalized : Vector2.zero;
+            bool fast = def.id == "runner" && mv.magnitude > 2f;
+            float rs = Random.value;
+            deathStyle = fast ? (rs < 0.7f ? 1 : 0) : rs < 0.55f ? 0 : rs < 0.8f ? 2 : 1;
+            slideV = deathStyle == 1 ? mv * 0.5f + sd * 0.5f : sd * (def.id == "tank" ? 0.8f : 2.2f); // terdorong peluru / terbawa laju lari
+            deathAng = Random.Range(80f, 96f); deathHit = false; deathT = 0f;
             rb.linearVelocity = Vector2.zero;
             rb.simulated = false;
             flashSr.enabled = false;
@@ -480,7 +505,7 @@ namespace DeadZone
             else { anim.Play(A("death"), 14f, false, true); anim.onDone = ToCorpse; }
             if (def.id == "bloater") { BloaterBurst(p); deathT = 1f; }
             FX.I.BloodSplat(p, true);
-            AudioManager.I.Play(def.id == "crawler" ? "sfx_crawler_death" : "sfx_enemy_death", 0.8f, 0.1f, p);
+            AudioManager.I.Play(DeathSfx(def.id), def.id == "tank" ? 1f : 0.8f, 0.1f, p); // suara mati beda per jenis
             AudioManager.I.Play("sfx_gore_splat", 0.5f, 0.1f, p);
             if (def.id == "tank") CameraRig.I.Shake(0.06f, 0.15f);
             if (!reward) return;
@@ -495,9 +520,16 @@ namespace DeadZone
         void BloaterBurst(Vector2 p)
         {
             FX.I.ExplosionFx(p);
-            var gore = Art.Image("v3/monsters/gore_green", 16f, new Vector2(0.5f, 0.5f));
+            // genangan isi perut + cipratan asam HD (Tools/art/make_gore.ps1); sedikit darah merah di antaranya
+            var gore = Art.Image("v3/monsters/gore_green", 64f, new Vector2(0.5f, 0.5f)); // 768 px = 3 unit
             if (gore) FX.I.Decal(gore, p, Random.Range(0, 360f), Order.Blood + 1, Random.Range(1.1f, 1.4f));
-            for (int i = 0; i < 6; i++) FX.I.BloodSplat(p + Random.insideUnitCircle * 1.6f, i < 2);
+            for (int i = 0; i < 6; i++)
+            {
+                var acid = Art.Image("v3/monsters/acid_" + (i % 3), 58f, new Vector2(0.5f, 0.5f)); // 512 px = 2,2 unit
+                var at = p + Random.insideUnitCircle * 1.8f;
+                if (acid) FX.I.Decal(acid, at, Random.Range(0, 360f), Order.Blood + 1, Random.Range(0.55f, 1.0f));
+            }
+            for (int i = 0; i < 2; i++) FX.I.BloodSplat(p + Random.insideUnitCircle * 1.2f, false);
             AudioManager.I.Play("sfx_bloater_burst", 1f, 0.06f, p);
             CameraRig.I.Shake(0.22f, 0.25f);
             Noise(p, Balance.HearRange);
@@ -520,7 +552,7 @@ namespace DeadZone
             if (!skin) return;
             float dt = Time.deltaTime;
             float face = sr.flipX ? -1f : 1f;
-            float tilt = 0f, sy = 1f, bob = 0f;
+            float tilt = 0f, sy = 1f, bob = 0f, lay = 0f;
             bool runner = def.id == "runner", tank = def.id == "tank";
             bool crawler = def.id == "crawler", bloater = def.id == "bloater";
             if (state == S.Dead && bloater) { if (!corpsed) { corpsed = true; Pool(); } return; } // hancur tanpa mayat
@@ -531,19 +563,40 @@ namespace DeadZone
                 deathT += dt;
                 float q = Mathf.Clamp01(deathT / 0.3f);
                 if (an != null) sr.sprite = an.attack[q < 0.5f ? 7 : 1];
-                visual.localScale = new Vector3(1f + q * 0.06f, 1f - q * 0.35f, 1f);
-                if (deathT >= 0.35f) { visual.localRotation = Quaternion.identity; ToCorpse(); }
+                sr.transform.localScale = new Vector3(1f + q * 0.06f, 1f - q * 0.35f, 1f);
+                visual.localRotation = Quaternion.identity; tiltS = 0f;
+                if (View.On) { sr.transform.localRotation = Billboard.Pose(0f, q); bb.roll = 0f; bb.lay = q; }
+                if (deathT >= 0.35f) ToCorpse();
                 return;
             }
             if (state == S.Dead)
             {
+                // Roboh realistis (diputar di bidang gambar, bukan sumbu tegak): tersentak kena peluru -> lutut lemas ->
+                // jatuh makin cepat (gravitasi) sambil rebah ke tanah -> menghantam tanah, memantul kecil, lalu diam jadi mayat.
                 if (corpsed) return;
-                if (an != null) sr.sprite = skin;
                 deathT += dt;
-                float k = Mathf.Clamp01(deathT / 0.42f);
-                tilt = face * 88f * k * k;            // roboh ke belakang
-                sy = 1f - 0.08f * k;
-                if (deathT >= 0.5f) { visual.localRotation = Quaternion.Euler(0, 0, tilt); ToCorpse(); return; }
+                Slide(dt);
+                float T = deathT / (tank ? 1.35f : 1f), side = deathStyle == 1 ? -face : face, jolt = deathStyle == 1 ? -0.5f : 1f;
+                float a0 = 0.09f, a1 = deathStyle == 2 ? 0.44f : 0.22f, a2 = a1 + (deathStyle == 2 ? 0.3f : 0.34f);
+                if (T >= a0 && an != null) sr.sprite = skin; // pose lemas
+                if (T < a0) { float q = T / a0; tilt = face * 10f * jolt * Mathf.Sin(q * 1.571f); sy = 1f + 0.05f * q; }
+                else if (T < a1)
+                {
+                    float q = Mathf.SmoothStep(0f, 1f, (T - a0) / (a1 - a0));
+                    tilt = face * 10f * jolt * (1f - q) + side * 14f * q; sy = 1f + 0.05f * (1f - q) - (deathStyle == 2 ? 0.4f : 0.12f) * q;
+                }
+                else if (T < a2)
+                {
+                    float q = (T - a1) / (a2 - a1), g = q * q;
+                    tilt = side * Mathf.Lerp(14f, deathAng, g); lay = g; sy = Mathf.Lerp(deathStyle == 2 ? 0.6f : 0.88f, 1f, q);
+                }
+                else
+                {
+                    if (!deathHit) { deathHit = true; FallImpact(side * deathAng); }
+                    float u = T - a2, e = Mathf.Exp(-u * 9f);
+                    tilt = side * (deathAng + 6f * e * Mathf.Sin(u * 26f)); lay = 1f - 0.1f * e * Mathf.Abs(Mathf.Sin(u * 18f));
+                    if (u > 0.4f) { tiltS = side * deathAng; Apply(tiltS, 1f, 1f); ToCorpse(); return; }
+                }
             }
             else
             {
@@ -568,7 +621,16 @@ namespace DeadZone
                     {
                         var cyc = moving ? an.walk : an.idle;
                         sr.sprite = cyc[(int)(animPh / (2f * Mathf.PI) * cyc.Length) % cyc.Length];
-                        if (moving && state == S.Chase) tilt = -face * (runner ? 8f : tank || bloater ? 2f : 3.5f);
+                        if (moving && state == S.Chase)
+                        {
+                            // condong sebanding laju + hentakan tiap langkah (2 langkah per siklus) + terhuyung acak khas zombie
+                            float pace = Mathf.Clamp01(spd / Mathf.Max(0.1f, def.speed));
+                            float lean = runner ? 9f : tank || bloater ? 2.5f : 4f, pulse = runner ? 2.6f : tank ? 1.6f : 2f;
+                            float stag = crawler ? 0f : (Mathf.PerlinNoise(Time.time * (runner ? 1.4f : 0.7f), gaitSeed) - 0.5f) * (runner ? 4f : tank ? 3f : 7f);
+                            tilt = -face * (lean * (0.5f + 0.5f * pace) + Mathf.Cos(2f * animPh) * pulse) + stag;
+                            sy = 1f - Mathf.Abs(Mathf.Cos(animPh)) * (tank ? 0.02f : 0.012f); // badan sedikit memendek saat kaki menapak
+                        }
+                        else if (!moving) tilt = (Mathf.PerlinNoise(Time.time * 0.5f, gaitSeed) - 0.5f) * 4f; // berdiri goyah
                     }
                 }
                 else if (moving)
@@ -584,17 +646,50 @@ namespace DeadZone
                 if (hurtAnimT > 0) tilt += face * (crawler ? 3f : 9f);
                 if (state == S.Emerge && exitDir == Vector2.zero) sy *= 0.4f + 0.6f * Mathf.Clamp01(1f - t / 0.5f);
             }
-            visual.localRotation = Quaternion.Euler(0, 0, tilt);
-            visual.localScale = new Vector3(2f - sy, sy, 1f);
+            // perpindahan antar-pose (jalan -> ancang-ancang -> serang) dihaluskan; roboh saat mati tetap langsung
+            tiltS = state == S.Dead ? tilt : Mathf.LerpAngle(tiltS, tilt, 1f - Mathf.Exp(-16f * dt));
+            Apply(tiltS, lay, sy);
             var off = state == S.Emerge && exitDir != Vector2.zero ? -exitDir * (exitIn * Mathf.SmoothStep(0f, 1f, t / ExitTime)) : Vector2.zero; // digambar dari balik pintu
             visual.localPosition = new Vector3(off.x, feetY + bob + off.y, 0);
+        }
+
+        // condong/roboh diputar pada sumbu hadap gambar; di kamera 3D sumbu z tanah = sumbu tegak (dulu bikin "berputar")
+        void Apply(float roll, float lay, float sy)
+        {
+            if (View.On) { visual.localRotation = Quaternion.identity; sr.transform.localRotation = Billboard.Pose(roll, lay); bb.roll = roll; bb.lay = lay; }
+            else { visual.localRotation = Quaternion.Euler(0, 0, roll); bb.roll = 0f; bb.lay = 0f; }
+            sr.transform.localScale = new Vector3(2f - sy, sy, 1f); // squash pada sumbu badan
+        }
+
+        // badan terseret sisa dorongan peluru / laju lari, berhenti di tembok
+        void Slide(float dt)
+        {
+            if (slideV.sqrMagnitude < 0.0004f) return;
+            var step = slideV * dt; Vector2 p = transform.position;
+            if (Physics2D.Raycast(p, step.normalized, step.magnitude + 0.25f, Layers.WallMask)) slideV = Vector2.zero;
+            else transform.position = p + step;
+            slideV *= Mathf.Exp(-(deathHit ? 9f : 4.5f) * dt);
+        }
+
+        // badan menghantam tanah: debu, genangan darah di bawah kepala/badan, suara jatuh
+        void FallImpact(float roll)
+        {
+            Vector2 p = (Vector2)transform.position + new Vector2(0f, feetY);
+            float len = sr.sprite ? sr.sprite.bounds.size.y : 1.4f, r = roll * Mathf.Deg2Rad;
+            var axis = new Vector2(-Mathf.Sin(r), Mathf.Cos(r)); // arah kepala saat rebah
+            FX.I.Dust(p + axis * len * 0.45f);
+            if (def.id == "tank") { FX.I.Dust(p + axis * len * 0.8f); CameraRig.I.Shake(0.1f, 0.2f); }
+            FX.I.BloodSplat(p + axis * len * 0.7f, true);
+            FX.I.BloodSplat(p + axis * len * 0.35f, false, 0.7f);
+            AudioManager.I.Play("sfx_body_fall", def.id == "tank" ? 0.9f : 0.55f, 0.12f, p, def.id == "tank" ? 0.7f : 1f);
         }
 
         void ToCorpse()
         {
             if (!this || !gameObject.activeSelf) return;
             corpsed = true;
-            var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? visual.eulerAngles.z : 0f, Order.Corpse, 1f, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
+            var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? tiltS : 0f, Order.Corpse, 1f, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
+            sr.transform.localScale = Vector3.one; bb.roll = 0f; bb.lay = 0f;
             corpse.flipX = sr.flipX;
             Pool();
         }

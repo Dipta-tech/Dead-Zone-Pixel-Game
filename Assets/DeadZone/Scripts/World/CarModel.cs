@@ -231,13 +231,15 @@ namespace DeadZone
         };
 
         // tulisan kotak-kotak di bidang datar: c = tengah, r = arah kanan pembaca, u = arah atas
+        // huruf yang tidak ada di font kecil ini digambar sebagai spasi (dulu KeyNotFoundException -> level gagal dibangun)
+        static string Glyph(char ch) => Font.TryGetValue(ch, out var g) ? g : Font[' '];
         internal static void Text(MB b, string s, Vector3 c, Vector3 r, Vector3 u, float px, Color col, float mat = 0f)
         {
-            int w = -1; foreach (char ch in s) w += Font[ch].IndexOf('/') + 1;
+            int w = -1; foreach (char ch in s) w += Glyph(ch).IndexOf('/') + 1;
             var o = c - r * (w * px * 0.5f) + u * (2.5f * px); var nor = Vector3.Cross(r, u); int f = b.v.Count, x = 0;
             foreach (char ch in s)
             {
-                var rows = Font[ch].Split('/');
+                var rows = Glyph(ch).Split('/');
                 for (int y = 0; y < 5; y++)
                     for (int i = 0; i < rows[y].Length; i++)
                     {

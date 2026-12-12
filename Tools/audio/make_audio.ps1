@@ -1,10 +1,13 @@
 # DEAD ZONE - generate ulang SFX & musik (asli dicadangkan di Tools/audio_original).
 # Jalankan: powershell -ExecutionPolicy Bypass -File Tools/audio/make_audio.ps1
 # Hanya suara isi ulang: tambahkan -Only reload
+# Hanya suara mati zombie (Deaths.cs): tambahkan -Only deaths
+# Hanya musik cutscene pembuka (IntroScore.cs): tambahkan -Only intro
+# Musik cutscene + boss + bertahan (BattleScore.cs): tambahkan -Only music
 param([string]$Only = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-Add-Type -Path (Join-Path $PSScriptRoot 'Synth.cs'), (Join-Path $PSScriptRoot 'Foley.cs')
+Add-Type -Path (Join-Path $PSScriptRoot 'Synth.cs'), (Join-Path $PSScriptRoot 'Foley.cs'), (Join-Path $PSScriptRoot 'IntroScore.cs'), (Join-Path $PSScriptRoot 'Deaths.cs'), (Join-Path $PSScriptRoot 'BattleScore.cs')
 $out = Join-Path $root 'Assets/DeadZone/Resources/Audio'
 $sr = [Synth]::SR
 
@@ -13,6 +16,16 @@ function W($name, $data) {
     [Synth]::Save($p, $data, $sr)
     Write-Host ('  ' + $name + '  ' + [Math]::Round($data.Length / $sr, 2) + ' s')
 }
+
+function Deaths {
+    for ($i = 1; $i -le 2; $i++) { W ('sfx_runner_death_' + $i) ([Synth]::RunnerDeath($i - 1)) }
+    W 'sfx_tank_death' ([Synth]::TankDeath())
+    W 'sfx_bloater_death' ([Synth]::BloaterDeath())
+    for ($i = 1; $i -le 3; $i++) { W ('sfx_body_fall_' + $i) ([Synth]::BodyFall($i - 1)) }
+}
+if ($Only -eq 'deaths') { Write-Host 'Suara mati zombie...'; Deaths; return }
+if ($Only -eq 'music') { Write-Host 'Musik cutscene, boss & bertahan...'; W 'mus_intro' ([Synth]::IntroScore()); W 'mus_boss' ([Synth]::BossTheme()); W 'mus_evac' ([Synth]::SurviveTheme()); return }
+if ($Only -eq 'intro') { Write-Host 'Musik cutscene pembuka...'; W 'mus_intro' ([Synth]::IntroScore()); return }
 
 Write-Host 'Isi ulang...'
 W 'sfx_reload_pistol' ([Synth]::ReloadPistol())
@@ -39,6 +52,7 @@ W 'sfx_crawler_hiss' ([Synth]::CrawlerHiss())
 W 'sfx_crawler_death' ([Synth]::CrawlerDeath())
 W 'sfx_bloater_groan' ([Synth]::BloaterGroan())
 W 'sfx_bloater_burst' ([Synth]::BloaterBurst())
+Deaths
 
 Write-Host 'Pemain...'
 for ($i = 1; $i -le 2; $i++) { W ('sfx_player_hurt_' + $i) ([Synth]::PlayerHurt($i - 1)) }
@@ -62,6 +76,6 @@ W 'sfx_lamp_buzz' ([Synth]::LampBuzz())
 W 'sfx_lamp_spark' ([Synth]::LampSpark())
 
 Write-Host 'Musik...'
-W 'mus_boss' ([Synth]::BossMusic())
-W 'mus_evac' ([Synth]::EvacMusic())
+W 'mus_boss' ([Synth]::BossTheme())   # BattleScore.cs (BossMusic/EvacMusic lama di Synth.cs tidak dipakai lagi)
+W 'mus_evac' ([Synth]::SurviveTheme())
 Write-Host 'Selesai.'

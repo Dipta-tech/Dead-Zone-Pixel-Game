@@ -86,6 +86,8 @@ namespace DeadZone
         void Update() => UpdateScale();
 
         // ---------------------------------------------------------- dasar
+        public void Blank() => NewScreen(); // layar kosong (cutscene pembuka menampilkan dunia game)
+
         RectTransform NewScreen(bool keepHud = false)
         {
             if (screen) Destroy(screen.gameObject);
@@ -278,7 +280,7 @@ namespace DeadZone
                 return im;
             }
             var glow = Art.Frame("glow", 0);
-            var goreSpr = Art.Image("v3/monsters/gore_green", 16f, new Vector2(0.5f, 0.5f));
+            var goreSpr = Art.Image("v3/monsters/gore_green", 64f, new Vector2(0.5f, 0.5f));
             var zs = new List<MenuZombie>();
             float[] lanes = { 110, 119, 129, 139, 149, 159 }, startX = { 262, 318, 290, 345, 274, 332 }; // menu langsung ramai saat dibuka
             for (int i = 0; i < lanes.Length; i++)
@@ -413,36 +415,68 @@ namespace DeadZone
         }
 
         // ------------------------------------------------------- settings
+        static int settingsTab;
         public void ShowSettings(Action onBack)
         {
             bool overHud = Game.I.State == GameState.Paused;
             var s = NewScreen(overHud);
             if (overHud) Dim(s, 0.7f);
-            else { MenuKit.Backdrop(s, "menu_night", new Color(0.30f, 0.26f, 0.30f), false); MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f)); }
+            else { MenuBack(s, new Color(0.30f, 0.26f, 0.30f), false); MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f)); }
             var f = overHud ? overFrame = OverFrame(s) : Frame(s);
-            MenuKit.Panel(f, 60, 20, 200, 140, 0.92f);
-            UIKit.Text(f, "SETTINGS", 60, 28, 200, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
-            float y = 52;
+            MenuKit.Panel(f, 50, 10, 220, 162, 0.92f);
+            UIKit.Text(f, "SETTINGS", 50, 15, 220, 16, UIKit.Amber, 2, TextAnchor.UpperCenter);
+            // tab: AUDIO / GRAFIS / LAINNYA
+            string[] tabs = { "AUDIO", "GRAFIS", "LAINNYA" };
+            for (int i = 0; i < tabs.Length; i++) { int k = i; UIKit.Button(f, tabs[i], 62 + i * 66, 33, 64, 12, () => { settingsTab = k; ShowSettings(onBack); }, true, settingsTab == i ? UIKit.Amber : UIKit.Grey); }
+            float y = 52, rowH = settingsTab == 1 ? 13f : 14f;
             void Volume(string label, Func<int> get, Action<int> set)
             {
-                UIKit.Text(f, label, 72, y + 3, 70, 8, UIKit.White);
-                UIKit.Button(f, "-", 150, y, 14, 12, () => { set(get() - 10); ShowSettings(onBack); });
-                UIKit.Text(f, get().ToString(), 166, y + 3, 28, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
-                UIKit.Button(f, "+", 196, y, 14, 12, () => { set(get() + 10); ShowSettings(onBack); });
-                y += 16;
+                UIKit.Text(f, label, 64, y + 3, 80, 8, UIKit.White);
+                UIKit.Button(f, "-", 156, y, 14, 12, () => { set(get() - 10); ShowSettings(onBack); });
+                UIKit.Text(f, get().ToString(), 172, y + 3, 40, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
+                UIKit.Button(f, "+", 214, y, 14, 12, () => { set(get() + 10); ShowSettings(onBack); });
+                y += rowH;
             }
             void Toggle(string label, Func<bool> get, Action<bool> set)
             {
-                UIKit.Text(f, label, 72, y + 3, 90, 8, UIKit.White);
-                UIKit.Button(f, get() ? "ON" : "OFF", 150, y, 60, 12, () => { set(!get()); ShowSettings(onBack); }, true, get() ? UIKit.Green : UIKit.Red);
-                y += 16;
+                UIKit.Text(f, label, 64, y + 3, 90, 8, UIKit.White);
+                UIKit.Button(f, get() ? "ON" : "OFF", 156, y, 72, 12, () => { set(!get()); ShowSettings(onBack); }, true, get() ? UIKit.Green : UIKit.Red);
+                y += rowH;
             }
-            Volume("MASTER", () => Settings.Master, v => Settings.Master = v);
-            Volume("MUSIC", () => Settings.Music, v => Settings.Music = v);
-            Volume("SFX", () => Settings.Sfx, v => Settings.Sfx = v);
-            Toggle("FULLSCREEN", () => Settings.Fullscreen, v => Settings.Fullscreen = v);
-            Toggle("SCREEN SHAKE", () => Settings.Shake, v => Settings.Shake = v);
-            UIKit.Button(f, "KEMBALI", 120, 140, 80, 14, onBack);
+            void Cycle(string label, Func<string> show, Action<int> step, Color? col = null)
+            {
+                UIKit.Text(f, label, 64, y + 3, 90, 8, UIKit.White);
+                UIKit.Button(f, "<", 156, y, 14, 12, () => { step(-1); ShowSettings(onBack); });
+                UIKit.Text(f, show(), 172, y + 3, 40, 8, col ?? UIKit.Amber, 1, TextAnchor.UpperCenter);
+                UIKit.Button(f, ">", 214, y, 14, 12, () => { step(1); ShowSettings(onBack); });
+                y += rowH;
+            }
+            if (settingsTab == 0)
+            {
+                Volume("MASTER", () => Settings.Master, v => Settings.Master = v);
+                Volume("MUSIC", () => Settings.Music, v => Settings.Music = v);
+                Volume("SFX", () => Settings.Sfx, v => Settings.Sfx = v);
+            }
+            else if (settingsTab == 1)
+            {
+                // memilih batas FPS mematikan VSync (VSync mengunci FPS ke refresh rate monitor)
+                Cycle("BATAS FPS", () => Settings.VSync ? "MONITOR" : Settings.FpsOpt[Settings.FpsIndex] < 0 ? "MAX" : Settings.FpsOpt[Settings.FpsIndex].ToString(),
+                      d => { if (Settings.VSync) Settings.VSync = false; else Settings.FpsIndex += d; }, Settings.VSync ? UIKit.Grey : (Color?)null);
+                Toggle("VSYNC", () => Settings.VSync, v => Settings.VSync = v);
+                Cycle("RESOLUSI 3D", () => Mathf.RoundToInt(Settings.ScaleOpt[Settings.ScaleIndex] * 100f) + "%", d => Settings.ScaleIndex += d);
+                Cycle("ANTI-ALIASING", () => Settings.AaOpt[Settings.AaIndex], d => Settings.AaIndex += d);
+                Volume("KECERAHAN", () => Settings.Brightness, v => Settings.Brightness = v);
+                Toggle("BLOOM (PENDAR)", () => Settings.Bloom, v => Settings.Bloom = v);
+                Toggle("EFEK FILM", () => Settings.FilmFx, v => Settings.FilmFx = v);
+                UIKit.Text(f, "FPS RENDAH? KECILKAN RESOLUSI 3D", 50, y + 3, 220, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
+            }
+            else
+            {
+                Toggle("FULLSCREEN", () => Settings.Fullscreen, v => Settings.Fullscreen = v);
+                Toggle("SCREEN SHAKE", () => Settings.Shake, v => Settings.Shake = v);
+                Toggle("TAMPILKAN FPS", () => Settings.ShowFps, v => Settings.ShowFps = v);
+            }
+            UIKit.Button(f, "KEMBALI", 120, 156, 80, 13, onBack);
             back = onBack;
         }
 

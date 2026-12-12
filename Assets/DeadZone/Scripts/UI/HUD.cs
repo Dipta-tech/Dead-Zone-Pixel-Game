@@ -213,7 +213,8 @@ namespace DeadZone
         }
 
         public void Banner(string s, Color c) { banner.Text = s; banner.color = c; bannerT = 1.6f; areaName = null; }
-        public void Warning() { if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
+        // tanda bahaya selalu berbunyi (sirene), dari mana pun dipanggil
+        public void Warning() { if (warnT < WarnTime - 1.2f) AudioManager.I?.Play("sfx_ambush_alarm", 0.9f, 0f); if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
         // nama area setelah melewati gerbang; kalau berbarengan dengan WARNING / banner lain, ditampilkan sesudahnya
         string areaName, areaNext;
         public void Area(string s) { areaNext = s; }

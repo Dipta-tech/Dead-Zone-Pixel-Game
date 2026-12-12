@@ -13,6 +13,8 @@ namespace DeadZone
         static SoldierLook Tan(string n) { return new SoldierLook { name = n, w = 115, h = 212, foot = 57, ppu = 140, nearX = 27, nearY = 54, farX = 91, farY = 57, hipX = 58, hipY = 108, neckX = 64, neckY = 42, upper = 31.8f, fore = 26f, armK = 1f }; }
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
+        // cutscene pembuka: pemain berkemeja putih, dasi & celana hitam (Tools/art/make_cutscene.ps1 -only rig)
+        public static readonly SoldierLook Exec = new SoldierLook { name = "exec", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // 0 RAKA (pistol), 1 DIMAS (shotgun), 2 YOGA (rifle), 3 BAYU (sniper), 4 COMMANDER GAZZ (M60, Tools/art/make_rambo.ps1)
         public static readonly SoldierLook[] Survivors = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3"), Tan("surv_4") };
     }
@@ -58,6 +60,7 @@ namespace DeadZone
         public float toss = -1f;     // 0..1 lempar granat
         public float wave;           // 0..1 melambai minta tolong
         public float hurt;           // 1 -> 0
+        public bool unarmed;         // tanpa senjata (tokoh cutscene): lengan berayun saat lari, ready = pisau di tangan
 
         // ---- keluaran
         public P torso, head, farU, farF, farH, gun, mag, nearU, nearF, nearH;
@@ -182,14 +185,50 @@ namespace DeadZone
             farH.x = hxL; farH.y = hyL; farH.a = hA; farH.s = 1;
 
             float nSx, nSy; OnTorso(k, k.nearX, k.nearY, out nSx, out nSy);
+            if (unarmed) Empty(k, nSx, nSy, farSx, farSy, reach);
             Arm(k, nSx, nSy, ref nearU, ref nearF, ref nearH, -1f);
             Arm(k, farSx, farSy, ref farU, ref farF, ref farH, toss >= 0 || wave > 0.3f ? 1f : -1f);
+            if (unarmed) RunArms(k, nSx, nSy, farSx, farSy, walk, Sm(0.8f, 1.3f, move)); // lari penuh sudah di laju ~1,3x jalan
             if (rear) // dari belakang: kedua siku turun di sisi badan, lengan bawah tertutup punggung
             {
                 Elbow(k, ref nearU, ref nearF, nearH, -112f, 1f);
                 Elbow(k, ref farU, ref farF, farH, -62f, Sm(52f, 78f, aim));
             }
         }
+
+        // Tangan kosong. Pisau (ready = 1): tangan dekat memegang pisau rendah di depan, tangan jauh melindungi dada (IK).
+        // Selain itu (ready = 0) lengan digerakkan langsung dari bahu seperti orang berlari sungguhan: lengan atas berayun
+        // maju-mundur berlawanan, siku menekuk makin dalam saat lari (sampai ~95 derajat), lengan bawah selalu ke depan.
+        void Empty(SoldierLook k, float nSx, float nSy, float fSx, float fSy, float reach)
+        {
+            float kA = Cl(aim, -30f, 20f) * 0.4f - 22f;
+            nearH.x = nSx + Cos(kA * D2R) * reach * 0.86f; nearH.y = nSy + Sin(kA * D2R) * reach * 0.86f; nearH.a = kA + 12f; nearH.s = 1;
+            farH.x = fSx + Cos(18f * D2R) * reach * 0.55f; farH.y = fSy + Sin(18f * D2R) * reach * 0.55f; farH.a = 60f; farH.s = 1;
+        }
+
+        void RunArms(SoldierLook k, float nSx, float nSy, float fSx, float fSy, float walk, float run)
+        {
+            float t = 1f - ready; // 1 = lengan bebas, 0 = pose pisau
+            if (t > 0f)
+            {
+                float s = Sin(phase), br = (1 - walk) * Sin(time * 2.1f) * 1.2f;
+                float amp = walk * (20f + 34f * run), bend = 9f + walk * (22f + 70f * run), bas = -90f + torso.a * 0.6f - walk * (3f + 6f * run);
+                FK(k, nSx, nSy, bas + br + amp * s, bend + walk * 8f * Math.Max(0f, s), t, ref nearU, ref nearF, ref nearH);
+                FK(k, fSx, fSy, bas - br - amp * s, bend + walk * 8f * Math.Max(0f, -s), t, ref farU, ref farF, ref farH);
+            }
+            gun.x = nearH.x; gun.y = nearH.y; gun.a = nearH.a; behind = false; magOn = false; // pisau di GunMount ikut tangan
+        }
+
+        // lengan dari sudut: bahu -> siku (upperDeg), siku menekuk ke depan sebesar bend; dicampur ke pose yang ada sebesar t
+        static void FK(SoldierLook k, float sx, float sy, float upperDeg, float bend, float t, ref P u, ref P f, ref P h)
+        {
+            float l1 = k.upper / k.ppu * k.armK, l2 = k.fore / k.ppu * k.armK + 0.045f, fa = upperDeg + bend;
+            float ex = sx + Cos(upperDeg * D2R) * l1, ey = sy + Sin(upperDeg * D2R) * l1, hx = ex + Cos(fa * D2R) * l2, hy = ey + Sin(fa * D2R) * l2;
+            u.x = L(u.x, sx, t); u.y = L(u.y, sy, t); u.a = LA(u.a, upperDeg, t); u.s = L(u.s, 1f, t);
+            f.x = L(f.x, ex, t); f.y = L(f.y, ey, t); f.a = LA(f.a, fa, t); f.s = L(f.s, 1f, t);
+            h.x = L(h.x, hx, t); h.y = L(h.y, hy, t); h.a = LA(h.a, fa + 8f, t); h.s = 1;
+        }
+        static float LA(float a, float b, float t) { float d = b - a; while (d > 180f) d -= 360f; while (d < -180f) d += 360f; return a + d * t; }
 
         static void Elbow(SoldierLook k, ref P u, ref P f, P hand, float deg, float t)
         {

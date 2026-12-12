@@ -107,7 +107,7 @@ namespace DeadZone
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
         public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
-        public const int TollRushBurst = 32, TollRushAlive = 50, TollRushTotal = 120; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
+        public const int TollRushBurst = 50, TollRushAlive = 64, TollRushWave = 28; public const float TollRushFrenzy = 1.35f, TollRushWaveEvery = 22f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
         public const float AmbushMul = 2.4f;                   // pengali jumlah zombie penyergapan
 
         public const int MassacreBurst = 22, MassacreAlive = 32, MassacreTotal = 100; // gerombolan zona pembantaian (MassacreModel.cs)
@@ -142,8 +142,8 @@ namespace DeadZone
         public const float BossChargeWind = 0.9f, BossChargeWind2 = 0.6f, BossChargeMax = 18f, BossChargeReach = 0.65f, BossChargeDmg = 35f, BossChargePush = 3f, BossStun = 1.0f, BossChargeRecover = 0.8f;
         public const float BossSlamDmg = 45f, BossSlamRadius = 6.2f, BossSlamWind = 1.25f, BossSlamPush = 2.5f, BossSlamRecover = 0.8f;
         public const float BossIntro = 2.0f, BossPhaseTime = 1.5f, BossP3Speed = 1.25f;
-        public const float BossSummonEvery = 14f, BossSummonEveryP3 = 9f; // panggil pasukan berkala di fase 2-3
-        public const float BossSummonMul = 1.6f; // jumlah pasukan saat ganti fase x1,6
+        public const float BossSummonEvery = 12f, BossSummonEveryP3 = 8f; // panggil pasukan berkala di fase 2-3
+        public const float BossSummonMul = 2.1f; // jumlah pasukan saat ganti fase x2,1
         // serangan tambahan (Actors/BossAttacks.cs)
         public const float BossSpitRadius = 2.5f, BossSpitDmg = 22f, BossPoolDmg = 6f, BossPoolLife = 5f;         // muntahan asam + genangan
         public const float BossTentRadius = 2.4f, BossTentDmg = 24f, BossTentDelay = 0.85f;                       // tentakel mengejar dari tanah
@@ -157,7 +157,7 @@ namespace DeadZone
         public const float PickupHealth = 30, PickupArmor = 20, PickupBigHealth = 60; public const int PickupShotgun = 6, PickupRifle = 30;
         public const int LootBase = 30, LootPerMission = 5; // item acak yang disebar di peta per misi
         public const float LootMinDistStart = 5f, LootSpacing = 3f;
-        public const int EnemyCap = 72, AmbushAlive = 18, DecalCap = 200;
+        public const int EnemyCap = 84, AmbushAlive = 18, DecalCap = 200;
         public const float SpawnInterval = 0.4f, SpawnMinDist = 2.5f, FlowInterval = 0.25f, AmbushDelay = 1.0f;
 
         // -------------------------------------------------------- ekonomi

@@ -63,22 +63,28 @@ public static partial class Synth
         for (int i = 0; i < n; i++)
         {
             double t = i / (double)n; if (i >= next) { next = i + U(0.012, 0.045) * SR; tgt = Math.Pow(rng.NextDouble(), 1.6); }
-            a += (tgt - a) * 0.0022; Put(o, s + i, l2.Tick(l.Tick(h.Tick(Rn()))) * a * gain * 2.2 * Math.Sin(Math.PI * Math.Min(1, t * 1.02)));
+            a += (tgt - a) * 0.0022; Put(o, s + i, l2.Tick(l.Tick(h.Tick(Rn()))) * a * gain * 1.0 * Math.Sin(Math.PI * Math.Min(1, t * 1.02)));
         }
     }
     // peluru / magasin bergemerincing di kantong
     static void Rattle(float[] o, double at, double dur, double gain, int n)
-    { for (int i = 0; i < n; i++) { double t = at + dur * (i + rng.NextDouble()) / n, g = gain * U(0.3, 1); Tick(o, t, g * 0.5, 1200, 7000, 0.0013); Ring(o, t, g * 0.6, 1300, 5600, 6, 0.012); } }
+    { for (int i = 0; i < n; i++) { double t = at + dur * (i + rng.NextDouble()) / n, g = gain * 0.65 * U(0.3, 1); Tick(o, t, g * 0.5, 1200, 7000, 0.0013); Ring(o, t, g * 0.6, 1300, 5600, 6, 0.012); } }
 
     // ---- gerakan jadi
+    // Gaya shooter kompetitif: tiap gerakan punya "hentakan" yang jelas (klik pelepas tajam, magasin masuk "CHUNK" berat,
+    // baut menutup keras), kain & gemerincing dikecilkan, dan ruangnya kering supaya terdengar dekat dan padat.
     static void MagOut(float[] o, double at, double g, double size)
     {
-        Click(o, at - 0.035, 0.75 * g, 1.0); Slide(o, at - 0.012, 0.085, 900 / size, 2100 / size, 0.75 * g, 0.7); Clack(o, at, 0.45 * g, 0.75 * size, 0.9); Ring(o, at + 0.02, 0.2 * g, 2400, 5200, 7, 0.03);
+        Click(o, at - 0.04, 1.0 * g, 1.15); Tick(o, at - 0.04, 0.5 * g, 2500, 11000, 0.0012); // tombol pelepas: "tik" tajam
+        Slide(o, at - 0.016, 0.075, 900 / size, 2300 / size, 0.85 * g, 0.65); Clack(o, at, 0.75 * g, 0.75 * size, 1.0);
+        Thud(o, at, 0.35 * g, 190 / size, 0.02); Ring(o, at + 0.02, 0.22 * g, 2400, 5600, 7, 0.03);
     }
     static void MagIn(float[] o, double at, double g, double size)
     {
-        Tick(o, at - 0.095, 0.4 * g, 600, 5000, 0.003); Ring(o, at - 0.095, 0.25 * g, 700, 3000, 8, 0.012); // bibir magasin menyentuh lubang
-        Slide(o, at - 0.085, 0.085, 1900 / size, 800 / size, 0.85 * g, 0.75); Clack(o, at, 1.0 * g, size, 1.0); Click(o, at + 0.004, 0.6 * g, 1.1);
+        Tick(o, at - 0.1, 0.5 * g, 600, 6000, 0.003); Ring(o, at - 0.1, 0.3 * g, 700, 3200, 8, 0.012); // bibir magasin menyentuh lubang
+        Slide(o, at - 0.09, 0.09, 1900 / size, 750 / size, 0.9 * g, 0.75);
+        Clack(o, at, 1.45 * g, size, 1.05); Thud(o, at, 0.85 * g, 115 / size, 0.032); Tick(o, at, 0.6 * g, 150, 1200, 0.012); // "CHUNK"
+        Click(o, at + 0.012, 0.9 * g, 1.25); // pengunci magasin menggigit
     }
     static void Slap(float[] o, double at, double g) { Tick(o, at, 0.8 * g, 200, 1500, 0.007); Thud(o, at, 0.6 * g, 170, 0.018); Ring(o, at, 0.3 * g, 600, 2600, 8, 0.016); }
     // tuas/baut ditarik lalu dilepas: kunci terbuka, gesek mundur + pegas, hentak di belakang, lalu menutup keras
@@ -86,7 +92,8 @@ public static partial class Synth
     {
         Click(o, back - 0.075, 0.5 * g, 0.9); Slide(o, back - 0.07, 0.07, 1100 / size, 2500 / size, 0.85 * g, 0.6); Ring(o, back - 0.05, 0.10 * g, 2600, 6200, 10, 0.06);
         Clack(o, back, 0.7 * g, 0.85 * size, bright); Slide(o, fwd - 0.03, 0.03, 2600 / size, 1300 / size, 0.6 * g, 0.4);
-        Clack(o, fwd, 1.15 * g, size, 1.1 * bright); Ring(o, fwd, 0.16 * g, 2800, 7000, 10, 0.07); // pegas masih bergetar
+        Clack(o, fwd, 1.5 * g, size, 1.15 * bright); Thud(o, fwd, 0.6 * g, 140 / size, 0.026); Tick(o, fwd, 0.45 * g, 3000, 12000, 0.0015);
+        Ring(o, fwd, 0.18 * g, 2800, 7400, 10, 0.07); // pegas masih bergetar
     }
 
     static float[] Finish(float[] o, double drive)
@@ -94,7 +101,10 @@ public static partial class Synth
         // kompresor cepat supaya detail pelan tetap terdengar di tengah musik, lalu saturasi lembut
         Normalize(o, 1f); double env = 0; for (int i = 0; i < o.Length; i++) { double a = Math.Abs(o[i]); env = a > env ? env + (a - env) * 0.25 : env * 0.9996; o[i] = (float)(o[i] / Math.Pow(0.08 + env, 0.45)); }
         Normalize(o, 1f); for (int i = 0; i < o.Length; i++) o[i] = (float)Tanh(o[i] * drive);
-        o = Reverb(Pad(o, 0.14), 0.09, 0.45, SR); Fade(o, 0.001, 0.08); return o;
+        // kehadiran: frekuensi 2,5 kHz ke atas ditambah sedikit supaya klik logam terdengar renyah di tengah tembakan
+        var hp = new HP(); hp.Set(2500, SR); for (int i = 0; i < o.Length; i++) o[i] += (float)(hp.Tick(o[i]) * 0.35);
+        Normalize(o, 0.98f);
+        o = Reverb(Pad(o, 0.12), 0.06, 0.3, SR); Fade(o, 0.001, 0.08); return o;
     }
     static float[] Track(double dur, int seed) { Seed(seed); return new float[(int)(dur * SR)]; }
 

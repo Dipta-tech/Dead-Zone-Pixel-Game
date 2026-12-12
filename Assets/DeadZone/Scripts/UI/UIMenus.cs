@@ -26,6 +26,22 @@ namespace DeadZone
         public void ShowMainMenu()
         {
             var s = NewScreen();
+            MenuWorld.Show(); // latar 3D: kota Chapter 1 di belakang menu
+            if (MenuWorld.Live) MenuFx.Add(s, 26, EmberCol, 0f, MistCol);
+            else MainMenuPainted(s);
+
+            // sisi kiri digelapkan supaya menu terbaca
+            var shade = MenuKit.Cover(s, MenuKit.FadeRight, new Color(0.012f, 0.008f, 0.014f, 0.94f)).rectTransform;
+            shade.anchorMax = new Vector2(0.62f, 1f);
+            var flicker = UIKit.Stretch(s, "Flicker").gameObject.AddComponent<Image>();
+            flicker.color = new Color(0, 0, 0, 0); flicker.raycastTarget = false;
+            StartCoroutine(Flicker(flicker));
+            MainMenuButtons(s);
+        }
+
+        // cadangan bila latar 3D gagal dibangun: lukisan malam + tentara 2D
+        void MainMenuPainted(RectTransform s)
+        {
             var bg = MenuKit.Backdrop(s, "menu_night", Color.white, false).rectTransform;
             // api di dua bangkai mobil (titiknya sama dengan Tools/art/MenuScenes.cs, piksel / 6)
             foreach (var p in new[] { new Vector3(291, 99, 1.5f), new Vector3(281, 101, 1.0f), new Vector3(135, 99, 1.15f), new Vector3(128, 101, 0.75f) })
@@ -37,23 +53,19 @@ namespace DeadZone
             StartCoroutine(MenuScene(Frame(s)));
             var fx = MenuFx.Add(s, 34, EmberCol, 0.34f, MistCol);
             fx.Beams(bg, new Vector2(164, 53.6f), new Vector2(300, 53.6f));
+        }
 
-            // sisi kiri digelapkan supaya menu terbaca
-            var shade = MenuKit.Cover(s, MenuKit.FadeRight, new Color(0.012f, 0.008f, 0.014f, 0.94f)).rectTransform;
-            shade.anchorMax = new Vector2(0.62f, 1f);
-            var flicker = UIKit.Stretch(s, "Flicker").gameObject.AddComponent<Image>();
-            flicker.color = new Color(0, 0, 0, 0); flicker.raycastTarget = false;
-            StartCoroutine(Flicker(flicker));
-
+        void MainMenuButtons(RectTransform s)
+        {
             var f = Frame(s);
-            MenuIntro.On(Logo(f, 5, 16, 112), 0.15f, new Vector2(0, 6), 1.12f, 0.7f);
+            MenuIntro.On(Logo(f, 3, 6, 152), 0.15f, new Vector2(0, 6), 1.12f, 0.7f); // logo & tombol diperbesar
             bool save = RunState.HasSave();
-            float y = 84; int i = 0;
+            float y = 86; int i = 0;
             void Item(string label, Action act, bool main = false, bool dim = false)
             {
-                var b = MenuKit.Btn(f, label, 13, y, 82, 10f, act, main, true, false, 0.75f);
+                var b = MenuKit.Btn(f, label, 12, y, 108, 13f, act, main, true, false, 1.0f);
                 if (dim) { var m = b.GetComponent<MenuEntry>(); m.normal = UIKit.Grey; }
-                MenuIntro.On(b, 0.55f + 0.07f * i++, new Vector2(-20, 0)); y += 11.8f;
+                MenuIntro.On(b, 0.55f + 0.07f * i++, new Vector2(-20, 0)); y += 15f;
             }
             Item("NEW GAME", ShowChapterSelect, true);
             Item("CONTINUE", Game.I.Continue, false, !save);
@@ -64,12 +76,20 @@ namespace DeadZone
             StartCoroutine(FromBlack(s, 0.9f));
         }
 
+        // latar layar menu lain: kota 3D yang diredupkan bila ada, kalau tidak lukisan malam
+        static void MenuBack(RectTransform s, Color tint, bool blur)
+        {
+            if (!MenuWorld.Live) { MenuKit.Backdrop(s, "menu_night", tint, blur); return; }
+            var im = UIKit.Stretch(s, "WorldDim").gameObject.AddComponent<Image>();
+            im.color = new Color(0.01f, 0.008f, 0.012f, 1f - tint.r * 1.2f); im.raycastTarget = false;
+        }
+
         // ------------------------------------------------------------ pilih chapter
         // Chapter 1 bisa dimainkan; chapter 2-5 terkunci (gembok + SEGERA HADIR).
         void ShowChapterSelect()
         {
             var s = NewScreen();
-            MenuKit.Backdrop(s, "menu_night", new Color(0.34f, 0.30f, 0.34f), true);
+            MenuBack(s, new Color(0.34f, 0.30f, 0.34f), true);
             MenuFx.Add(s, 16, EmberCol, 0.22f, MistCol);
             MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f));
             var f = Frame(s);
@@ -112,7 +132,7 @@ namespace DeadZone
         void ShowCredits()
         {
             var s = NewScreen();
-            MenuKit.Backdrop(s, "menu_night", new Color(0.30f, 0.26f, 0.30f), true);
+            MenuBack(s, new Color(0.30f, 0.26f, 0.30f), true);
             MenuFx.Add(s, 16, EmberCol, 0.22f, MistCol);
             MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f));
             var f = Frame(s);

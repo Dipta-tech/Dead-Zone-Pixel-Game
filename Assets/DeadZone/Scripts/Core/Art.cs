@@ -118,6 +118,9 @@ namespace DeadZone
         // Latar kota HD (Tools/art/CityHD.cs): gambar 4x lebih detail + gutter HdGutter px di tiap sisi frame,
         // difilter halus (trilinear + mipmap). PPU & footPx tetap ditulis dalam "piksel lama" (32 per unit).
         public const int HdScale = 4, HdGutter = 8;
+        // Gambar non-HD setinggi ini atau kurang = pixel art lama (filter Point supaya tajam). Yang lebih besar (asap, ledakan,
+        // asam, tentakel boss, heli) memakai filter halus: dulu ikut dipaksa Point sehingga tepinya bergerigi seperti piksel.
+        const int LegacyPx = 64;
         public static bool IsHd(string name) => name.StartsWith("v3/city/");
 
         public static Sprite[] Strip(string name, float ppu, int footPx)
@@ -131,7 +134,7 @@ namespace DeadZone
             {
                 int g = hd ? HdGutter : 0;
                 if (hd) { ppu *= HdScale; footPx *= HdScale; }
-                else tex.filterMode = FilterMode.Point;
+                else if (tex.height <= LegacyPx) tex.filterMode = FilterMode.Point; // hanya pixel art lama yang kecil
                 int cell = tex.height, s = cell - 2 * g, n = Mathf.Max(1, tex.width / cell);
                 res = new Sprite[n];
                 var pivot = new Vector2(0.5f, footPx / (float)s);
@@ -166,7 +169,7 @@ namespace DeadZone
             if (tex)
             {
                 int g = hd ? HdGutter : 0;
-                if (hd) ppu *= HdScale; else tex.filterMode = FilterMode.Point;
+                if (hd) ppu *= HdScale; else if (tex.height <= LegacyPx) tex.filterMode = FilterMode.Point;
                 s = Sprite.Create(tex, new Rect(g, g, tex.width - 2 * g, tex.height - 2 * g), pivot, ppu, 0, SpriteMeshType.FullRect);
                 s.name = name;
                 if (hd) hdSprites[s] = HdScale;
