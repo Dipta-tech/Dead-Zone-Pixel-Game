@@ -14,10 +14,9 @@ namespace DeadZone
     {
         static readonly Vector2[] Towers = { new Vector2(40.6f, 5.9f), new Vector2(40.4f, 16.4f) }; // (u, v) seperti benda lain
         // Commander Gazz berjaga di tengah gerbang, sedikit maju ke arah jalan tol
-        public static Vector2 GatePost(Level lv) => O(lv) + new Vector2(45.3f, 12f);
-        // tanggul karung pasir pendek setinggi dada tepat di depan Commander; celah kiri-kanan (~1,4) tetap jadi jalan masuk camp
-        static readonly Vector3 GateCover = new Vector3(46.5f, 12f, 92f);
-        static readonly Vector2 Turret = new Vector2(48.6f, 12f); // turret MG di depan tanggul, celah ~1,6 di kiri-kanannya
+        // Commander Gazz memegang turret MG di depan gerbang: berdiri tepat di belakang pegangan senapan, di dalam karung pasir U
+        public static Vector2 GatePost(Level lv) => O(lv) + Turret + new Vector2(-0.62f, 0f);
+        static readonly Vector2 Turret = new Vector2(48.6f, 12f); // turret MG di depan gerbang, celah ~1,6 di kiri-kanannya
         const float DeckH = 3.2f;
 
         // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
@@ -60,7 +59,6 @@ namespace DeadZone
         {
             var o = O(lv);
             foreach (var t in Towers) Lock(lv, o + t, 1.3f, 1.3f);
-            Lock(lv, o + (Vector2)GateCover, 0.2f, 0.6f);
             Lock(lv, o + Turret + new Vector2(0.2f, 0f), 0.8f, 0.9f);
         }
         static void Lock(Level lv, Vector2 c, float rx, float ry)
@@ -72,8 +70,6 @@ namespace DeadZone
 
         static void BuildTowers(Transform root, Vector2 o)
         {
-            Solid(Put(root, "Sandbags", Bags(3, 3), o + (Vector2)GateCover, GateCover.z), new Vector2(1.5f, 0.4f), Layers.Fence);
-            Put(root, "Sandbags", Bags(2, 2), o + (Vector2)GateCover + new Vector2(0.4f, -0.1f), 98f); // karung yang merosot di kaki tanggul (sisi luar)
             for (int i = 0; i < Towers.Length; i++)
             {
                 var p = o + Towers[i];
@@ -90,7 +86,8 @@ namespace DeadZone
             // turret di depan gerbang (di depan tanggul Commander): senapan mesin berat di atas tripod, karung pasir berbentuk U
             {
                 var p = o + Turret;
-                var t = Put(root, "GateTurret", TurretBase(), p); Solid(t, new Vector2(1.9f, 2.3f), Layers.Fence);
+                var t = Put(root, "GateTurret", TurretBase(), p); Solid(t, new Vector2(0.4f, 2.3f), Layers.Fence, new Vector2(0.95f, 0f)); // dinding depan
+                foreach (int s in new[] { -1, 1 }) { var sc = t.gameObject.AddComponent<BoxCollider2D>(); sc.size = new Vector2(1.2f, 0.4f); sc.offset = new Vector2(0.25f, s * 1.08f); } // dinding samping; bagian dalam kosong untuk Commander
                 var g = new GameObject("Gun").transform; g.SetParent(t, false);
                 CarModel.Part(g, "model", GateGun(), CarModel.Mat, Order.Wall + 2);
                 CarModel.Part(g, "shadow", GateGun(), CarModel.ShadowMat, Order.Blood + 1);
@@ -201,19 +198,23 @@ namespace DeadZone
     public class GunTower : MonoBehaviour
     {
         public static readonly List<GunTower> All = new List<GunTower>();
-        public static void ResetStatics() => All.Clear();
+        public static void ResetStatics() { All.Clear(); Manned = null; }
         // Commander bergabung: semua menara mulai menembak
-        public static void Arm() { foreach (var t in All) if (t) t.armed = !t.preRecruit; } // turret gerbang justru berhenti
+        public static void Arm() { foreach (var t in All) if (t && !t.preRecruit) t.armed = true; }
+        // turret gerbang yang dipegang Commander (null bila tidak ada)
+        public static GunTower Manned;
+        public float Yaw => yaw; public bool HasTarget => target;
 
         public Transform gun; public Light2D beacon; public float idleYaw, muzzleH = 4.43f;
         const float Range = 25f, Rate = 9.5f, Dmg = 30f;
-        public bool preRecruit; // turret gerbang: aktif sejak awal, berhenti menembak saat Commander bergabung
+        public bool preRecruit; // turret gerbang: hanya menembak selama Commander memegangnya (sebelum direkrut); sesudahnya diam & tidak bergerak
         bool armed; float yaw, recoil, scanT, cd, pauseT, sweep; int burst = 10; Enemy target;
         readonly List<RaycastHit2D> hits = new List<RaycastHit2D>();
 
-        void Start() { if (preRecruit) armed = true; }
+        Light2D beam;
+        void Start() { if (preRecruit) { Manned = this; beam = gun ? gun.GetComponentInChildren<Light2D>() : null; } }
         void OnEnable() { if (!All.Contains(this)) All.Add(this); yaw = idleYaw; sweep = Random.value * 10f; }
-        void OnDestroy() => All.Remove(this);
+        void OnDestroy() { All.Remove(this); if (Manned == this) Manned = null; }
 
         static Vector2 Dir(float deg) => new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));
 
@@ -221,6 +222,11 @@ namespace DeadZone
         {
             if (!gun || Game.I == null || Game.I.State != GameState.Playing) return;
             float dt = Time.deltaTime; Vector2 p = transform.position;
+            if (preRecruit)
+            {
+                armed = Survivor.CommanderManning; if (beam) beam.enabled = armed;
+                if (!armed) { target = null; return; } // tanpa Commander: senapan diam di arah terakhir, tidak menembak
+            }
             if (beacon) beacon.intensity = Mathf.Repeat(Time.time + idleYaw, 1.2f) < 0.15f ? 1.4f : 0.15f; // lampu suar berkedip
             scanT -= dt;
             if (armed && scanT <= 0f) { scanT = 0.2f; target = Pick(p); }

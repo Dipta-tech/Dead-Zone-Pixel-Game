@@ -565,3 +565,9 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   tripod dalam karung pasir berbentuk U, di depan tanggul Commander (celah ~1,6 unit di kiri-kanannya). Menembaki zombie yang
   menyerbu SEBELUM Commander direkrut; begitu Commander bergabung turret ini berhenti menembak (hanya menyapu pelan),
   sementara dua menara MG justru mulai menembak.
+- **Commander memegang turret MG** (`Survivor.manning`, `GunTower.Manned`): Commander Gazz kini berdiri tepat di belakang
+  pegangan turret MG di depan gerbang (di dalam karung pasir U; collider turret dipecah jadi dinding depan & samping supaya
+  bagian dalamnya kosong), membidik searah laras dan melambai ke pemain bila MG tidak punya sasaran. Turret hanya menembak
+  selama Commander memegangnya; setelah Commander direkrut & ikut pemain, MG diam di arah terakhir (tidak menembak, tidak
+  menyapu, lampu sorot mati). Tanggul karung pasir lama di belakangnya (`GateCover`) dihapus karena kini Commander berlindung
+  di balik karung pasir turret.

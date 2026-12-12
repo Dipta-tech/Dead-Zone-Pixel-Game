@@ -105,6 +105,9 @@ namespace DeadZone
 
         // ---- prajurit M60: bertahan di pos sampai pemain datang
         bool Holding => kind == Sergeant && !following;
+        // Commander masih berjaga memegang turret MG gerbang (GunTower.Manned)
+        public static bool CommanderManning { get { foreach (var s in All) if (s && s.kind == Sergeant && !s.following && s.gameObject.activeInHierarchy) return true; return false; } }
+        bool manning;
         void Join()
         {
             following = true; mark.enabled = false; greetT = 1.4f; AudioManager.I.Play("sfx_area_clear");
@@ -160,6 +163,16 @@ namespace DeadZone
                 target = null; aimedT = 0f; Pose(dt, rb.linearVelocity, false); return;
             }
 
+            // memegang turret MG: tidak menembak senapannya sendiri, membidik searah laras MG; melambai bila MG tidak ada sasaran
+            var mg = GunTower.Manned; manning = Holding && mg;
+            if (manning)
+            {
+                float a = mg.Yaw * Mathf.Deg2Rad; aimDir = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); aimPoint = (Vector2)mg.transform.position + aimDir * 6f;
+                bool wave = !mg.HasTarget && !pl.Dead && Vector2.Distance(pos, pp) < 11f; target = null;
+                waveV = Mathf.MoveTowards(waveV, wave ? 1f : 0f, dt * 4f);
+                if (wave && waveV > 0.5f && Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f);
+                Pose(dt, Vector2.zero, !wave); return;
+            }
             // cari target tiap 0.15 dtk
             scanT -= dt;
             if (scanT <= 0) { scanT = 0.15f; Acquire(pos); }
@@ -210,7 +223,7 @@ namespace DeadZone
         {
             if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
             rig.motion.aiming = aiming;
-            rig.Tick(dt, aiming && target != null ? aimPoint : rig.GunPivot + new Vector2(rig.Left ? -5f : 5f, 0f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
+            rig.Tick(dt, aiming && (target != null || manning) ? aimPoint : rig.GunPivot + new Vector2(rig.Left ? -5f : 5f, 0f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
             if (torch) Torch(dt);
         }
 
