@@ -524,6 +524,10 @@ public static class ZombieSDF
                 l.Add(new ZSpec { name = "kakek", style = 1, skin = sc, eye = sc, top = "tee", pat = 1, topC = I(112, 128, 112), top2 = I(188, 184, 168), pants = I(84, 76, 68), hair = "short", hairC = I(186, 182, 176), fat = 0.16, blood = 0.7, raw = 0 });
                 l.Add(new ZSpec { name = "perawat", style = 2, fem = true, skin = sb, eye = sb, top = "coat", topC = I(208, 214, 212), top2 = I(110, 160, 168), pants = I(104, 150, 158), hair = "pony", hairC = I(28, 22, 22), blood = 0.9, raw = 0 });
                 l.Add(new ZSpec { name = "kurir paket", style = 3, skin = sb, eye = sb, top = "tee", topC = I(196, 84, 40), pants = I(48, 50, 58), bottom = "cargo", hair = "cap", top2 = I(196, 84, 40), hairC = I(24, 20, 20), blood = 0.75, raw = 0 });
+                // korban_8: komandan pos yang gugur (pemilik kartu akses LV 2), seragam loreng gurun seperti Commander Gazz
+                l.Add(new ZSpec { name = "komandan gugur", style = 1, skin = sa, eye = sa, top = "armor", pat = 3, topC = I(150, 130, 94), top2 = I(128, 110, 78), bottom = "cargo", pants = I(140, 122, 90), hair = "cap", hairC = I(30, 24, 20), pack = true, shoe = I(58, 46, 34), blood = 1.0, raw = 0, bulk = 1.08 });
+                // korban_9: polisi yang sedang dimakan zombie di samping kartu akses LV 1 (rusuk terbuka, lengan terkoyak)
+                l.Add(new ZSpec { name = "polisi dimakan", style = 2, skin = sb, eye = sb, top = "armor", topC = I(44, 56, 84), top2 = I(36, 44, 66), bottom = "cargo", pants = I(36, 42, 58), hair = "cap", hairC = I(30, 24, 20), blood = 1.0, raw = 0, ribs = true, stump = 0 });
                 break;
             case "runner":
                 l.Add(new ZSpec { name = "atlet", style = 1, skin = Green, top = "tank", topC = I(168, 60, 40), bottom = "shorts", pants = I(44, 48, 62), hair = "short", raw = 0.35, arm = 0.92 });

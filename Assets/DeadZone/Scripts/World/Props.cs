@@ -456,6 +456,8 @@ namespace DeadZone
         Vector2 home, popFrom;
         float t, pop = 1f;
         bool taken;
+        // senjata berat (M60): berkilau merah terang, aura berdenyut, pilar cahaya, kilatan bintang di badan senjata
+        SpriteRenderer hvGlow, hvAura, hvRim, hvBeam; SpriteRenderer[] hvSparks; Light2D hvLight;
 
         // Drop acak dari zombie/peti: amunisi 34%, medkit 24%, medkit besar 8%, armor 10%, granat 10%, credit 14%.
         public static PickupKind RandomDrop()
@@ -575,10 +577,23 @@ namespace DeadZone
                 var l = LightKit.Make("KeyLight", go.transform, Light2D.LightType.Point);
                 l.color = GlowColor(kind);
                 l.pointLightOuterRadius = kind == PickupKind.Weapon ? 2f : 2.5f; l.intensity = 0.9f;
+                if (gun && weapon == WeaponId.M60) { p.hvLight = l; l.color = Heavy; l.pointLightOuterRadius = 4.2f; l.intensity = 1.6f; }
+            }
+            if (gun && weapon == WeaponId.M60)
+            {
+                p.hvGlow = glowSr; glowSr.transform.localScale = Vector3.one * 1.6f;
+                p.hvAura = Art.MakeSprite("aura", go.transform, Art.Frame("glow", 0), Order.Pickup - 2, Art.Additive); p.hvAura.transform.localScale = Vector3.one * 3.2f;
+                // salinan gambar senjata bercahaya merah tepat di atasnya (kilau di badan senjata)
+                p.hvRim = Art.MakeSprite("rim", p.sr.transform, p.sr.sprite, Order.Pickup + 1, Art.Additive); p.hvRim.transform.localPosition = new Vector3(0f, 0f, -0.001f);
+                p.hvBeam = Art.MakeSprite("beam", p.sr.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);
+                p.hvBeam.transform.localPosition = new Vector3(0f, 1.1f, 0.01f); p.hvBeam.transform.localScale = new Vector3(0.45f, 3.4f, 1f);
+                p.hvSparks = new SpriteRenderer[4];
+                for (int i = 0; i < 4; i++) { var s = p.hvSparks[i] = Art.MakeSprite("spark", p.sr.transform, Art.Frame("glow", 0), Order.Pickup + 2, Art.Additive); s.color = Color.clear; }
             }
             return p;
         }
 
+        static readonly Color Heavy = new Color(1f, 0.08f, 0.05f);
         static Color GlowColor(PickupKind k)
         {
             switch (k)
@@ -604,6 +619,25 @@ namespace DeadZone
                 return;
             }
             sr.transform.localPosition = View.Upright * new Vector3(0, 0.1f + Mathf.Sin(t * 3f) * 0.05f, 0);
+            if (hvRim) Heavy3();
+        }
+
+        void Heavy3()
+        {
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 4.2f), sweep = Mathf.Repeat(t * 0.55f, 1f);
+            hvGlow.color = new Color(1f, 0.1f, 0.06f, 0.55f + 0.35f * pulse);
+            hvAura.color = new Color(1f, 0.05f, 0.03f, 0.18f + 0.14f * pulse); hvAura.transform.localScale = Vector3.one * (2.9f + 0.5f * pulse);
+            hvRim.color = new Color(1f, 0.15f, 0.08f, 0.35f + 0.4f * pulse + (sweep < 0.08f ? 0.5f : 0f)); // kilatan menyapu tiap ~2 dtk
+            hvBeam.color = new Color(1f, 0.12f, 0.06f, 0.14f + 0.12f * pulse);
+            if (hvLight) hvLight.intensity = 1.2f + 0.9f * pulse;
+            for (int i = 0; i < hvSparks.Length; i++)
+            {
+                float ph = Mathf.Repeat(t * 0.9f + i * 0.27f, 1f), a = Mathf.Sin(ph * Mathf.PI); a *= a;
+                var s = hvSparks[i]; float x = Mathf.Sin(i * 2.4f + Mathf.Floor(t * 0.9f + i * 0.27f) * 1.7f) * 0.45f;
+                s.transform.localPosition = new Vector3(x, 0.05f + 0.25f * ((i * 37) % 5) / 5f + ph * 0.25f, -0.002f);
+                s.transform.localScale = new Vector3(0.22f, 0.22f, 1f) * (0.4f + a);
+                s.color = new Color(1f, 0.55f + 0.3f * a, 0.45f, a);
+            }
         }
 
         void OnTriggerEnter2D(Collider2D other) => OnTriggerStay2D(other);

@@ -55,7 +55,7 @@ namespace DeadZone
             foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(t.x + 3.4f, t.y), 4.2f, 0.5f, 90f); }
             foreach (var t in Nests) Lock(t, 2.3f, 0.4f, t.z);
             Lock(ArmyFire, 1.2f, 1.2f, 0f);
-            LockTowers(lv);
+            LockTowers(lv); LockArmory(lv);
             return true;
         }
 
@@ -63,7 +63,7 @@ namespace DeadZone
         {
             var g = Art.MakeSprite(n, root, s, order); g.transform.position = pos; g.transform.rotation = Quaternion.Euler(0, 0, rot); g.transform.localScale = Vector3.one * scale; g.color = c;
         }
-        static Sprite Body(string file)
+        internal static Sprite Body(string file)
         {
             var tex = Resources.Load<Texture2D>("Art/hd/v3/" + file); if (!tex) return null;
             int sz = tex.height - 16; return Sprite.Create(tex, new Rect(8, 8, sz, sz), new Vector2(0.5f, 0.42f), 128f, 0, SpriteMeshType.FullRect);
@@ -76,6 +76,7 @@ namespace DeadZone
         public static void BuildMassacre(Level lv, Transform parent)
         {
             var root = new GameObject("MassacreZone").transform; root.SetParent(parent, false);
+            lineParts.Clear(); breached = 0;
             var o = O(lv); var rnd = new System.Random(77); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             Vector2 At(float u, float v) => o + new Vector2(u, v);
 
@@ -97,9 +98,28 @@ namespace DeadZone
             Put(root, "Log", Log(), o + ArmyFire + new Vector2(-1.8f, -0.2f), 74f); Put(root, "Log", Log(), o + ArmyFire + new Vector2(1.8f, -0.3f), -70f);
             foreach (var q in new[] { new Vector3(41.2f, 18.9f, 0), new Vector3(40.6f, 18.5f, 1), new Vector3(5.6f, 15.4f, 1), new Vector3(15.8f, 16.9f, 0), new Vector3(28.4f, 9.1f, 1) }) Put(root, "Drum", Drum((int)q.z), At(q.x, q.y));
             Put(root, "GunCrate", GunCrate(), At(31.7f, 14.9f), -8f);
+            BuildArmory(root, o); // rak & peti senjata hiasan di sekitar M60 (ArmoryModel.cs)
             Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(41.2f, 22.2f), 1f);
             Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f); Glow(root, "PostGlow", At(21f, 12f), new Color(1f, 0.76f, 0.5f), 24f, 0.5f);
             Glow(root, "KeyGlow", At(4.5f, 12.5f), new Color(0.35f, 0.6f, 1f), 3.2f, 0.9f);
+            // komandan pos yang gugur di samping kartu akses LV 2: seolah kartunya terlepas dari tangan pemiliknya
+            var fallen = Body("korban_8");
+            if (fallen)
+            {
+                var fp = At(5.8f, 12.9f);
+                Grounded(root, "BloodPool", Art.Frame("blood_big", 1), fp + new Vector2(0.15f, 0.35f), 40f, 1.6f, Order.Blood, new Color(0.62f, 0.55f, 0.55f));
+                Grounded(root, "BloodPool", Art.Frame("blood_small", 2), At(4.9f, 12.3f), 110f, 1.0f, Order.Blood, new Color(0.62f, 0.55f, 0.55f));
+                Grounded(root, "BloodPool", Art.Frame("blood_small", 4), At(6.6f, 11.6f), 200f, 0.9f, Order.Blood, new Color(0.55f, 0.48f, 0.48f));
+                Grounded(root, "BloodPool", Art.Frame("blood_big", 0), fp + new Vector2(-0.5f, -0.3f), 175f, 1.15f, Order.Blood, new Color(0.5f, 0.42f, 0.42f)); // darah menghitam di bawah badan
+                // jejak seretan darah: dia menyeret badannya yang terluka sebelum roboh di samping kartunya
+                for (int i = 1; i <= 7; i++)
+                    Grounded(root, "BloodTrail", Art.Frame("blood_small", i % 6), fp + new Vector2(0.45f * i, 0.2f * i + 0.12f * Mathf.Sin(i * 1.7f)), 20f + i * 47f, Mathf.Lerp(0.85f, 0.45f, i / 7f), Order.Blood, new Color(0.6f, 0.5f, 0.5f, Mathf.Lerp(0.95f, 0.6f, i / 7f)));
+                // cipratan di sekitar badan dan tetesan kecil di dekat kartu (tanpa menutupi kartunya)
+                for (int i = 0; i < 5; i++) Grounded(root, "BloodSplat", Art.Frame("blood_small", (i * 2 + 1) % 6), fp + new Vector2(Mathf.Cos(i * 1.3f + 0.4f), Mathf.Sin(i * 1.3f + 0.4f)) * (1.1f + 0.15f * i), i * 73f, 0.55f, Order.Blood, new Color(0.62f, 0.55f, 0.55f));
+                for (int i = 0; i < 3; i++) Grounded(root, "BloodDrop", Art.Frame("blood_small", i + 3), At(4.5f, 12.5f) + new Vector2(0.75f + 0.25f * i, -0.6f + 0.45f * i), i * 120f, 0.3f, Order.Blood, new Color(0.62f, 0.55f, 0.55f));
+                var g = Art.MakeSprite("FallenCommander", root, fallen, Order.Corpse); g.transform.position = fp; g.transform.rotation = Quaternion.Euler(0, 0, -62f);
+                g.color = new Color(0.86f, 0.84f, 0.84f);
+            }
 
             // ---- korban yang sempat dikumpulkan: ditutup kain
             for (int j = 0; j < 2; j++) for (int i = 0; i < 4; i++) Put(root, "CoveredBody", Shroud((i + j * 2) % 3), At(15.6f + i * 1.15f, 2.1f + j * 2.3f), R(-5f, 5f));
@@ -107,9 +127,10 @@ namespace DeadZone
             // ---- garis pertahanan: karung pasir, gulungan kawat silet, lampu sorot
             for (int i = 0; i < Lines.Length; i++)
             {
-                var q = Lines[i]; Solid(Put(root, "Sandbags", Bags(7, 5), o + (Vector2)q, q.z), new Vector2(3.9f, 0.5f), Layers.Fence);
-                Put(root, "SandbagsBase", Bags(7, 3), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
-                Solid(Put(root, "RazorWire", Razor(4.2f, 5 + i), At(q.x + 3.4f, q.y), 90f), new Vector2(4.2f, 0.5f), Layers.Fence);
+                var q = Lines[i]; var bags = Put(root, "Sandbags", Bags(7, 5), o + (Vector2)q, q.z); Solid(bags, new Vector2(3.9f, 0.5f), Layers.Fence);
+                var bbase = Put(root, "SandbagsBase", Bags(7, 3), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
+                var razor = Put(root, "RazorWire", Razor(4.2f, 5 + i), At(q.x + 3.4f, q.y), 90f); Solid(razor, new Vector2(4.2f, 0.5f), Layers.Fence);
+                lineParts.Add(new[] { bags, bbase, razor }); // bisa dijebol zombie saat serbuan kiamat (Breach, GunTower.cs)
             }
             foreach (var q in Nests) Solid(Put(root, "Sandbags", Bags(4, 4), o + (Vector2)q, q.z), new Vector2(2.2f, 0.4f), Layers.Fence);
             foreach (int s in new[] { -1, 1 }) Solid(Put(root, "Sandbags", Bags(4, 4), At(LineU + 1.5f, 12f + s * 3.1f), s * 24f), new Vector2(2.1f, 0.4f), Layers.Fence); // sayap gerbang
@@ -161,7 +182,7 @@ namespace DeadZone
 
         // ------------------------------------------------------------ bangkai helikopter penyelamat
         static Material wreckMat;
-        internal static void ResetMassacre() { wreckMat = null; }
+        internal static void ResetMassacre() { wreckMat = null; lineParts.Clear(); breached = 0; }
 
         // potong mesh helikopter: part 0 = badan, 1 = ekor. Penembak pintu dibuang, hidung ringsek, kulit penyok.
         static Mesh HeliPart(int part) => Get("HeliWreck" + part, b =>

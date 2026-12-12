@@ -499,3 +499,36 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 - Disimpan di PlayerPrefs (`Settings` di `RunState.cs`), diterapkan oleh `PostFX.Apply` setiap kali berubah.
   `FpsCounter` (di `PostFX.cs`) menampilkan FPS di pojok kanan atas.
 - Default sama seperti sebelumnya: VSync ON, SMAA, resolusi 100%, bloom & efek film ON.
+
+## Pembaruan: Commander di garis kuning & serbuan kiamat
+- **Commander Gazz** (`CampModel.GatePost`): berjaga di tengah gerbang pos, sedikit maju, tepat di belakang **turret gerbang**
+  (`GunTower.cs`: senapan mesin berat di atas tripod dalam karung pasir berbentuk U, ikut menembak setelah Commander bergabung).
+- **Serbuan pembuka**: 0,6 dtk setelah Commander bergabung, 46 zombie kalap (banyak runner, beberapa tank) langsung muncul di
+  jalan tol tepat di depan gerbang dan menerjang masuk camp (`TollRushOpening`), plus 60 zombie dari pintu bangunan.
+- **Serbuan kiamat** setelah Commander bergabung (`Level.TollRush`, `RoadHorde`): selain dari pintu bangunan, tiap 18 dtk
+  gelombang 40 zombie + gerombolan 22-32 zombie membanjir dari ujung timur jalan tol; tank tiap 10 zombie; semua kalap x1,45.
+  Batas zombie aktif (`EnemyCap`) kini 100.
+- **Pertahanan jebol** (`CampModel.Breach`, `Topple` di `GunTower.cs`): mulai detik 9, tiap 13 dtk satu segmen karung pasir
+  + kawat silet roboh terdorong ke dalam pos (collider mati, petak peta jalur dibuka) sampai keempatnya jebol dan zombie
+  menerobos dari segala arah, bukan cuma lewat gerbang. Ada WARNING, getaran, dan suara hantaman.
+- **Komandan pos yang gugur**: mayat tentara berseragam loreng gurun (`korban_8.png`, spec "komandan gugur" di
+  `Tools/art/ZombieSDF.cs`, `make_zombies.ps1 -Only korban -Index 8`) tergeletak di genangan darah di samping kartu akses
+  LV 2 di dalam pos militer, seolah kartu itu terlepas dari tangannya.
+- **Kartu akses LV 1** (`Level.Feast`): polisi pemilik kartu (`korban_9.png`, spec "polisi dimakan") tergeletak 2,4 unit dari
+  kartu, dikerumuni 4 zombie yang jongkok mengunyah dari sisi yang jauh dari kartu (`Enemy.Feed`: frame ancang-ancang
+  bolak-balik, cipratan darah + suara saat pemain dekat). Mereka bangun menyerang saat melihat/mendengar pemain. Ada genangan,
+  cipratan, dan tetesan darah menuju kartu.
+- Komandan gugur di kartu LV 2 kini juga punya darah menghitam di bawah badan, jejak seretan darah, cipratan, dan tetesan.
+- **Peringatan kiamat** (`HUD.Doom`, dipanggil `Level.TollRush` 1 dtk setelah Commander bergabung): kilat putih, layar merah
+  berkedip seperti lampu alarm, tengkorak kepala zombie (`doom_skull.png`, `Tools/art/make_doom.ps1`) menghantam layar lalu
+  berdenyut & bergetar dengan bayangan merah glitch, tulisan WARNING raksasa yang tersentak-sentak, dan teks
+  "GEROMBOLAN ZOMBIE MENYERBU CAMP!". Suaranya `sfx_doom_warning` (`Tools/audio/Doom.cs`, `make_audio.ps1 -Only doom`):
+  desis membengkak, dentuman BRAAAM kuningan rendah, sirene serangan udara dua nada sumbang, paduan suara erangan zombie,
+  detak jantung yang makin cepat, dan raungan tank.
+- **M60 berkilau merah** (`Pickup.Heavy3` di `Props.cs`): sebelum diambil, M60 punya cahaya merah terang berdenyut di tanah,
+  aura merah besar, lampu merah, pilar cahaya tipis ke atas, kilatan merah yang menyapu badan senjata tiap ~2 dtk, dan
+  bintik kilau yang berkelip, supaya terasa sebagai senjata berat.
+- **Gudang senjata hiasan** di sekitar M60 (`World/ArmoryModel.cs`, model 3D dari kotak & tabung, tidak bisa diambil):
+  rak kayu berisi AKM, SCAR & sniper yang bersandar, peti AKM terbuka berisi dua AKM di atas jerami, tumpukan peti hijau
+  bertuliskan SCAR / AKM / SNIPER dengan SCAR di atasnya, sniper berkaki dua di atas peti dengan peluru berdiri, dan satu
+  AKM tergeletak di tanah. Semuanya padat (collider + petak peta jalur terkunci).

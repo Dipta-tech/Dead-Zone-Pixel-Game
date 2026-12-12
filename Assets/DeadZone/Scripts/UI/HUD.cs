@@ -19,6 +19,9 @@ namespace DeadZone
         readonly List<(PixelText t, float life)> toasts = new List<(PixelText, float)>();
         // tanda bahaya penyergapan: segitiga merah berlogo tengkorak + tulisan WARNING, berdenyut bersama tepi layar
         RectTransform warnRoot; Image warnIcon, warnL, warnR; PixelText warnText; float warnT;
+        // peringatan kiamat (Commander direkrut): layar merah berkedip, tengkorak zombie menghantam layar, WARNING raksasa glitch
+        RectTransform doomRoot; Image doomFlash, doomSkull, doomGhost, doomBarL, doomBarR; PixelText doomText, doomText2, doomSub; float doomT;
+        const float DoomTime = 4.6f; static readonly Vector2 SkullAt = new Vector2(100, -52), WarnAt = new Vector2(100, -104);
         const float WarnTime = 2.8f;
         float hurtT, bannerT, hintT, roomT, ammoFlashT, objFlashT;
         int shownCredits, shownKills;
@@ -163,6 +166,23 @@ namespace DeadZone
             warnR.rectTransform.pivot = new Vector2(0f, 0.5f); warnR.rectTransform.anchoredPosition = new Vector2(158, -99);
             warnRoot.gameObject.SetActive(false);
 
+            doomRoot = UIKit.Stretch(rt, "Doom");
+            doomFlash = UIKit.Stretch(doomRoot, "DoomFlash").gameObject.AddComponent<Image>(); doomFlash.raycastTarget = false;
+            var dm = UIKit.Rect(doomRoot, "DoomMid", new Vector2(0.5f, 0.5f), new Vector2(0, 8), new Vector2(200, 140), new Vector2(0.5f, 0.5f));
+            var st = Resources.Load<Texture2D>("Art/hd/v3/doom_skull");
+            var ss = st ? Sprite.Create(st, new Rect(0, 0, st.width, st.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect) : null;
+            doomGhost = UIKit.Img(dm, ss, 0, 0, 92, 92); doomSkull = UIKit.Img(dm, ss, 0, 0, 92, 92);
+            foreach (var im in new[] { doomGhost, doomSkull }) { im.rectTransform.pivot = new Vector2(0.5f, 0.5f); im.rectTransform.anchoredPosition = SkullAt; im.enabled = ss; im.raycastTarget = false; }
+            doomText2 = UIKit.Text(dm, "WARNING", 0, 0, 80, 8, UIKit.White, 1, TextAnchor.UpperCenter);
+            doomText = UIKit.Text(dm, "WARNING", 0, 0, 80, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
+            foreach (var tx in new[] { doomText2, doomText }) { tx.rectTransform.pivot = new Vector2(0.5f, 1f); tx.rectTransform.anchoredPosition = WarnAt; tx.rectTransform.localScale = new Vector3(3f, 3f, 1f); }
+            doomSub = UIKit.Text(dm, "GEROMBOLAN ZOMBIE MENYERBU CAMP!", 0, 0, 200, 8, UIKit.White, 1, TextAnchor.UpperCenter);
+            doomSub.rectTransform.pivot = new Vector2(0.5f, 1f); doomSub.rectTransform.anchoredPosition = new Vector2(100, -132);
+            doomBarL = UIKit.Fill(dm, 0, 0, 80, 2, UIKit.Red); doomBarR = UIKit.Fill(dm, 0, 0, 80, 2, UIKit.Red);
+            doomBarL.rectTransform.pivot = new Vector2(1f, 0.5f); doomBarL.rectTransform.anchoredPosition = new Vector2(28, -116);
+            doomBarR.rectTransform.pivot = new Vector2(0f, 0.5f); doomBarR.rectTransform.anchoredPosition = new Vector2(172, -116);
+            doomRoot.gameObject.SetActive(false);
+
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
 
@@ -215,6 +235,8 @@ namespace DeadZone
         public void Banner(string s, Color c) { banner.Text = s; banner.color = c; bannerT = 1.6f; areaName = null; }
         // tanda bahaya selalu berbunyi (sirene), dari mana pun dipanggil
         public void Warning() { if (warnT < WarnTime - 1.2f) AudioManager.I?.Play("sfx_ambush_alarm", 0.9f, 0f); if (areaName != null && bannerT > 0.3f && areaNext == null) areaNext = areaName; warnT = WarnTime; bannerT = 0f; }
+        // peringatan kiamat: menggantikan WARNING biasa & banner yang sedang tampil, dengan suara sirene + dentuman seram
+        public void Doom() { doomT = DoomTime; warnT = 0f; bannerT = 0f; hurtT = 0.2f; AudioManager.I?.Play("sfx_doom_warning", 1f, 0f); }
         // nama area setelah melewati gerbang; kalau berbarengan dengan WARNING / banner lain, ditampilkan sesudahnya
         string areaName, areaNext;
         public void Area(string s) { areaNext = s; }
@@ -294,6 +316,7 @@ namespace DeadZone
                 hurtT -= dt;
                 float va = hurtT > 0 ? 0.45f : 0f;
                 if (low) va = Mathf.Max(va, 0.18f + 0.12f * Mathf.Sin(Time.unscaledTime * 6f));
+                if (doomT > 0f && !quiet) va = Mathf.Max(va, Mathf.Clamp01(doomT / 0.6f) * (0.45f + 0.25f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin((DoomTime - doomT) * 7.5f)), 6f)));
                 if (warnT > 0f && !quiet) va = Mathf.Max(va, 0.28f * Mathf.Clamp01(warnT / 0.5f) * (0.55f + 0.45f * Mathf.Cos((WarnTime - warnT) * 9f)));
                 vignette.color = new Color(0.9f, 0.1f, 0.1f, va);
 
@@ -374,6 +397,7 @@ namespace DeadZone
             if (areaNext != null && bannerT <= 0f && warnT <= 0f && !quiet) { string s = areaNext; areaNext = null; Banner(s, UIKit.Red); areaName = s; }
             banner.gameObject.SetActive(bannerT > 0 && !quiet);
             UpdateWarning(dt, quiet);
+            UpdateDoom(dt, quiet);
             PlaceTop(evac);
             hintT -= dt;
             hint.color = new Color(1, 1, 1, quiet ? 0f : Mathf.Clamp01(hintT / 1f));
@@ -393,6 +417,35 @@ namespace DeadZone
             var c = Color.Lerp(new Color(0.75f, 0.08f, 0.06f), new Color(1f, 0.28f, 0.2f), pulse); c.a = fade; warnText.color = c;
             c.a *= 0.8f; warnL.color = warnR.color = c;
             float w = 60f * Mathf.SmoothStep(0f, 1f, age / 0.35f); warnL.rectTransform.sizeDelta = warnR.rectTransform.sizeDelta = new Vector2(w, 1f);
+        }
+
+        void UpdateDoom(float dt, bool quiet)
+        {
+            doomT -= dt; bool on = doomT > 0f && !quiet;
+            if (doomRoot.gameObject.activeSelf != on) doomRoot.gameObject.SetActive(on);
+            if (!on) return;
+            float age = DoomTime - doomT, fade = Mathf.Clamp01(doomT / 0.6f);
+            // layar: kilat putih saat menghantam, lalu kedip merah seperti lampu alarm
+            bool strobe = Mathf.Repeat(age * 2.2f, 1f) < 0.16f;
+            doomFlash.color = age < 0.07f ? new Color(1f, 0.85f, 0.8f, 0.8f) : new Color(0.5f, 0f, 0.02f, (strobe ? 0.34f : 0.12f + 0.06f * Mathf.Sin(age * 20f)) * fade);
+            // tengkorak menghantam dari besar, lalu berdenyut seperti detak jantung dan terus bergetar
+            float slam = age < 0.22f ? Mathf.Lerp(3.4f, 1f, Mathf.SmoothStep(0f, 1f, age / 0.22f)) : 1f;
+            float beat = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(age * 7.5f)), 8f) * 0.09f, sh = age < 0.5f ? 4f * (1f - age / 0.5f) + 0.6f : 0.6f;
+            bool glitch = age < 0.3f || Random.value < 0.12f;
+            doomSkull.rectTransform.localScale = Vector3.one * (slam + beat);
+            doomSkull.rectTransform.anchoredPosition = SkullAt + new Vector2(Random.Range(-sh, sh), Random.Range(-sh, sh));
+            doomSkull.color = new Color(1f, 1f, 1f, fade * (Random.value < 0.04f ? 0.35f : 1f));
+            doomGhost.rectTransform.localScale = Vector3.one * (slam + beat) * 1.07f;
+            doomGhost.rectTransform.anchoredPosition = SkullAt + (glitch ? new Vector2(Random.Range(-6f, 6f), Random.Range(-2f, 2f)) : Vector2.zero);
+            doomGhost.color = new Color(1f, 0.08f, 0.06f, fade * (glitch ? 0.6f : 0.22f));
+            // WARNING raksasa: berdenyut merah, sesekali tersentak (glitch) dengan bayangan putih bergeser
+            float tp = 0.5f + 0.5f * Mathf.Cos(age * 12f);
+            var c = Color.Lerp(new Color(0.72f, 0.03f, 0.03f), new Color(1f, 0.3f, 0.22f), tp); c.a = fade * Mathf.Clamp01((age - 0.12f) / 0.06f);
+            doomText.color = c; doomText.rectTransform.anchoredPosition = WarnAt + (glitch ? new Vector2(Random.Range(-3f, 3f), 0f) : Vector2.zero);
+            doomText2.color = new Color(1f, 1f, 1f, glitch ? c.a * 0.55f : 0f); doomText2.rectTransform.anchoredPosition = WarnAt + new Vector2(Random.Range(-5f, 5f), 1f);
+            doomSub.color = new Color(1f, 0.86f, 0.8f, fade * Mathf.Clamp01((age - 0.6f) / 0.3f) * (Mathf.Repeat(age * 3f, 1f) < 0.75f ? 1f : 0.3f));
+            float w = 80f * Mathf.SmoothStep(0f, 1f, (age - 0.15f) / 0.4f); doomBarL.rectTransform.sizeDelta = doomBarR.rectTransform.sizeDelta = new Vector2(w, 2f);
+            doomBarL.color = doomBarR.color = c;
         }
 
         // Hitung mundur helikopter + pengumuman besar (banner) di sepertiga atas layar, tidak di tengah permainan.

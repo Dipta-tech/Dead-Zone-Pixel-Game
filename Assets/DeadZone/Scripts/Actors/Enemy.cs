@@ -36,6 +36,13 @@ namespace DeadZone
         // (ayunan langkah, condong saat ancang-ancang/menerjang, roboh saat mati). null = sprite v2 beranimasi.
         Sprite skin;
         Billboard bb;
+        // sedang memakan mayat (tidur/belum melihat pemain): membungkuk mengunyah; bangun bila melihat/mendengar pemain
+        bool feeding; Vector2 feedAt; float feedT;
+        public void Feed(Vector2 at)
+        {
+            feeding = true; feedAt = at; feedT = Random.Range(0.4f, 2.5f);
+            var d = at - (Vector2)transform.position; if (d.sqrMagnitude > 0.001f) { faceDir = d.normalized; Face(d); }
+        }
         // animasi roboh: 0 = terjengkang ke belakang, 1 = tersungkur ke depan, 2 = lutut lemas lalu ambruk ke samping
         int deathStyle; float deathAng; bool deathHit; Vector2 slideV;
         float feetY, animPh, deathT, tiltS, gaitSeed = -1f; // tiltS = condong yang dihaluskan, gaitSeed = pola terhuyung tiap zombie
@@ -189,7 +196,7 @@ namespace DeadZone
 
         void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
-            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f;
+            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
@@ -257,7 +264,7 @@ namespace DeadZone
         public void Activate(bool propagate)
         {
             if (state != S.Dormant) return;
-            state = S.Chase;
+            state = S.Chase; feeding = false;
             alertT = -1;
             if (def.id == "crawler") AudioManager.I.Play("sfx_crawler_hiss", 0.9f, 0.1f, transform.position);
             else if (def.id == "bloater") AudioManager.I.Play("sfx_bloater_groan", 0.9f, 0.08f, transform.position);
@@ -616,6 +623,24 @@ namespace DeadZone
                     {
                         float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover));
                         sr.sprite = an.attack[4 + Mathf.Min(3, (int)(k * 4f))]; tilt = -face * 8f * (1f - k);
+                    }
+                    else if (state == S.Dormant && feeding)
+                    {
+                        // mengunyah: frame ancang-ancang (badan membungkuk) bolak-balik, kepala menyentak, badan jongkok
+                        int k = (int)(Time.time * 4.5f + gaitSeed) % 4; sr.sprite = an.attack[k == 3 ? 2 : k + 1];
+                        tilt = -face * (crawler ? 4f : 20f) + Mathf.Sin(Time.time * 9f + gaitSeed) * 2.5f;
+                        sy = (crawler ? 0.95f : 0.84f) + 0.03f * Mathf.Sin(Time.time * 9f + gaitSeed);
+                        feedT -= dt;
+                        if (feedT <= 0f)
+                        {
+                            feedT = Random.Range(1.4f, 3.4f);
+                            var pl = Player.I;
+                            if (pl && Vector2.Distance(pl.transform.position, feedAt) < 16f)
+                            {
+                                FX.I.BloodHit(feedAt + Random.insideUnitCircle * 0.3f, Random.insideUnitCircle.normalized);
+                                AudioManager.I.Play("sfx_gore_splat", 0.22f, 0.15f, feedAt, 0.8f);
+                            }
+                        }
                     }
                     else
                     {

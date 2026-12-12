@@ -4,10 +4,11 @@
 # Hanya suara mati zombie (Deaths.cs): tambahkan -Only deaths
 # Hanya musik cutscene pembuka (IntroScore.cs): tambahkan -Only intro
 # Musik cutscene + boss + bertahan (BattleScore.cs): tambahkan -Only music
+# Peringatan kiamat zombie saat Commander direkrut (Doom.cs): tambahkan -Only doom
 param([string]$Only = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-Add-Type -Path (Join-Path $PSScriptRoot 'Synth.cs'), (Join-Path $PSScriptRoot 'Foley.cs'), (Join-Path $PSScriptRoot 'IntroScore.cs'), (Join-Path $PSScriptRoot 'Deaths.cs'), (Join-Path $PSScriptRoot 'BattleScore.cs')
+Add-Type -Path (Join-Path $PSScriptRoot 'Synth.cs'), (Join-Path $PSScriptRoot 'Foley.cs'), (Join-Path $PSScriptRoot 'IntroScore.cs'), (Join-Path $PSScriptRoot 'Deaths.cs'), (Join-Path $PSScriptRoot 'BattleScore.cs'), (Join-Path $PSScriptRoot 'Doom.cs')
 $out = Join-Path $root 'Assets/DeadZone/Resources/Audio'
 $sr = [Synth]::SR
 
@@ -23,6 +24,7 @@ function Deaths {
     W 'sfx_bloater_death' ([Synth]::BloaterDeath())
     for ($i = 1; $i -le 3; $i++) { W ('sfx_body_fall_' + $i) ([Synth]::BodyFall($i - 1)) }
 }
+if ($Only -eq 'doom') { Write-Host 'Peringatan kiamat...'; W 'sfx_doom_warning' ([Synth]::DoomWarning()); return }
 if ($Only -eq 'deaths') { Write-Host 'Suara mati zombie...'; Deaths; return }
 if ($Only -eq 'music') { Write-Host 'Musik cutscene, boss & bertahan...'; W 'mus_intro' ([Synth]::IntroScore()); W 'mus_boss' ([Synth]::BossTheme()); W 'mus_evac' ([Synth]::SurviveTheme()); return }
 if ($Only -eq 'intro') { Write-Host 'Musik cutscene pembuka...'; W 'mus_intro' ([Synth]::IntroScore()); return }
@@ -53,6 +55,7 @@ W 'sfx_crawler_death' ([Synth]::CrawlerDeath())
 W 'sfx_bloater_groan' ([Synth]::BloaterGroan())
 W 'sfx_bloater_burst' ([Synth]::BloaterBurst())
 Deaths
+W 'sfx_doom_warning' ([Synth]::DoomWarning())
 
 Write-Host 'Pemain...'
 for ($i = 1; $i -le 2; $i++) { W ('sfx_player_hurt_' + $i) ([Synth]::PlayerHurt($i - 1)) }

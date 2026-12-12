@@ -13,15 +13,58 @@ namespace DeadZone
     public static partial class CampModel
     {
         static readonly Vector2[] Towers = { new Vector2(40.6f, 5.9f), new Vector2(40.4f, 16.4f) }; // (u, v) seperti benda lain
+        // turret darat di tengah gerbang, sedikit maju ke arah jalan tol; Commander Gazz berjaga tepat di belakangnya
+        static readonly Vector2 Turret = new Vector2(46.9f, 12f);
+        public static Vector2 GatePost(Level lv) => O(lv) + new Vector2(45.3f, 12f);
         const float DeckH = 3.2f;
+
+        // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
+        // terdorong ke dalam pos, collider mati, dan petak peta jalur zombie dibuka supaya gerombolan menerobos lewat sana
+        static readonly List<Transform[]> lineParts = new List<Transform[]>();
+        static readonly int[] BreachOrder = { 1, 2, 0, 3 }; // segmen di samping gerbang jebol duluan
+        static int breached;
+        public static bool Breach(Level lv)
+        {
+            while (breached < BreachOrder.Length)
+            {
+                int i = BreachOrder[breached++];
+                if (i >= lineParts.Count || !lineParts[i][0]) continue;
+                var o = O(lv); var q = Lines[i];
+                Unlock(lv, o + (Vector2)q, 3.7f, 0.5f, q.z); Unlock(lv, o + new Vector2(q.x + 3.4f, q.y), 4.2f, 0.5f, 90f);
+                foreach (var t in lineParts[i])
+                {
+                    if (!t) continue;
+                    foreach (var c in t.GetComponents<Collider2D>()) c.enabled = false;
+                    t.gameObject.AddComponent<Topple>();
+                }
+                for (int k = 0; k < 6; k++) FX.I?.Dust(o + new Vector2(q.x + 1.5f + Random.Range(-1.5f, 2.5f), q.y - 1.9f + k * 0.75f));
+                return true;
+            }
+            return false;
+        }
+        static void Unlock(Level lv, Vector2 at, float w, float h, float rot)
+        {
+            float a = rot * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a), R = Mathf.Sqrt(w * w + h * h) * 0.5f + 1f;
+            for (int x = Mathf.FloorToInt(at.x - R); x <= at.x + R; x++)
+                for (int y = Mathf.FloorToInt(at.y - R); y <= at.y + R; y++)
+                {
+                    var d = new Vector2(x + 0.5f, y + 0.5f) - at; float u = d.x * c + d.y * s, v = -d.x * s + d.y * c;
+                    if (Mathf.Abs(u) > w * 0.5f + 0.3f || Mathf.Abs(v) > h * 0.5f + 0.3f || lv.At(x, y) != 'c') continue;
+                    lv.grid[x, y] = '.'; lv.flow?.SetBlocked(x, y, false);
+                }
+        }
 
         static void LockTowers(Level lv)
         {
             var o = O(lv);
-            foreach (var t in Towers)
-                for (int x = Mathf.FloorToInt(o.x + t.x - 1.3f); x <= o.x + t.x + 1.3f; x++)
-                    for (int y = Mathf.FloorToInt(o.y + t.y - 1.3f); y <= o.y + t.y + 1.3f; y++)
-                    { char q = lv.At(x, y); if (q == '.' || q == 'w' || q == 'q' || q == 'T') lv.grid[x, y] = 'c'; }
+            foreach (var t in Towers) Lock(lv, o + t, 1.3f, 1.3f);
+            Lock(lv, o + Turret + new Vector2(0.2f, 0f), 0.8f, 0.9f);
+        }
+        static void Lock(Level lv, Vector2 c, float rx, float ry)
+        {
+            for (int x = Mathf.FloorToInt(c.x - rx); x <= c.x + rx; x++)
+                for (int y = Mathf.FloorToInt(c.y - ry); y <= c.y + ry; y++)
+                { char q = lv.At(x, y); if (q == '.' || q == 'w' || q == 'q' || q == 'T') lv.grid[x, y] = 'c'; }
         }
 
         static void BuildTowers(Transform root, Vector2 o)
@@ -39,7 +82,38 @@ namespace DeadZone
                 var beacon = Glow(root, "TowerBeacon", p + new Vector2(-0.9f, 0.9f), new Color(1f, 0.15f, 0.1f), 2.2f, 0.7f);
                 var gt = t.gameObject.AddComponent<GunTower>(); gt.gun = g; gt.beacon = beacon; gt.idleYaw = i == 0 ? -12f : 12f;
             }
+            // turret gerbang: senapan mesin berat di atas tripod, dikelilingi karung pasir berbentuk U (terbuka ke arah pos)
+            {
+                var p = o + Turret;
+                var t = Put(root, "GateTurret", TurretBase(), p); Solid(t, new Vector2(1.9f, 2.3f), Layers.Fence);
+                var g = new GameObject("Gun").transform; g.SetParent(t, false);
+                CarModel.Part(g, "model", GateGun(), CarModel.Mat, Order.Wall + 2);
+                CarModel.Part(g, "shadow", GateGun(), CarModel.ShadowMat, Order.Blood + 1);
+                var l = LightKit.Make("TurretBeam", g, Light2D.LightType.Point); l.transform.localPosition = new Vector3(0.6f, 0f, 0f); l.transform.localRotation = Quaternion.Euler(0, 0, -90f);
+                l.color = new Color(0.9f, 0.95f, 1f); l.pointLightOuterRadius = 13f; l.pointLightInnerRadius = 1.2f; l.pointLightOuterAngle = 30f; l.pointLightInnerAngle = 12f; l.falloffIntensity = 0.6f; l.intensity = 0.6f; l.shadowsEnabled = true; l.shadowIntensity = 0.7f;
+                var gt = t.gameObject.AddComponent<GunTower>(); gt.gun = g; gt.idleYaw = 0f; gt.muzzleH = GateGunH + 0.01f;
+            }
         }
+
+        const float GateGunH = 1.08f;
+        static Mesh TurretBase() => Get("GateTurret", b =>
+        {
+            var rnd = new System.Random(9);
+            // dinding karung pasir: depan (timur) dan dua sisi, 3 lapis
+            for (int r = 0; r < 3; r++)
+            {
+                float z = 0.12f + r * 0.22f;
+                for (int k = 0; k < 5; k++) { float t = -0.92f + k * 0.46f + (r % 2) * 0.2f; if (t > 1.0f) continue; float j = (float)rnd.NextDouble() * 0.04f; CarModel.Box(b, P(0.95f, t, z), new Vector3(0.3f, 0.44f + j, 0.22f), Mul(Sack, 0.86f + j * 3f), 0f, 0.82f); }
+                foreach (int s in new[] { -1, 1 })
+                    for (int k = 0; k < 3; k++) { float t = -0.3f + k * 0.46f + (r % 2) * 0.15f; if (t > 0.8f) continue; float j = (float)rnd.NextDouble() * 0.04f; CarModel.Box(b, P(t, s * 1.08f, z), new Vector3(0.44f + j, 0.3f, 0.22f), Mul(Sack, 0.86f + j * 3f), 0f, 0.82f); }
+            }
+            // tripod
+            for (int i = 0; i < 3; i++) { float a = (i * 120f + 60f) * Mathf.Deg2Rad; Tube(b, P(0f, 0f, GateGunH - 0.3f), P(Mathf.Cos(a) * 0.55f, Mathf.Sin(a) * 0.55f, 0f), 0.035f, Steel, 6); }
+            // kotak amunisi & selongsong berserakan
+            CarModel.Box(b, P(-0.35f, -0.65f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), Crate); CarModel.Box(b, P(-0.35f, 0.62f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), G(78, 88, 52));
+            for (int i = 0; i < 9; i++) CarModel.Box(b, P(-0.2f + (float)rnd.NextDouble() * 0.7f, -0.5f + (float)rnd.NextDouble(), 0.02f), i % 2 == 0 ? new Vector3(0.07f, 0.03f, 0.03f) : new Vector3(0.03f, 0.07f, 0.03f), G(176, 140, 64, 0.2f));
+        });
+        static Mesh GateGun() => GunMesh("GateGun", GateGunH - 0.3f, GateGunH);
 
         static Mesh TowerMesh() => Get("GunTower", b =>
         {
@@ -81,11 +155,11 @@ namespace DeadZone
         });
 
         // senapan mesin berat di atas tiang putar; menghadap +x, titik putar di tengah menara
-        static Mesh TowerGun() => Get("TowerGun", b =>
+        static Mesh TowerGun() => GunMesh("TowerGun", DeckH + 0.1f, DeckH + 1.22f);
+        static Mesh GunMesh(string key, float post, float h) => Get(key, b =>
         {
             Color Gun = G(36, 38, 40, 0.35f), GunD = G(22, 23, 25, 0.5f);
-            float h = DeckH + 1.22f;
-            Tube(b, P(0, 0, DeckH + 0.1f), P(0, 0, h - 0.12f), 0.07f, Steel, 8);                       // tiang putar
+            Tube(b, P(0, 0, post), P(0, 0, h - 0.12f), 0.07f, Steel, 8);                                 // tiang putar
             CarModel.Box(b, P(0.02f, 0, h - 0.08f), new Vector3(0.36f, 0.24f, 0.08f), Steel);             // dudukan
             CarModel.Box(b, P(0.12f, 0, h), new Vector3(0.62f, 0.18f, 0.2f), Gun);                       // badan senapan
             CarModel.Box(b, P(0.14f, 0, h + 0.12f), new Vector3(0.5f, 0.14f, 0.05f), GunD);              // tutup atas
@@ -104,6 +178,21 @@ namespace DeadZone
         });
     }
 
+    // karung pasir / kawat silet yang dijebol: rebah, gepeng, dan terdorong ke dalam pos
+    public class Topple : MonoBehaviour
+    {
+        float t, side; Vector3 s0, p0; Quaternion r0;
+        void Start() { s0 = transform.localScale; p0 = transform.position; r0 = transform.rotation; side = Random.value < 0.5f ? -1f : 1f; }
+        void Update()
+        {
+            t += Time.deltaTime; float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.45f));
+            transform.localScale = new Vector3(s0.x, s0.y, s0.z * Mathf.Lerp(1f, 0.3f, k));
+            transform.position = p0 + new Vector3(-0.8f * k, 0f, 0f);
+            transform.rotation = r0 * Quaternion.Euler(0f, 0f, side * 14f * k);
+            if (t > 0.45f) enabled = false;
+        }
+    }
+
     public class GunTower : MonoBehaviour
     {
         public static readonly List<GunTower> All = new List<GunTower>();
@@ -111,8 +200,8 @@ namespace DeadZone
         // Commander bergabung: semua menara mulai menembak
         public static void Arm() { foreach (var t in All) if (t) t.armed = true; }
 
-        public Transform gun; public Light2D beacon; public float idleYaw;
-        const float Range = 25f, MuzzleH = 4.43f, Rate = 9.5f, Dmg = 30f;
+        public Transform gun; public Light2D beacon; public float idleYaw, muzzleH = 4.43f;
+        const float Range = 25f, Rate = 9.5f, Dmg = 30f;
         bool armed; float yaw, recoil, scanT, cd, pauseT, sweep; int burst = 10; Enemy target;
         readonly List<RaycastHit2D> hits = new List<RaycastHit2D>();
 
@@ -161,7 +250,7 @@ namespace DeadZone
         void Fire(Vector2 p)
         {
             var dir = Dir(yaw + Random.Range(-1.8f, 1.8f));
-            Vector2 tip = p + dir * 1.68f; var mz = new Vector3(tip.x, tip.y, -MuzzleH);
+            Vector2 tip = p + dir * 1.68f; var mz = new Vector3(tip.x, tip.y, -muzzleH);
             var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
             hits.Clear(); Physics2D.Raycast(p + dir * 1.3f, dir, filter, hits, Range + 4f);
             hits.Sort((a, b) => a.distance.CompareTo(b.distance));
@@ -184,7 +273,7 @@ namespace DeadZone
             FX.I.LightFlash(tip, new Color(1f, 0.82f, 0.5f), 3.4f, 1.4f, 0.05f);
             if (Random.value < 0.35f) FX.I.Puff3(mz, 0.35f, new Color(0.72f, 0.72f, 0.72f, 0.3f));
             var side = new Vector2(-dir.y, dir.x);
-            FX.I.DropShell(new Vector3(p.x, p.y, -MuzzleH + 0.05f), side * Random.Range(1.2f, 2f) - dir * 0.4f, 1);
+            FX.I.DropShell(new Vector3(p.x, p.y, -muzzleH + 0.05f), side * Random.Range(1.2f, 2f) - dir * 0.4f, 1);
             AudioManager.I.Play("sfx_m60_fire", 0.38f, 0.06f, tip, 0.9f);
             recoil = 0.06f;
         }

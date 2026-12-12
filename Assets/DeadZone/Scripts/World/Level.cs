@@ -324,7 +324,7 @@ namespace DeadZone
                     {
                         case 'P': start = pos; break;
                         case 'X': if (xMin == null || x < xMin.Value.x || (x == xMin.Value.x && y < xMin.Value.y)) xMin = new Vector2Int(x, y); break;
-                        case 'r': keycards.Add(Keycard.Create(ents, pos, true)); break;
+                        case 'r': keycards.Add(Keycard.Create(ents, pos, true)); redCard = pos; break;
                         case 'b': keycards.Add(Keycard.Create(ents, pos, false)); break;
                         case 'S': vents.Add(SpawnVent.Create(ents, pos)); break;
                         case 'C': crates.Add(Crate.Create(ents, pos)); break;
@@ -383,7 +383,47 @@ namespace DeadZone
             if (City) SpawnHorde();
             player = Player.Create(transform, start);
             for (int i = 0; i < survivorSpots.Count; i++) Survivor.Create(ents, survivorSpots[i], i);
-            if (sergeantSpot.HasValue) Survivor.Create(ents, sergeantSpot.Value, Survivor.Sergeant);
+            // Commander Gazz berjaga di tengah gerbang pos, sedikit maju, tepat di belakang turret senapan mesin
+            if (sergeantSpot.HasValue) Survivor.Create(ents, massacre.width > 1f ? CampModel.GatePost(this) : sergeantSpot.Value, Survivor.Sergeant);
+            if (City && redCard.HasValue) Feast(ents, redCard.Value);
+        }
+
+        // Kartu akses LV 1: polisi pemilik kartu tergeletak dikoyak, 4 zombie jongkok memakannya (bangun saat melihat/mendengar
+        // pemain). Mayat >= 2,4 unit dari kartu dan zombie di sisi yang jauh, jadi kartunya tidak tertutup.
+        Vector2? redCard;
+        void Feast(Transform ents, Vector2 card)
+        {
+            bool Free(Vector2 p) { var q = Cell(p); return !IsSolidChar(At(q.x, q.y)); }
+            Vector2 Rot(Vector2 v, float deg) { float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c); }
+            Vector2 dir = Vector2.zero, at = card;
+            foreach (var cand in new[] { 180f, 145f, 215f, 90f, 270f, 120f, 240f, 0f, 45f, 315f })
+            {
+                var d = Rot(Vector2.right, cand); var c = card + d * 2.4f; bool ok = true;
+                for (int i = 0; i < 8 && ok; i++) ok = Free(c + Rot(Vector2.right, i * 45f) * 1.4f);
+                if (ok && Free(c)) { dir = d; at = c; break; }
+            }
+            if (dir == Vector2.zero) return;
+            var root = new GameObject("PoliceFeast").transform; root.SetParent(ents, false);
+            var col = new Color(0.62f, 0.55f, 0.55f); float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            void Flat(string n, Sprite s, Vector2 p, float rot, float scale, int order, Color c)
+            {
+                if (!s) return; var g = Art.MakeSprite(n, root, s, order); g.transform.position = p; g.transform.rotation = Quaternion.Euler(0, 0, rot); g.transform.localScale = Vector3.one * scale; g.color = c;
+            }
+            // darah: genangan besar di bawah badan (digeser menjauhi kartu), cipratan di sekitar zombie, tetesan menuju kartu
+            Flat("BloodPool", Art.Frame("blood_big", 0), at + dir * 0.35f, ang + 30f, 1.7f, Order.Blood, col);
+            Flat("BloodPool", Art.Frame("blood_big", 2), at + dir * 0.6f + Rot(dir, 90f) * 0.8f, ang + 160f, 1.2f, Order.Blood, col);
+            for (int i = 0; i < 6; i++) Flat("BloodSplat", Art.Frame("blood_small", i), at + Rot(dir, -150f + i * 60f) * UnityEngine.Random.Range(1.2f, 1.9f), UnityEngine.Random.Range(0, 360f), UnityEngine.Random.Range(0.6f, 1.0f), Order.Blood, col);
+            for (int i = 1; i <= 3; i++) Flat("BloodDrop", Art.Frame("blood_small", (i + 2) % 6), card + dir * (0.7f + i * 0.45f) + Rot(dir, 90f) * UnityEngine.Random.Range(-0.3f, 0.3f), UnityEngine.Random.Range(0, 360f), 0.35f, Order.Blood, col);
+            // mayat polisi melintang (tegak lurus arah ke kartu)
+            Flat("PoliceVictim", CampModel.Body("korban_9"), at, ang, 1f, Order.Corpse, new Color(0.86f, 0.84f, 0.84f));
+            // 4 zombie jongkok mengerumuni dari sisi yang jauh dari kartu
+            float[] around = { -40f, 40f, -105f, 105f }; var kinds = new[] { Balance.Walker, Balance.Walker, Balance.Crawler, Balance.Walker };
+            for (int i = 0; i < 4; i++)
+            {
+                var p = at + Rot(dir, around[i]) * (i == 2 ? 1.25f : 1.05f);
+                if (!Free(p)) p = at + Rot(dir, around[i]) * 0.8f;
+                var z = Enemy.Spawn(kinds[i], p, false); if (z) z.Feed(at);
+            }
         }
 
         // Item acak di lantai ruangan (berbeda tiap main): medkit, amunisi, armor, granat,
@@ -461,14 +501,21 @@ namespace DeadZone
 
         System.Collections.IEnumerator TollRush()
         {
-            yield return new WaitForSeconds(1.7f); // beri waktu membaca pesan bergabung
+            yield return new WaitForSeconds(1.0f); // banner "COMMANDER GAZZ BERGABUNG" sempat terbaca
             if (!player || player.Dead) yield break;
-            HUD.I?.Warning(); HUD.I?.Toast("ZOMBIE DARI JALAN TOL MENYERBU MASUK!", UIKit.Red); AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
+            HUD.I?.Doom(); // tengkorak zombie + WARNING raksasa + sirene kiamat (sfx_doom_warning)
+            AudioManager.I.Play("sfx_runner_screech", 0.7f, 0.1f); CameraRig.I?.Shake(0.35f, 0.9f);
+            // SERBUAN PEMBUKA: gerombolan raksasa langsung muncul di jalan tol tepat di depan gerbang dan menerjang masuk camp
+            StartCoroutine(RoadHorde(Balance.TollRushOpening, 52f, 70f, 11f));
             // yang masih tidur di jalan tol ikut bangun dan menyerbu
             foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.EnemyCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
             // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
             // (raungan tank, layar bergetar, puluhan zombie sekaligus) dan batas zombie hidup makin naik sampai maksimum.
-            int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery;
+            // KIAMAT: selain dari pintu bangunan, tiap gelombang gerombolan besar membanjir dari ujung timur jalan tol, dan
+            // pagar karung pasir + kawat silet dijebol satu per satu (CampModel.Breach) sampai zombie menerobos dari segala arah.
+            int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery, nextBreach = t0 + Balance.TollRushBreachAt;
+            bool warned = false;
+            StartCoroutine(RoadHorde(Balance.TollRushHorde, 62f, 999f, 20f)); // banjir susulan dari ujung timur
             while (player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
             {
                 float heat = Mathf.Clamp01((Time.time - t0) / 90f); // makin lama makin ganas
@@ -476,18 +523,51 @@ namespace DeadZone
                 if (Time.time >= nextWave) // diukur dengan jam game (bukan dikurangi deltaTime per putaran: putaran ini menunggu ~0,1 dtk)
                 {
                     nextWave = Time.time + Balance.TollRushWaveEvery; burst = Balance.TollRushWave;
-                    HUD.I?.Toast("GELOMBANG ZOMBIE BERIKUTNYA MENDOBRAK MASUK!", UIKit.Red);
+                    HUD.I?.Toast("GELOMBANG ZOMBIE BERIKUTNYA MEMBANJIR DARI JALAN TOL!", UIKit.Red);
                     AudioManager.I.Play("sfx_tank_roar", 1f, 0.08f); AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f); CameraRig.I?.Shake(0.16f, 0.6f);
+                    StartCoroutine(RoadHorde(Balance.TollRushHorde + Mathf.RoundToInt(10 * heat), 58f, 999f, 16f));
+                }
+                if (Time.time >= nextBreach)
+                {
+                    nextBreach = Time.time + Balance.TollRushBreachEvery;
+                    if (CampModel.Breach(this))
+                    {
+                        if (!warned) { warned = true; HUD.I?.Warning(); }
+                        HUD.I?.Toast("ZOMBIE MENEROBOS PAGAR KAWAT! PERTAHANAN JEBOL!", UIKit.Red);
+                        AudioManager.I.Play("sfx_boss_charge_impact", 0.9f, 0.05f); AudioManager.I.Play("sfx_tank_slam", 0.9f, 0.08f); AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.1f);
+                        CameraRig.I?.Shake(0.25f, 0.6f);
+                    }
                 }
                 int near = 0; foreach (var e in Enemy.Alive) if (e.Active && massacre.Contains(e.transform.position)) near++;
                 if (near < cap && Enemy.ActiveCount < Balance.EnemyCap)
                 {
                     // keluar dari pintu bangunan di kiri-kanan jalan tol, cukup dekat supaya cepat sampai;
                     // banyak runner, semuanya kalap (lebih cepat) dan langsung menyerbu pos Commander
-                    float r = UnityEngine.Random.value; var d = n % 13 == 9 ? Balance.Tank : r < 0.1f ? Balance.Bloater : r < 0.2f ? Balance.Crawler : r < 0.72f ? Balance.Runner : Balance.Walker;
+                    float r = UnityEngine.Random.value; var d = n % 10 == 7 ? Balance.Tank : r < 0.1f ? Balance.Bloater : r < 0.2f ? Balance.Crawler : r < 0.72f ? Balance.Runner : Balance.Walker;
                     if (SpawnDoors.Spawn(d, player.transform.position, 8f, 40f, out var z, q => massacre.Contains(q))) { n++; if (z) { z.Frenzy(Balance.TollRushFrenzy * (1f + 0.15f * heat)); z.Activate(false); } }
                 }
                 yield return new WaitForSeconds(burst-- > 0 ? 0.035f : UnityEngine.Random.Range(0.05f, 0.14f) * (1f - 0.4f * heat));
+            }
+        }
+
+        // gerombolan membanjir dari jalan tol di timur gerbang (u0..u1 dari tepi barat zona, minimal `away` dari pemain),
+        // langsung kalap menyerbu ke barat masuk camp
+        System.Collections.IEnumerator RoadHorde(int count, float u0, float u1, float away)
+        {
+            float xMin = massacre.xMin + u0, xMax = Mathf.Min(massacre.xMin + u1, massacre.xMax - 1.5f);
+            if (xMax <= xMin) yield break;
+            for (int i = 0, tries = 0; i < count && tries < count * 6 && player && !player.Dead; tries++)
+            {
+                if (Enemy.ActiveCount >= Balance.EnemyCap) { yield return new WaitForSeconds(0.25f); continue; }
+                var c = new Vector2(UnityEngine.Random.Range(xMin, xMax), UnityEngine.Random.Range(massacre.yMin + 1f, massacre.yMax - 1f));
+                var cell = Cell(c);
+                if (IsSolidChar(At(cell.x, cell.y)) || Vector2.Distance(c, player.transform.position) < away) continue;
+                float r = UnityEngine.Random.value;
+                var d = i % 9 == 4 ? Balance.Tank : r < 0.6f ? Balance.Runner : r < 0.7f ? Balance.Crawler : Balance.Walker;
+                var z = Enemy.Spawn(d, Center(cell.x, cell.y), false);
+                if (z) { z.Frenzy(Balance.TollRushFrenzy); z.Activate(false); }
+                i++;
+                if (i % 6 == 0) yield return null; // dicicil supaya tidak tersendat
             }
         }
 

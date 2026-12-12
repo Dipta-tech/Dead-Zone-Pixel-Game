@@ -60,19 +60,22 @@ namespace DeadZone
             foreach (var tr in level.GetComponentsInChildren<Transform>(true)) if (tr.name == "GunCrate") tr.gameObject.SetActive(false); // peti bertulisan M60
             // barang kecil di sekitar adegan disingkirkan supaya tidak menutupi
             var clear = new Rect(HeroAt.x - 3f, HeroAt.y - 2.5f, 20f, 5.5f);
+            var wreckSpot = new Rect(HeroAt.x - 4.6f - 2.6f, HeroAt.y - 3.7f - 1.3f, 5.2f, 2.6f); // tempat bangkai mobil terbakar
             foreach (var col in level.GetComponentsInChildren<Collider2D>(true))
             {
                 if (!col || col.isTrigger || col.gameObject == level.gameObject) continue;
                 var b = col.bounds; if (b.size.x > 9f || b.size.y > 9f) continue;
-                if (clear.Contains(new Vector2(b.center.x, b.center.y))) col.gameObject.SetActive(false);
+                if (clear.Contains(new Vector2(b.center.x, b.center.y)) || wreckSpot.Contains(new Vector2(b.center.x, b.center.y))) col.gameObject.SetActive(false);
             }
             foreach (var l in level.GetComponentsInChildren<Light2D>(true)) if (l.lightType == Light2D.LightType.Global) { global = l; break; }
             if (global) { global.intensity *= 1.3f; global.color = Color.Lerp(global.color, new Color(0.7f, 0.78f, 1f), 0.35f); } // cahaya bulan kebiruan
 
-            // bangkai mobil terbakar (kiri belakang, jauh dari kepala tentara: api selalu digambar di atas karakter)
-            var wreck = CarModel.CreateWreck(transform, HeroAt + new Vector2(-5.2f, 2.9f), 18f, 3); NoCollide(wreck);
-            Fire.Create(transform, HeroAt + new Vector2(-5.4f, 3.1f), 1.1f, false);
-            Point("WreckLight", HeroAt + new Vector2(-5.0f, 2.2f), 7f, 1.0f, new Color(1f, 0.52f, 0.22f));
+            // bangkai mobil terbakar: kiri depan di jalan di bawah garis kuning, di ruang kosong antara peti senjata pos
+            // dan sarang karung pasir (bukan lagi di belakang, yang kini penuh rak & peti senjata), jauh dari kepala tentara
+            var wa = HeroAt + new Vector2(-4.6f, -3.7f);
+            var wreck = CarModel.CreateWreck(transform, wa, 10f, 3); NoCollide(wreck);
+            Fire.Create(transform, wa + new Vector2(-0.2f, 0.2f), 1.1f, false);
+            Point("WreckLight", wa + new Vector2(0.2f, -0.7f), 7f, 1.0f, new Color(1f, 0.52f, 0.22f));
             // mobil polisi melintang di belakang tentara, sirene merah-biru
             var police = CarModel.Create(transform, "Police", 4, HeroAt + new Vector2(1.6f, 3.3f), -18f); NoCollide(police);
             var roof = HeroAt + new Vector2(1.5f, 3.35f);
