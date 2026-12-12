@@ -557,3 +557,6 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   karung pasir + karung tambahan di depannya; jalan masuk tetap di kiri & kanan saat gerbang terbuka.
 - **Serbuan pembuka lebih liar**: 130 zombie, 85% runner, kalap x1,85 (`TollRushOpeningFrenzy`), muncul 9+ unit dari pemain
   di jalan tol tepat di depan pos dan langsung berlari menyerbu Commander.
+- Toast pagar jebol kini "ZOMBIE MENEROBOS PAGAR KAWAT PERTAHANAN!".
+- **Persediaan pos militer** (`Level.CampStock`): 6 supply peluru di depan dua truk militer, 6 medkit (depan truk selatan &
+  dekat api unggun), 3 armor, dan 2 peti tambahan yang bisa dihancurkan. Petak yang terhalang dilewati otomatis.

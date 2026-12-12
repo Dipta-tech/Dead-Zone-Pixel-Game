@@ -387,6 +387,22 @@ namespace DeadZone
             // Commander Gazz berjaga di tengah gerbang pos, sedikit maju, tepat di belakang turret senapan mesin
             if (sergeantSpot.HasValue) Survivor.Create(ents, massacre.width > 1f ? CampModel.GatePost(this) : sergeantSpot.Value, Survivor.Sergeant);
             if (City && redCard.HasValue) Feast(ents, redCard.Value);
+            if (massacre.width > 1f) CampStock(ents);
+        }
+
+        // Persediaan di dalam pos militer Commander: 6 supply peluru di depan dua truk militer, 6 medkit (3 di depan truk
+        // selatan, 3 dekat api unggun), 3 armor, dan 2 peti tambahan yang bisa dihancurkan. Petak terhalang dilewati.
+        void CampStock(Transform ents)
+        {
+            Vector2 o = massacre.min;
+            bool Free(Vector2 uv) { var c = Cell(o + uv); return !IsSolidChar(At(c.x, c.y)); }
+            void Put(PickupKind k, float u, float v) { if (Free(new Vector2(u, v))) Pickup.Create(ents, o + new Vector2(u, v), k, 0, false); }
+            foreach (var u in new[] { 8.0f, 9.4f, 10.8f }) Put(PickupKind.Supply, u, 17.6f);   // depan truk barat laut
+            foreach (var u in new[] { 17.2f, 18.6f, 20.0f }) Put(PickupKind.Supply, u, 17.8f); // depan truk utara
+            foreach (var u in new[] { 9.2f, 10.6f, 12.0f }) Put(PickupKind.Health, u, 5.7f);   // depan truk selatan
+            foreach (var u in new[] { 16.5f, 17.8f, 19.0f }) Put(PickupKind.Health, u, 10.1f); // dekat api unggun
+            foreach (var u in new[] { 12.6f, 13.8f, 15.0f }) Put(PickupKind.Armor, u, 16.0f);
+            foreach (var q in new[] { new Vector2(23.4f, 14.4f), new Vector2(24.7f, 15.3f) }) if (Free(q)) crates.Add(Crate.Create(ents, o + q));
         }
 
         // Kartu akses LV 1: polisi pemilik kartu tergeletak dikoyak, 4 zombie jongkok memakannya (bangun saat melihat/mendengar
@@ -535,7 +551,7 @@ namespace DeadZone
                     if (CampModel.Breach(this))
                     {
                         // tanpa WARNING kedua: peringatan kiamat (HUD.Doom) sudah tampil di awal serbuan
-                        HUD.I?.Toast("ZOMBIE MENEROBOS PAGAR KAWAT! PERTAHANAN JEBOL!", UIKit.Red);
+                        HUD.I?.Toast("ZOMBIE MENEROBOS PAGAR KAWAT PERTAHANAN!", UIKit.Red);
                         AudioManager.I.Play("sfx_boss_charge_impact", 0.9f, 0.05f); AudioManager.I.Play("sfx_tank_slam", 0.9f, 0.08f); AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.1f);
                         CameraRig.I?.Shake(0.25f, 0.6f);
                     }
