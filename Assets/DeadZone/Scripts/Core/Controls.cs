@@ -25,6 +25,7 @@ namespace DeadZone
         public static bool Interact => K != null && K.eKey.wasPressedThisFrame;
         public static bool Sprint => K != null && (K.leftShiftKey.isPressed || K.rightShiftKey.isPressed);
         public static bool Pause => K != null && K.escapeKey.wasPressedThisFrame;
+        public static bool SpaceHeld => K != null && K.spaceKey.isPressed; // tahan spasi (lewati cutscene)
         public static bool Confirm => K != null && (K.spaceKey.wasPressedThisFrame || K.enterKey.wasPressedThisFrame);
         public static float Scroll => M != null ? M.scroll.ReadValue().y : 0f;
 

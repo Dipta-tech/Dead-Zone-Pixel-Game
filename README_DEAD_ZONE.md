@@ -535,3 +535,5 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   AKM tergeletak di tanah. Semuanya padat (collider + petak peta jalur terkunci).
 - **Uang pakai logo dollar**: font HD kini punya huruf `$` (`FontData.Chars`, `make_font_hd.ps1`; huruf lain tidak berubah).
   HUD menampilkan `$18154` (dulu `CREDITS 18154`), toast `+$10`, toko `$harga` / `BELI  $harga`, layar hasil "UANG DARI KILL".
+- **Lewati cutscene pembuka**: kini TAHAN SPASI ~1,2 dtk (bar emas di pojok kanan bawah terisi; lepas = bar turun lagi).
+  Petunjuk "TAHAN SPASI UNTUK MELEWATI" tampil 4 dtk di awal dan muncul lagi bila menekan tombol apa pun.

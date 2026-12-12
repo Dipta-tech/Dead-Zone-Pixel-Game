@@ -53,6 +53,7 @@ namespace DeadZone
         readonly HashSet<string> fired = new HashSet<string>();
         // UI
         Image fade, flash, tPlace, tDate, tLab, tDead, tChap, tGlow; RawImage grain; Text hint, caption;
+        Image skipBar, skipBack; float skipK; // tahan spasi untuk melewati: bar terisi selama ditahan
         float hintT, flashA, flashDecay = 3f; Color flashC = Color.white;
         // dunia
         Transform root, camFocus; Level level; Light2D global, heroLight, tubeLight, fill, screenLight; Light2D[] alarms, heads; SpriteRenderer[] headGlow;
@@ -101,7 +102,12 @@ namespace DeadZone
             var csh = cr.gameObject.AddComponent<Shadow>(); csh.effectColor = new Color(0, 0, 0, 0.9f); csh.effectDistance = new Vector2(2, -2);
             var rt = K.Node("Hint", transform, new Vector2(1f, 0f), new Vector2(-40, 30), new Vector2(800, 40), new Vector2(1f, 0f));
             hint = rt.gameObject.AddComponent<Text>(); hint.font = UIKit.SmoothFont; hint.fontSize = 22; hint.alignment = TextAnchor.LowerRight; hint.raycastTarget = false;
-            hint.text = "TEKAN SEKALI LAGI UNTUK MELEWATI"; hint.color = new Color(1, 1, 1, 0); hint.horizontalOverflow = HorizontalWrapMode.Overflow;
+            hint.text = "TAHAN SPASI UNTUK MELEWATI"; hint.color = new Color(1, 1, 1, 0); hint.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var br = K.Node("SkipBack", transform, new Vector2(1f, 0f), new Vector2(-40, 22), new Vector2(300, 4), new Vector2(1f, 0f));
+            skipBack = br.gameObject.AddComponent<Image>(); skipBack.raycastTarget = false; skipBack.color = new Color(1, 1, 1, 0);
+            var bf = K.Node("SkipBar", transform, new Vector2(1f, 0f), new Vector2(-40, 22), new Vector2(300, 4), new Vector2(1f, 0f));
+            skipBar = bf.gameObject.AddComponent<Image>(); skipBar.raycastTarget = false; skipBar.color = new Color(1f, 0.82f, 0.4f, 0f);
+            skipBar.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f)); skipBar.type = Image.Type.Filled; skipBar.fillMethod = Image.FillMethod.Horizontal; skipBar.fillOrigin = (int)Image.OriginHorizontal.Left; skipBar.fillAmount = 0f;
         }
 
         IEnumerator Begin()
@@ -116,7 +122,7 @@ namespace DeadZone
             var clip = Resources.Load<AudioClip>("Audio/mus_intro");
             src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.loop = false; src.spatialBlend = 0f; src.clip = clip; src.volume = MusicVol;
             if (clip) src.Play(); else Debug.LogWarning("Cutscene: Audio/mus_intro tidak ditemukan, adegan berjalan tanpa musik");
-            running = true;
+            running = true; hintT = 4f; // petunjuk "TAHAN SPASI" tampil di awal cutscene
         }
 
         // ------------------------------------------------------------ dunia: peta Chapter 1 + set lab + pemeran
@@ -229,13 +235,17 @@ namespace DeadZone
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             clock = src && src.clip && src.isPlaying ? Mathf.Max(clock, (float)src.timeSamples / src.clip.frequency) : clock + dt;
             T = clock;
-            hintT -= Time.unscaledDeltaTime;
-            if (Controls.Pause || Controls.Confirm || Controls.FirePressed)
-            {
-                if (hintT > 0f) { Finish(); return; }
-                hintT = 3f;
-            }
-            hint.color = new Color(1, 1, 1, Mathf.Clamp01(hintT) * 0.75f);
+            // lewati: TAHAN spasi ~1,2 dtk (bar terisi); lepas = bar turun lagi. Tombol lain hanya memunculkan petunjuknya.
+            float ud = Time.unscaledDeltaTime;
+            hintT -= ud;
+            if (Controls.Pause || Controls.Confirm || Controls.FirePressed) hintT = 3f;
+            bool hold = Controls.SpaceHeld;
+            if (hold) hintT = Mathf.Max(hintT, 1f);
+            skipK = Mathf.Clamp01(skipK + (hold ? ud / 1.2f : -ud * 2f));
+            if (skipK >= 1f) { Finish(); return; }
+            float ha = Mathf.Clamp01(hintT) * 0.75f;
+            hint.color = new Color(1, 1, 1, ha);
+            skipBack.color = new Color(1, 1, 1, ha * 0.25f); skipBar.color = new Color(1f, 0.82f, 0.4f, Mathf.Max(ha, skipK > 0f ? 0.9f : 0f)); skipBar.fillAmount = skipK;
             if (T >= End) { Finish(); return; }
 
             if (T < Lab) Aerial(); else if (T < Run) LabShot(dt); else if (T < Cornered) Chase(dt); else if (T < Black) Corner(dt); else TitleCard();
