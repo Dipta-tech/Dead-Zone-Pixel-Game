@@ -305,6 +305,15 @@ namespace DeadZone
                     Put(root, "Sandbags", Bags(2, 3), new Vector2(s < 0 ? gl - 0.8f : gr + 0.8f, fy - 1.2f), s * 62f);
                 }
                 Put(root, "CampSign", Sign(), new Vector2(gl - 3.9f, fy - 0.45f), 2f);
+                // celah tengah yang tidak tertutup daun gerbang: tanggul karung pasir (2 lapis), sisi kiri-kanan tetap jalan masuk
+                float mid = (gr - gl) - 2f * leaf;
+                if (mid > 0.3f)
+                {
+                    float mx = (gl + gr) * 0.5f;
+                    Solid(Put(root, "Sandbags", Bags(4, 4), new Vector2(mx, fy + 0.45f), 0f), new Vector2(mid + 0.1f, 0.5f), Layers.Fence);
+                    Put(root, "Sandbags", Bags(2, 3), new Vector2(mx + 0.35f, fy + 0.0f), 8f); // karung tambahan di depannya
+                    for (int x = Mathf.FloorToInt(mx - mid * 0.5f + 0.05f); x < mx + mid * 0.5f - 0.05f; x++) if (lv.At(x, fy) == '.') lv.grid[x, fy] = 'c';
+                }
                 Put(root, "GateMotor", GateMotor(), new Vector2(railR + 0.3f, gy + 0.1f));
                 gate.lamp = LightKit.Make("GateLamp", root, Light2D.LightType.Point); gate.lamp.transform.position = new Vector2(railR + 0.3f, gy - 0.4f);
                 gate.lamp.color = new Color(1f, 0.62f, 0.12f); gate.lamp.pointLightOuterRadius = 3.2f; gate.lamp.intensity = 0f; gate.lamp.falloffIntensity = 0.6f;

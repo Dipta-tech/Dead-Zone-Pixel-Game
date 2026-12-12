@@ -551,3 +551,9 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   banner kartu kini cukup "KARTU AKSES LV 1" / "KARTU AKSES LV 2".
 - **Serbuan kiamat lebih brutal**: pembuka 100 zombie + 90 dari pintu bangunan, gelombang 80 zombie tiap 12 dtk, banjir jalan
   tol 45-55, batas zombie di jalan tol 110 naik ke `TollRushCap` 140 (khusus serbuan ini; di luar itu tetap `EnemyCap` 112), kalap x1,5.
+- **Senter tidak dobel**: senter kecil Commander Gazz padam perlahan saat ia ikut pemain dan berada < 9 unit darinya
+  (sorotnya bertumpuk dengan senter pemain); menyala lagi saat menjauh / berjaga di pos.
+- **Karung pasir di tengah gerbang geser kamp survivor**: celah tengah yang tidak tertutup daun gerbang (2 unit) diisi tanggul
+  karung pasir + karung tambahan di depannya; jalan masuk tetap di kiri & kanan saat gerbang terbuka.
+- **Serbuan pembuka lebih liar**: 130 zombie, 85% runner, kalap x1,85 (`TollRushOpeningFrenzy`), muncul 9+ unit dari pemain
+  di jalan tol tepat di depan pos dan langsung berlari menyerbu Commander.

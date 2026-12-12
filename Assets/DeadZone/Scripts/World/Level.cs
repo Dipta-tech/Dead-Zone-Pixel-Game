@@ -507,7 +507,8 @@ namespace DeadZone
             HUD.I?.Doom(); // tengkorak zombie + WARNING raksasa + sirene kiamat (sfx_doom_warning)
             AudioManager.I.Play("sfx_runner_screech", 0.7f, 0.1f); CameraRig.I?.Shake(0.35f, 0.9f);
             // SERBUAN PEMBUKA: gerombolan raksasa langsung muncul di jalan tol tepat di depan gerbang dan menerjang masuk camp
-            StartCoroutine(RoadHorde(Balance.TollRushOpening, 52f, 70f, 11f));
+            // hampir semuanya runner yang sangat kalap: langsung berlari menyerbu pos Commander
+            StartCoroutine(RoadHorde(Balance.TollRushOpening, 50f, 66f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
             // yang masih tidur di jalan tol ikut bangun dan menyerbu
             foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.TollRushCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
             // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
@@ -554,7 +555,7 @@ namespace DeadZone
 
         // gerombolan membanjir dari jalan tol di timur gerbang (u0..u1 dari tepi barat zona, minimal `away` dari pemain),
         // langsung kalap menyerbu ke barat masuk camp
-        System.Collections.IEnumerator RoadHorde(int count, float u0, float u1, float away)
+        System.Collections.IEnumerator RoadHorde(int count, float u0, float u1, float away, float runners = 0.6f, float frenzy = Balance.TollRushFrenzy, int tankEvery = 9)
         {
             float xMin = massacre.xMin + u0, xMax = Mathf.Min(massacre.xMin + u1, massacre.xMax - 1.5f);
             if (xMax <= xMin) yield break;
@@ -565,11 +566,11 @@ namespace DeadZone
                 var cell = Cell(c);
                 if (IsSolidChar(At(cell.x, cell.y)) || Vector2.Distance(c, player.transform.position) < away) continue;
                 float r = UnityEngine.Random.value;
-                var d = i % 9 == 4 ? Balance.Tank : r < 0.6f ? Balance.Runner : r < 0.7f ? Balance.Crawler : Balance.Walker;
+                var d = i % tankEvery == 4 ? Balance.Tank : r < runners ? Balance.Runner : r < runners + 0.08f ? Balance.Crawler : Balance.Walker;
                 var z = Enemy.Spawn(d, Center(cell.x, cell.y), false);
-                if (z) { z.Frenzy(Balance.TollRushFrenzy); z.Activate(false); }
+                if (z) { z.Frenzy(frenzy); z.Activate(false); }
                 i++;
-                if (i % 6 == 0) yield return null; // dicicil supaya tidak tersendat
+                if (i % 10 == 0) yield return null; // dicicil supaya tidak tersendat
             }
         }
 
