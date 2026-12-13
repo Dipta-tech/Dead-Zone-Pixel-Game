@@ -643,3 +643,10 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
 - **Tokoh kembali ke gambar HD lama** (permintaan): pemain, Commander, survivor, zombie, boss & mayat hiasan memakai
   gambar lama yang berdiri di dunia 3D, persis seperti sebelumnya. Model 3D bersendi tetap di kode tapi dimatikan
   (`Body3DKit.Actors3D = false`). Gedung, kendaraan, heli, kamp, senjata & barang di tanah tetap 3D.
+- **Pickup kembali ke gambar HD lama** (permintaan): senjata (SCAR-L, rifle, dll.), armor, medkit, peluru, granat,
+  kartu & uang memakai gambar lama berketebalan seperti sebelumnya (`Item3D.Pickups3D = false`; model 3D & papan nama
+  tetap di kode). Lampu sorot senjata tetap sedikit lebih terang. Tong, granat lempar, ventilasi & pintu tetap 3D.
+- **Pickup: gambar lama + animasi melayang**: barang tetap memakai gambar HD lama, tapi melayang naik-turun dan
+  bergoyang kiri-kanan di sumbu tegaknya (`Billboard.yaw`) dengan ketebalan sungguhan (5-6 lapisan gelap bertumpuk ke
+  belakang, terlihat sebagai sisi tebal saat berputar). Kartu akses (1,45x) dan granat (1,5x) diperbesar dan diberi
+  cahaya tipis di belakangnya supaya tidak gepeng & jelas. Peti besar hanya bergoyang sedikit.

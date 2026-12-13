@@ -458,7 +458,7 @@ namespace DeadZone
         public int amount;
         public WeaponId weapon;
         public bool ownedOnly; float nextHint; // supply peluru yang hanya bisa diambil bila senjatanya sudah dimiliki (peluru M60 di pos militer)
-        SpriteRenderer sr;
+        SpriteRenderer sr; Billboard bb; float sway = 36f, lift = 0.24f;
         Vector2 home, popFrom;
         float t, pop = 1f;
         bool taken;
@@ -551,20 +551,37 @@ namespace DeadZone
             shadow.color = new Color(0, 0, 0, 0.6f);
             shadow.transform.localScale = new Vector3(gun ? 0.75f : 0.42f, 0.22f, 1f);
             p.sr = Art.MakeSprite("sprite", go.transform, SpriteFor(kind, weapon), Order.Pickup, Art.Unlit);
-            go.AddComponent<Billboard>().target = p.sr.transform;
+            (p.bb = go.AddComponent<Billboard>()).target = p.sr.transform;
             var sorted = new List<SpriteRenderer> { p.sr };
             var offs = new List<int> { 0 };
-            // ketebalan: salinan gelap digeser tipis di belakang gambar utama
-            for (int i = 1; i <= 3; i++)
+            // gambar lama + ketebalan sungguhan: lapisan gelap bertumpuk ke belakang, terlihat sebagai sisi tebal saat barang
+            // bergoyang kiri-kanan (animasi melayang seperti model 3D); kartu akses & granat diperbesar supaya jelas
+            bool key = kind == PickupKind.RedKey || kind == PickupKind.BlueKey, gren = kind == PickupKind.Grenade && amount < 10;
+            bool bigItem = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
+            if (key) p.sr.transform.localScale = Vector3.one * 1.45f;
+            if (gren) p.sr.transform.localScale = Vector3.one * 1.5f;
+            p.sway = gun ? 40f : bigItem ? 14f : key ? 32f : 36f; p.lift = bigItem ? 0.06f : gun ? 0.3f : 0.24f;
+            int layers = key ? 6 : gun ? 6 : 5;
+            for (int i = 1; i <= layers; i++)
             {
                 var th = Art.MakeSprite("edge", p.sr.transform, p.sr.sprite, Order.Pickup, Art.Unlit);
-                th.transform.localPosition = new Vector3(0.011f * i, -0.011f * i, 0.002f * i);
-                th.color = new Color(0.2f, 0.2f, 0.22f, 1f);
+                th.transform.localPosition = new Vector3(0.004f * i, -0.004f * i, (key ? 0.006f : 0.012f) * i);
+                float k = Mathf.Lerp(0.42f, 0.16f, i / (float)layers);
+                th.color = new Color(k, k, k * 1.08f, 1f);
                 sorted.Add(th); offs.Add(-1);
+            }
+            if (key || gren)
+            {   // cahaya tipis di belakang supaya bentuknya menonjol dari aspal
+                var halo = Art.MakeSprite("halo", p.sr.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);
+                halo.transform.localPosition = new Vector3(0f, 0.18f, 0.08f); halo.transform.localScale = Vector3.one * 0.75f;
+                halo.color = (key ? (kind == PickupKind.RedKey ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 0.55f, 1f)) : new Color(0.6f, 1f, 0.45f)) * new Color(1, 1, 1, 0.45f);
             }
             // model 3D: senjata berputar melayang; barang lain melayang berputar pelan; peti besar diam di tanah menghadap kamera
             bool big3 = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
-            if (gun) GunSpin3D.Attach(go.transform, weapon, sorted.ToArray());
+            // Senjata & barang di tanah memakai gambar HD lama (lebih jelas, permintaan). Model 3D-nya (Gun3D/Item3D)
+            // tetap ada; ubah Item3D.Pickups3D ke true untuk memakainya lagi.
+            if (!Item3D.Pickups3D) { }
+            else if (gun) GunSpin3D.Attach(go.transform, weapon, sorted.ToArray());
             else GunSpin3D.Attach(go.transform, Item3D.For(kind, weapon, amount), sorted.ToArray(), big3 ? 1.2f : kind == PickupKind.RedKey || kind == PickupKind.BlueKey ? 1.6f : 1.3f, big3 ? 0f : 0.22f, big3 ? 0f : 60f);
             var ds = go.AddComponent<DepthSort>();
             ds.renderers = sorted.ToArray(); ds.offsets = offs.ToArray(); ds.feet = go.transform;
@@ -628,7 +645,9 @@ namespace DeadZone
                 transform.position = p;
                 return;
             }
-            sr.transform.localPosition = View.Upright * new Vector3(0, 0.1f + Mathf.Sin(t * 3f) * 0.05f, 0);
+            // melayang naik-turun & bergoyang kiri-kanan di sumbu tegaknya (gaya model 3D, tetap memakai gambar lama)
+            sr.transform.localPosition = View.Upright * new Vector3(0, lift + Mathf.Sin(t * 2.4f) * (lift > 0.1f ? 0.06f : 0.015f), 0);
+            if (bb) bb.yaw = Mathf.Sin(t * 1.3f) * sway;
             if (hvRim) Heavy3();
         }
 
@@ -638,7 +657,7 @@ namespace DeadZone
             hvGlow.color = new Color(1f, 0.1f, 0.06f, 0.55f + 0.35f * pulse);
             hvAura.color = new Color(1f, 0.05f, 0.03f, 0.18f + 0.14f * pulse); hvAura.transform.localScale = Vector3.one * (2.9f + 0.5f * pulse);
             hvRim.color = new Color(1f, 0.15f, 0.08f, 0.35f + 0.4f * pulse + (sweep < 0.08f ? 0.5f : 0f)); // kilatan menyapu tiap ~2 dtk
-            hvRim.enabled = !Body3DKit.On; // siluet gambar datar tidak cocok di atas model 3D
+            hvRim.enabled = !Item3D.Pickups3D || !Body3DKit.On; // kilau merah di gambar M60; disembunyikan bila memakai model 3D
             hvBeam.color = new Color(1f, 0.12f, 0.06f, 0.14f + 0.12f * pulse);
             if (hvLight) hvLight.intensity = 1.2f + 0.9f * pulse;
             for (int i = 0; i < hvSparks.Length; i++)

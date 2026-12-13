@@ -370,7 +370,7 @@ namespace DeadZone
         public Transform target;
         // roll = condong/roboh di bidang gambar (derajat, + = berlawanan jarum jam), lay = 0 berdiri .. 1 rebah rata di tanah.
         // Dulu condong diputar pada sumbu tegak (sumbu z tanah) -> di kamera 3D badan "berputar" seperti gasing, bukan roboh.
-        public float roll, lay;
+        public float roll, lay, yaw; // yaw = putaran di sumbu tegak gambar (barang melayang bergoyang kiri-kanan)
         void Start()
         {
             // karakter berdiri memakai material cahaya "berdiri" (lihat Art.LitStand)
@@ -381,7 +381,7 @@ namespace DeadZone
         void LateUpdate()
         {
             if (!target) return;
-            target.localRotation = Pose(roll, lay);
+            target.localRotation = yaw == 0f ? Pose(roll, lay) : Pose(roll, lay) * Quaternion.Euler(0f, yaw, 0f);
         }
         public static Quaternion Pose(float roll, float lay)
         {

@@ -11,6 +11,7 @@ namespace DeadZone
     {
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
         internal static void ResetStatics() { cache.Clear(); }
+        public static readonly bool Pickups3D = false; // pickup (senjata, medkit, armor, peluru, ...) memakai gambar lama
         static Color C(int r, int g, int b, float m = 0.9f) => new Color(r / 255f, g / 255f, b / 255f, m);
 
         static Mesh Get(string key, System.Action<MB> make)
