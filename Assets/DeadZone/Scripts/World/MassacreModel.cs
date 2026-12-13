@@ -411,7 +411,7 @@ namespace DeadZone
             if (state == 0)
             {
                 if (p.y < r.yMin + 1.5f) return; state = 1;
-                HUD.I?.Banner("AREA JALAN TOL", UIKit.Red); HUD.I?.Toast("COMMANDER GAZZ (RADIO): \"TERUS KE BARAT! AKU LINDUNGI DARI POS MILITER!\"", UIKit.Amber);
+                HUD.I?.TollTitle(); HUD.I?.Toast("COMMANDER GAZZ (RADIO): \"TERUS KE BARAT! AKU LINDUNGI DARI POS MILITER!\"", UIKit.Amber);
                 AudioManager.I.Play("sfx_tank_roar", 0.9f, 0.05f); CameraRig.I?.Shake(0.18f, 0.6f);
                 foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && r.Contains(e.transform.position) && ((Vector2)e.transform.position - p).sqrMagnitude < 30f * 30f) e.Activate(false);
                 for (int i = 0; i < Balance.MassacreBurst; i++) Spawn(p); return;

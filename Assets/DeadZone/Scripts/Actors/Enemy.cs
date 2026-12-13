@@ -5,7 +5,7 @@ using UnityEngine;
 namespace DeadZone
 {
     // Walker / Runner / Tank: Dormant → Emerge → Chase → WindUp → Strike → Recover → Dead (GDD 14.3).
-    public class Enemy : MonoBehaviour, IDamageable
+    public partial class Enemy : MonoBehaviour, IDamageable
     {
         public enum S { Dormant, Emerge, Chase, WindUp, Strike, Recover, Dead }
 
@@ -188,6 +188,7 @@ namespace DeadZone
             ds.renderers = new[] { e.sr, e.flashSr };
             ds.offsets = new[] { 0, 1 };
             ds.feet = e.visual;
+            e.Create3D();
             return e;
         }
 
@@ -220,6 +221,7 @@ namespace DeadZone
             an = skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
             anim.enabled = !skin;
             if (skin) sr.sprite = an != null ? an.idle[0] : skin;
+            Init3D();
             home = pos; wandering = false; wanderT = Random.Range(0.5f, 5f);
             animPh = Random.value * 6f; deathT = 0; corpsed = false;
             Face(faceDir);
@@ -461,7 +463,7 @@ namespace DeadZone
         {
             if (state == S.Dead) return;
             hp -= d.amount;
-            if (!d.rapid || flashT <= 0f && Random.value < 0.15f) flashT = 0.06f;
+            if (!d.rapid || flashT <= 0f && Random.value < 0.15f) { flashT = 0.06f; Hit3D(); }
             if (def.flinch && !d.explosion) flinchT = 0.08f;
             if (def.flinch && state == S.Chase && d.amount >= 8f) hurtAnimT = 0.2f;
             if (d.knock > 0) knockVel += d.dir.normalized * d.knock * def.knockMul * 10f;
@@ -554,8 +556,10 @@ namespace DeadZone
             }
         }
 
+        void LateUpdate() { LateUpdate2D(); if (gameObject.activeSelf) Drive3D(Time.deltaTime); }
+
         // Animasi prosedural untuk skin pose tunggal: titik putar di telapak kaki.
-        void LateUpdate()
+        void LateUpdate2D()
         {
             if (!skin) return;
             float dt = Time.deltaTime;
@@ -714,6 +718,7 @@ namespace DeadZone
         {
             if (!this || !gameObject.activeSelf) return;
             corpsed = true;
+            if (Corpse3DNow()) { sr.transform.localScale = Vector3.one; bb.roll = 0f; bb.lay = 0f; Pool(); return; }
             var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? tiltS : 0f, Order.Corpse, 1f, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
             sr.transform.localScale = Vector3.one; bb.roll = 0f; bb.lay = 0f;
             corpse.flipX = sr.flipX;

@@ -525,8 +525,11 @@ namespace DeadZone
             HUD.I?.Doom(); // tengkorak zombie + WARNING raksasa + sirene kiamat (sfx_doom_warning)
             AudioManager.I.Play("sfx_runner_screech", 0.7f, 0.1f); CameraRig.I?.Shake(0.35f, 0.9f);
             // SERBUAN PEMBUKA: gerombolan raksasa langsung muncul di jalan tol tepat di depan gerbang dan menerjang masuk camp
-            // hampir semuanya runner yang sangat kalap: langsung berlari menyerbu pos Commander
-            StartCoroutine(RoadHorde(Balance.TollRushOpening, 50f, 66f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
+            // hampir semuanya runner yang sangat kalap: langsung berlari menyerbu pos Commander. Dua gelombang beruntun (depan
+            // gerbang lalu sedikit lebih jauh) dengan batas zombie aktif sementara lebih tinggi (TollRushOpeningCap) selama 25 dtk
+            openingUntil = Time.time + 25f;
+            StartCoroutine(RoadHorde(Balance.TollRushOpening * 3 / 5, 50f, 64f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
+            StartCoroutine(Later(2.2f, RoadHorde(Balance.TollRushOpening * 2 / 5, 55f, 74f, 12f, 0.9f, Balance.TollRushOpeningFrenzy, 15)));
             // yang masih tidur di jalan tol ikut bangun dan menyerbu
             foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.TollRushCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
             // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
@@ -534,7 +537,7 @@ namespace DeadZone
             // KIAMAT: selain dari pintu bangunan, tiap gelombang gerombolan besar membanjir dari ujung timur jalan tol, dan
             // pagar karung pasir + kawat silet dijebol satu per satu (CampModel.Breach) sampai zombie menerobos dari segala arah.
             int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery, nextBreach = t0 + Balance.TollRushBreachAt;
-            StartCoroutine(RoadHorde(Balance.TollRushHorde, 62f, 999f, 20f)); // banjir susulan dari ujung timur
+            StartCoroutine(Later(8f, RoadHorde(Balance.TollRushHorde, 62f, 999f, 20f))); // banjir susulan dari ujung timur
             Apocalypse = true; // selama serbuan: zombie tidak menjatuhkan barang & pesan "xx KILL!" tidak muncul (lebih ringan)
             try {
             while (player && !player.Dead && massacre.Contains(player.transform.position)) // pergi dari jalan tol = serbuan berhenti
@@ -573,13 +576,15 @@ namespace DeadZone
 
         // gerombolan membanjir dari jalan tol di timur gerbang (u0..u1 dari tepi barat zona, minimal `away` dari pemain),
         // langsung kalap menyerbu ke barat masuk camp
+        float openingUntil;
+        System.Collections.IEnumerator Later(float s, System.Collections.IEnumerator next) { yield return new WaitForSeconds(s); if (player && !player.Dead) yield return next; }
         System.Collections.IEnumerator RoadHorde(int count, float u0, float u1, float away, float runners = 0.6f, float frenzy = Balance.TollRushFrenzy, int tankEvery = 9)
         {
             float xMin = massacre.xMin + u0, xMax = Mathf.Min(massacre.xMin + u1, massacre.xMax - 1.5f);
             if (xMax <= xMin) yield break;
             for (int i = 0, tries = 0; i < count && tries < count * 6 && player && !player.Dead; tries++)
             {
-                if (Enemy.ActiveCount >= Balance.TollRushCap) { yield return new WaitForSeconds(0.25f); continue; }
+                if (Enemy.ActiveCount >= (Time.time < openingUntil ? Balance.TollRushOpeningCap : Balance.TollRushCap)) { yield return new WaitForSeconds(0.25f); continue; }
                 var c = new Vector2(UnityEngine.Random.Range(xMin, xMax), UnityEngine.Random.Range(massacre.yMin + 1f, massacre.yMax - 1f));
                 var cell = Cell(c);
                 if (IsSolidChar(At(cell.x, cell.y)) || Vector2.Distance(c, player.transform.position) < away) continue;

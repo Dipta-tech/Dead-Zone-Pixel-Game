@@ -85,7 +85,7 @@ namespace DeadZone
             visual = new GameObject("Visual").transform;
             visual.SetParent(transform, false);
             visual.localPosition = new Vector3(0, Feet, 0);
-            rig = SoldierRig.Create(visual, SoldierLook.Hero, WeaponId.Pistol);
+            rig = SoldierRig.Create(visual, SoldierLook.Hero, WeaponId.Pistol); rig.Enable3D();
 
             // SENTER TAKTIS yang menempel di senjata (4 lapis):
             //  1. sorot utama: kerucut lebar 118 derajat, inti terang 54 derajat, jangkauan 17 unit. Memunculkan BAYANGAN

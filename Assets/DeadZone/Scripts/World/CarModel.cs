@@ -272,7 +272,7 @@ namespace DeadZone
         static Material mat, shadowMat;
         static Texture2D noise;
         public static Texture2D Noise => noise ? noise : noise = NoiseTex(); // juga dipakai api & asap
-        internal static void ResetStatics() { cache.Clear(); mat = shadowMat = null; noise = null; }
+        internal static void ResetStatics() { cache.Clear(); mat = shadowMat = holeMat = null; noise = null; }
 
         static Color Paint(int kind)
         {
@@ -637,6 +637,9 @@ namespace DeadZone
         }
 
         internal static Material Mat { get { if (!mat) { mat = new Material(Resources.Load<Shader>("Shaders/DZCar")) { name = "Car" }; mat.SetTexture("_NoiseTex", Noise); } return mat; } }
+        // bahan yang sama + lubang tembus pandang di depan pemain (fasad gedung 3D, CityFacade3D)
+        static Material holeMat;
+        internal static Material HoleMat { get { if (!holeMat) { holeMat = new Material(Mat) { name = "CarHole" }; holeMat.EnableKeyword("DZ_HOLE"); } return holeMat; } }
         internal static Material ShadowMat { get { if (!shadowMat) { shadowMat = new Material(Resources.Load<Shader>("Shaders/DZHeliShadow")) { name = "CarShadow" }; shadowMat.SetFloat("_Alpha", 0.62f); } return shadowMat; } }
 
         // Kendaraan lengkap: mesh, bayangan di tanah, penghalang cahaya, dan collider.

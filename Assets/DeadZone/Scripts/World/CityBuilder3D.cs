@@ -18,7 +18,7 @@ namespace DeadZone
         const float Below = 0.45f; // bagian gambar fasad di bawah garis tembok (puing di trotoar)
         const float LowL = 2f;     // tinggi bangunan satu lantai, diukur sepanjang fasad
 
-        class Def { public string name; public float w, h, top; public float[] lamps; }
+        class Def { public string name; public float w, h, top; public float[] lamps; public int floors; }
         class Block
         {
             public int x0, w, yf, depth;   // depth = jumlah baris bagian depan yang bertingkat penuh
@@ -57,7 +57,7 @@ namespace DeadZone
                 var q = new Def { name = p[0], w = N(1), h = N(2) };
                 if (p.Length >= 5)
                 {   // bangunan: nama lebar lantai tinggi sisi-atas lampu...
-                    q.h = N(3); q.top = N(4); q.lamps = new float[p.Length - 5];
+                    q.floors = Mathf.RoundToInt(N(2)); q.h = N(3); q.top = N(4); q.lamps = new float[p.Length - 5];
                     for (int i = 5; i < p.Length; i++) q.lamps[i - 5] = N(i);
                 }
                 d[q.name] = q;
@@ -211,6 +211,7 @@ namespace DeadZone
                 }
             }
 
+            var fac3d = new HeliModel.MB();
             foreach (var b in blocks)
             {
                 float xa = b.x0, xb = b.x0 + b.w, yTop = b.yf + b.L * cy, Ht = b.L * sz, Hb = b.back * sz;
@@ -222,6 +223,8 @@ namespace DeadZone
                     var m = Get(d.name, () => Mat3D(sh, d.name, U, into, d, img, 1f, 0f, 1.15f));
                     float seedA = Hf(b.x0, b.yf, seed + 51) < 0.34f ? 0.05f + 0.9f * Hf(b.x0, b.yf, seed + 52) : 0f, tone = 0.90f + 0.16f * Hf(b.x0, b.yf, seed + 53);
                     float cut = Mathf.Min(d.h, b.L) + d.top; // gedung yang terlalu dangkal dipotong di atas
+                    // lantai atas 3D sungguhan (CityFacade3D): gambar toko dipotong di atas lantai dasar
+                    if (d.floors >= 2 && b.L - GroundCut >= 0.9f) { cut = GroundCut; Facade3D(fac3d, b, U, seed, GroundCut, b.L); }
                     Vector3 p0 = new Vector3(xa, 0, 0) + foot - U * Below, p1 = new Vector3(xb, 0, 0) + foot - U * Below, q0 = new Vector3(xa, 0, 0) + foot + U * cut, q1 = new Vector3(xb, 0, 0) + foot + U * cut;
                     Vector2 g0 = new Vector2(xa, b.yf - 0.10f), g1 = new Vector2(xb, b.yf - 0.10f);
                     m.Quad(p0, p1, q1, q0, Vector2.zero, Vector2.right, new Vector2(1f, (Below + cut) / img), new Vector2(0f, (Below + cut) / img), Gray(tone, seedA), Gray(tone * Mathf.Lerp(0.92f, 0.66f, (cut - 2f) / 4f), seedA), g0, g1, g1, g0);
@@ -257,7 +260,7 @@ namespace DeadZone
                 if (props.Count > 0)
                 {
                     float yMid = b.yf + Mathf.Min(b.depth, b.kMin);
-                    Fill(Rect.MinMaxRect(xa + 0.2f, yTop + 0.1f, xb - 0.2f, yMid - 0.1f), Ht, b.x0 * 13 + b.yf);
+                    if (RuinOf(b, seed, cy) != 2) Fill(Rect.MinMaxRect(xa + 0.2f, yTop + 0.1f, xb - 0.2f, yMid - 0.1f), Ht, b.x0 * 13 + b.yf); // atap runtuh: diisi rangka beton (CityRuins)
                     if (b.depth < b.kMin) Fill(Rect.MinMaxRect(xa + 0.2f, yMid + Mathf.Max(0f, (Ht - Hb) * 0.2f), xb - 0.2f, b.yf + b.kMin - 0.1f), Hb, b.x0 * 17 + b.yf + 3);
                 }
 
@@ -325,6 +328,8 @@ namespace DeadZone
                 if (b.shop != null) { ShopLights(root, b, seed); SpawnDoors.PlanShop(b.shop.name, b.x0, b.w, b.yf); }
                 for (int i = 1; i < b.w; i += 4) if (Floor(b.x0 + i, b.yf + b.k[i])) SpawnDoors.Plan(new Vector2(b.x0 + i + 0.5f, b.yf + b.k[i]), Vector2.up, false); // sisi utara gedung: keluar dari baliknya
             }
+            FacadeMesh(root, fac3d); // lantai atas toko 3D
+            Ruins(root, blocks, seed, U, into, cy, sz); // api, asap, jelaga, lantai runtuh & puing (CityRuins.cs)
             var view = root.gameObject.AddComponent<City3DView>();
             view.flat = flat; view.solid = meshes.ToArray();
             view.Apply(View.On);

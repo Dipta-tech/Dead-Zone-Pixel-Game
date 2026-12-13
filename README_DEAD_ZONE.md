@@ -571,3 +571,50 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
   selama Commander memegangnya; setelah Commander direkrut & ikut pemain, MG diam di arah terakhir (tidak menembak, tidak
   menyapu, lampu sorot mati). Tanggul karung pasir lama di belakangnya (`GateCover`) dihapus karena kini Commander berlindung
   di balik karung pasir turret.
+- Deskripsi shotgun di armory/toko: "8 AMMO" (sebelumnya "8 PELLET").
+- **Serbuan pembuka lebih masif**: 190 zombie dalam dua gelombang beruntun (depan gerbang lalu sedikit lebih jauh, 2,2 dtk),
+  batas zombie aktif sementara 190 (`TollRushOpeningCap`) selama 25 dtk pertama; banjir dari ujung timur ditunda 8 dtk
+  supaya serbuan pembuka yang paling dulu menghantam pos Commander.
+- **Kota hancur** (`World/CityRuins.cs`, dipanggil di akhir `CityBuilder.Build3D`): sebagian gedung terbakar di atapnya
+  (maks. 11 api besar, berjarak >= 10 unit) dengan asap tebal & jelaga hitam di fasad; sebagian lain lantai atasnya runtuh
+  (rangka kolom beton hangus, pelat menggantung miring, besi beton mencuat, kadang berasap tipis) menggantikan benda atap;
+  gundukan puing & pecahan dinding beton di trotoar kaki fasad (tidak di dekat pintu). Semua TANPA collider sehingga jalan
+  utama & trotoar tetap bisa dilewati. Model mesh disembunyikan di tampilan 2D (`Only3D`).
+- **Judul seram JALAN TOL** (`HUD.TollTitle`, khusus saat pertama masuk jalan tol, menggantikan banner "AREA JALAN TOL"):
+  tulisan "JALAN TOL" merah darah besar yang menghantam lalu bergetar & berdenyut, bayangan hitam, tiga cipratan darah di
+  belakangnya, 11 tetes darah yang mengalir turun dari huruf, dan subjudul "TIDAK ADA YANG KELUAR HIDUP-HIDUP" yang berkedip;
+  disertai suara cipratan + jeritan runner. Tidak tampil bersamaan dengan peringatan kiamat.
+- **Chat radio saat menunggu helikopter** (`Evac.Chatter`, `HUD.Radio`): selama 60 detik di helipad muncul obrolan radio
+  ALPHA 1 (hijau) & BASE (kuning) di kiri layar, misalnya "BASE, INI ALPHA 1. ON COMING KE HELIPAD, ETA 60 DETIK." Tiap pesan
+  diawali semburan statis (huruf acak bergetar), diketik huruf per huruf dengan kursor & lampu TX berkedip, lalu memudar
+  (maks. 3 pesan). Suara: `sfx_radio_in` (klik PTT + kssh + bip roger) tiap pesan, dan latar `amb_radio_chatter` (desis
+  statis + obrolan radio jauh tanpa kata, 17,8 dtk berulang) selama menunggu sampai naik heli; ikut jeda saat game dijeda.
+  Dibuat oleh `Tools/audio/Radio.cs` (`make_audio.ps1 -Only radio`).
+
+## Mode 3D (karakter, zombie, senjata, fasad gedung)
+Semua model dibuat dari kode (tanpa aset unduhan) dan diterangi lampu 2D + senter lewat shader mobil `DZCar`.
+Logika game (fisika 2D, AI, peluru, misi) tidak berubah; hanya tampilannya. Bisa dimatikan di
+**Settings > LAINNYA > KARAKTER 3D** (`Settings.Model3D`, default ON) untuk kembali ke sprite lama.
+- **Karakter bersendi** (`Actors/Body3D.cs`): panggul, badan, kepala, lengan atas/bawah, tangan, paha, betis, sepatu
+  dari potongan mesh. `Body3DKit.Soldier` (pemain: rompi taktis & janggut; Commander Gazz: bandana merah, lengan
+  telanjang, rompi amunisi; survivor: helm / topi / kacamata) dan `Body3DKit.Zombie` (6 variasi per jenis: kulit pucat
+  kehijauan, baju robek & noda darah, mulut menganga; tank besar membungkuk, bloater perut buncit berbisul, crawler
+  kadang tanpa kaki).
+- **Tentara** (`Actors/Soldier3D.cs`, digerakkan `SoldierMotion` yang sama): badan menghadap titik bidik, kaki mengikuti
+  arah jalan (menyamping/mundur), IK dua ruas kedua tangan menggenggam senjata, recoil, reload (tangan kiri ke magasin
+  & kantong), ganti senjata, lempar granat, melambai, roboh telentang. Moncong / lensa senter / pivot laras diambil
+  dari senjata 3D (`Muzzle`, `LampPoint`, `GunPivot`), kilatan & lensa ditempel di laras 3D.
+- **Zombie** (`Actors/Zombie3D.cs`): walker terhuyung dengan tangan menjulur & menyeret kaki, runner berlari kalap,
+  tank berat, bloater berayun, crawler merayap tengkurap; ancang-ancang & cakaran, makan mayat sambil berlutut,
+  tersentak saat tertembak, muncul dari tanah, roboh (telentang / tersungkur / lutut lemas ke samping), lalu dibekukan
+  jadi mayat 3D satu mesh (`Corpse3D`, maks. 160).
+- **Senjata 3D** (`Actors/Gun3D.cs`): pistol, shotgun pompa kayu, rifle + red dot, SMG, sniper + teropong & bipod,
+  M60 + kotak amunisi & sabuk peluru, SCAR tan; semuanya dengan senter di laras. Pickup senjata di tanah berputar
+  melayang (`GunSpin3D`).
+- **Fasad 3D** (`World/CityFacade3D.cs`): lantai atas toko berlantai >= 2 kini geometri sungguhan (lantai dasar tetap
+  gambar toko asli, dipotong di `GroundCut` 2 unit): dinding bertebal & pilaster, jendela menjorok dengan kusen, ambang,
+  lintel, gorden, kaca pecah / ditutup papan / menyala hangat, balkon beton berpagar besi dengan pot / jemuran, AC,
+  talang air, list lantai, cornice & parapet, papan nama vertikal neon (HOTEL, BANK, BIOSKOP, ...). Satu mesh dengan
+  `CarModel.HoleMat` (keyword `DZ_HOLE` di DZCar: lubang tembus pandang di depan pemain seperti fasad lama).
+- Mobil, bus, helikopter, truk, kamp militer, turret, gerbang & reruntuhan sudah model 3D sebelumnya.
+- Masih sprite: boss, tokoh cutscene, lobby menu, mayat hiasan (polisi/commander di kartu akses).

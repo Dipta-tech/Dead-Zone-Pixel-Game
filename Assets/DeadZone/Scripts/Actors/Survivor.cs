@@ -69,7 +69,7 @@ namespace DeadZone
             s.visual = new GameObject("Visual").transform;
             s.visual.SetParent(go.transform, false);
             s.visual.localPosition = new Vector3(0, Feet, 0);
-            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]);
+            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]); s.rig.Enable3D();
             s.aimDir = kind % 2 == 0 ? Vector2.right : Vector2.left;
             // tanda "!" kuning di atas kepala sebelum diselamatkan
             s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);

@@ -106,7 +106,7 @@ namespace DeadZone
                     break;
 
                 case Phase.Holding:
-                    holdLeft -= dt;
+                    holdLeft -= dt; RadioTick();
                     Waves(dt);
                     SetTimer();
                     if (holdLeft <= ArriveTime) StartArrive();
@@ -114,7 +114,7 @@ namespace DeadZone
 
                 case Phase.Arriving:
                     {
-                        t += dt; holdLeft -= dt; Waves(dt); SetTimer();
+                        t += dt; holdLeft -= dt; Waves(dt); SetTimer(); RadioTick();
                         var p = path.At(t);
                         Vector2 pos = p, v = (Vector2)path.At(t + 0.05f) - pos;
                         // hidung: mengikuti laju saat datang, menghadap zombie saat menyisir, lalu lurus untuk mendarat
@@ -145,7 +145,7 @@ namespace DeadZone
                     Waves(dt);
                     if (dist < BoardRadius)
                     {
-                        if (HUD.I) HUD.I.EvacTime = -1f;
+                        if (HUD.I) HUD.I.EvacTime = -1f; RadioBed(false);
                         AudioManager.I.PlayMusic("mus_victory", false, 0.6f);
                         phase = Phase.Boarding; t = 0f;
                         pl.Board(heli.Door(pl.transform.position));
@@ -210,10 +210,48 @@ namespace DeadZone
             Mission.I.objectiveOverride = "SURVIVE " + (sec / 60) + ":" + (sec % 60).ToString("00");
         }
 
-        void OnDisable() { if (HUD.I) HUD.I.EvacTime = -1f; }
+        void OnDisable() { if (HUD.I) HUD.I.EvacTime = -1f; RadioBed(false); }
+
+        // ---- obrolan radio selama menunggu helikopter: (sisa detik, pengirim, pesan); latar radio statis diputar berulang
+        static readonly (float left, string who, string msg)[] Chatter = {
+            (59f, "ALPHA 1", "BASE, INI ALPHA 1. ON COMING KE HELIPAD, ETA 60 DETIK."),
+            (53f, "BASE", "ROGER ALPHA 1. LZ PANAS, ZOMBIE MENGEPUNG HELIPAD."),
+            (46f, "ALPHA 1", "COPY. SURVIVOR, TAHAN POSISI DI LZ. KAMI DATANG!"),
+            (38f, "BASE", "ALPHA 1, KOTA TERBAKAR. ASAP TEBAL DI ARAH TIMUR."),
+            (30f, "ALPHA 1", "30 DETIK. MENYIAPKAN SENAPAN MESIN PINTU."),
+            (21f, "ALPHA 1", "VISUAL KE ASAP KOTA. TERUS TEMBAK, JANGAN BERHENTI!"),
+            (15f, "ALPHA 1", "ALPHA 1 MASUK AREA. MERUNDUK, KAMI MENEMBAK!"),
+            (4f, "ALPHA 1", "TOUCHDOWN! NAIK SEKARANG, CEPAT!"),
+        };
+        int chat; AudioSource radioBed;
+        void RadioTick()
+        {
+            if (chat < Chatter.Length && holdLeft <= Chatter[chat].left)
+            {
+                var c = Chatter[chat++]; HUD.I?.Radio(c.who, c.msg, c.who == "BASE" ? UIKit.Amber : UIKit.Green);
+            }
+            if (radioBed) radioBed.volume = Mathf.MoveTowards(radioBed.volume, RadioBedVol, Time.deltaTime * 0.2f);
+        }
+        void LateUpdate()
+        {   // latar radio ikut berhenti saat game dijeda / selesai
+            if (!radioBed) return;
+            bool run = Time.timeScale > 0f && Game.I && Game.I.State == GameState.Playing;
+            if (!run && radioBed.isPlaying) radioBed.Pause(); else if (run && !radioBed.isPlaying) radioBed.UnPause();
+        }
+        static float RadioBedVol => 0.22f * Settings.Master / 100f * Settings.Sfx / 100f;
+        void RadioBed(bool on)
+        {
+            if (on && !radioBed)
+            {
+                var clip = AudioManager.I ? AudioManager.I.Clip("amb_radio_chatter") : null; if (!clip) return;
+                radioBed = gameObject.AddComponent<AudioSource>(); radioBed.clip = clip; radioBed.loop = true; radioBed.playOnAwake = false; radioBed.spatialBlend = 0f; radioBed.volume = 0f; radioBed.Play();
+            }
+            else if (!on && radioBed) { Destroy(radioBed); radioBed = null; HUD.I?.RadioClear(); }
+        }
 
         void StartHold()
         {
+            chat = 0; RadioBed(true);
             phase = Phase.Holding;
             holdLeft = Balance.EvacHold; // total sampai helikopter mendarat (heli datang & menembak di 14 dtk terakhir)
             AudioManager.I.PlayMusic("mus_evac", false, 0.8f);

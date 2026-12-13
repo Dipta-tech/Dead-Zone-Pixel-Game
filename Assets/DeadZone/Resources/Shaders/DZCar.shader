@@ -25,6 +25,7 @@ Shader "DeadZone/Car"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_local _ DZ_HOLE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
             struct Attributes { float3 positionOS : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
@@ -43,6 +44,8 @@ Shader "DeadZone/Car"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/CombinedShapeLightShared.hlsl"
 
             float _DZCot; // global: > 0 saat kamera 3D
+            float4 _DZHolePos; // DZ_HOLE (fasad 3D): lubang tembus pandang di depan pemain, sama seperti DZFacade3D
+            static const float dzBayer[16] = { 0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34 };
             float4 _DZTorch, _DZTorchDir; // senter pemain: xyz posisi + w nyala; xy arah + w jangkauan
 
             // sinar vs kotak: jarak masuk (atau 1e5), n = sisi yang kena
@@ -112,6 +115,23 @@ Shader "DeadZone/Car"
 
             half4 frag(Varyings i) : SV_Target
             {
+                #if defined(DZ_HOLE)
+                {
+                    float hr = _DZHolePos.w;
+                    if (hr > 0.0)
+                    {
+                        float3 cam = _WorldSpaceCameraPos.xyz;
+                        float3 hd = _DZHolePos.xyz - cam; float hl = length(hd); hd /= max(hl, 1e-4);
+                        float3 rel = i.posWS - cam; float ht = dot(rel, hd);
+                        if (ht < hl - 0.25)
+                        {
+                            float keep = lerp(0.22, 1.0, saturate((length(rel - hd * ht) - hr * 0.55) / (hr * 0.45)));
+                            uint2 bp = uint2(i.positionCS.xy) & 3;
+                            clip(keep - dzBayer[bp.y * 4 + bp.x]);
+                        }
+                    }
+                }
+                #endif
                 half3 albedo = i.color.rgb;
                 half metal = 1 - i.color.a;
                 bool paint = i.uv.x > 0.5 && i.uv.x < 1.5, glassy = i.uv.x > 1.5 && i.uv.x < 2.5, lamp = i.uv.x > 2.5;

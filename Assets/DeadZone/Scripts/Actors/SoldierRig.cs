@@ -117,7 +117,7 @@ namespace DeadZone
 
     // Rangka tentara di dunia game: hero & survivor. Semua bagian berada di satu bidang yang berdiri menghadap
     // kamera, diurutkan sebagai satu kesatuan (SortingGroup) dengan karakter lain.
-    public class SoldierRig : MonoBehaviour
+    public partial class SoldierRig : MonoBehaviour
     {
         public SoldierLook look;
         public readonly SoldierMotion motion = new SoldierMotion();
@@ -177,12 +177,14 @@ namespace DeadZone
             var d = Balance.Weapons[(int)w];
             gun.sprite = SoldierArt.Gun(d, false); mag.sprite = SoldierArt.Gun(d, true);
             if (lampLens) lampLens.transform.localPosition = lampFlare.transform.localPosition = lampBeam.transform.localPosition = (Vector3)(d.lampPx / Balance.GunPPU);
+            if (b3 != null) b3.SetGun(noGun ? (WeaponId?)null : w);
         }
 
         // Nyala senter di senjata. on = 0..1 (ikut kedip baterai), reach = panjang batang cahaya yang terlihat (unit, dipotong tembok).
         public void Lamp(float on, float reach)
         {
             bool vis = visible && !dead && on > 0.01f;
+            Lamp3D(vis, on);
             lampLens.enabled = lampFlare.enabled = vis;
             lampBeam.enabled = vis && reach > 0.2f;
             if (!vis) return;
@@ -196,7 +198,7 @@ namespace DeadZone
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
         // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
-        public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
+        public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; if (b3 != null) b3.SetGun(hide ? (WeaponId?)null : motion.weapon); } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
         public Transform GunMount => gun.transform;
         public void SetHands(Sprite near, Sprite far) { if (near) nearH.sprite = near; if (far) farH.sprite = far; }
         // Satu tembakan: recoil + kilatan di moncong.
@@ -212,6 +214,7 @@ namespace DeadZone
             muzzle.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-5f, 5f));
             muzzle.transform.localScale = new Vector3(k, Random.value < 0.5f ? k : -k, 1f);
             muzzle.color = Color.white; muzzle.enabled = visible;
+            Shoot3D(muzzle.sprite, k * 0.8f);
         }
         const float FlashTime = 0.075f;
 
@@ -255,25 +258,26 @@ namespace DeadZone
         }
 
         // Titik tanah di balik sumbu laras: garis tembak = dari sini ke kursor (segaris dengan laras di layar).
-        public Vector2 GunPivot { get { SoldierPose.Pivot(look, out float x, out float y); return ToGround(PlaneToWorld(new Vector2(x, y))); } }
+        public Vector2 GunPivot { get { if (Is3D) return Ground3D(Vector3.zero); SoldierPose.Pivot(look, out float x, out float y); return ToGround(PlaneToWorld(new Vector2(x, y))); } }
 
         public Vector2 Muzzle
         {
             get
             {
+                if (Is3D) return Ground3D(GunInfo.muzzle);
                 return ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].muzzlePx)));
             }
         }
         // Titik tanah di balik lensa senter: sumber sorot Light2D, jadi cahayanya keluar tepat dari senjata di layar.
         public Vector2 LampPoint
         {
-            get { return ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].lampPx))); }
+            get { return Is3D ? Ground3D(GunInfo.lamp) : ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].lampPx))); }
         }
         // titik piksel di senjata -> bidang tentara (ikut ukuran & pemendekan laras)
         Vector2 OnGun(Vector2 px) { var p = motion.pose.gun; var m = px / Balance.GunPPU * p.s; return Along(p, new Vector2(m.x * motion.pose.fs, m.y)); }
         // Simpangan laras dari arah bidik (derajat, + = berlawanan jarum jam di layar): hentakan, lari, reload.
         public float LampSway { get { float d = Mathf.DeltaAngle(aimDeg, motion.pose.gun.a); return Left ? -d : d; } }
-        public Vector2 Ejector { get { var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, new Vector2(0.12f, 0.1f)))); } }
+        public Vector2 Ejector { get { if (Is3D) return Ground3D(new Vector3(0.04f, 0.06f, 0.05f)); var p = motion.pose.gun; return ToGround(PlaneToWorld(Along(p, new Vector2(0.12f, 0.1f)))); } }
         static Vector2 Along(SoldierPose.P p, Vector2 m)
         {
             float c = Mathf.Cos(p.a * Mathf.Deg2Rad), s = Mathf.Sin(p.a * Mathf.Deg2Rad);
@@ -295,6 +299,7 @@ namespace DeadZone
             bool fwd = vel.x * (Left ? -1f : 1f) > -0.3f * speed;
             motion.Tick(look, dt, Time.time, aimDeg, speed, fwd, reload01, wave, legFr.Length);
             Apply();
+            Drive3D(dt, aimGround, vel);
             if (flashT > 0f) { flashT -= dt; if (flashT <= 0f) foreach (var r in all) r.sharedMaterial = Art.LitStand; }
         }
 
@@ -351,7 +356,9 @@ namespace DeadZone
             }
             transform.localRotation = View.Upright;
             group.sortingOrder = DepthSort.OrderFor(transform.position.y);
+            Sync3D();
             if (!dead) return;
+            Dead3D(Time.deltaTime);
             deadT += Time.deltaTime;
             float k = Mathf.Clamp01(deadT / 0.75f);
             float fall = k * k * (1f + 0.12f * Mathf.Sin(Mathf.Clamp01((deadT - 0.75f) / 0.3f) * Mathf.PI));

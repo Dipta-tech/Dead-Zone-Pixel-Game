@@ -475,6 +475,7 @@ namespace DeadZone
                 Toggle("FULLSCREEN", () => Settings.Fullscreen, v => Settings.Fullscreen = v);
                 Toggle("SCREEN SHAKE", () => Settings.Shake, v => Settings.Shake = v);
                 Toggle("TAMPILKAN FPS", () => Settings.ShowFps, v => Settings.ShowFps = v);
+                Toggle("KARAKTER 3D", () => Settings.Model3D, v => Settings.Model3D = v);
             }
             UIKit.Button(f, "KEMBALI", 120, 156, 80, 13, onBack);
             back = onBack;

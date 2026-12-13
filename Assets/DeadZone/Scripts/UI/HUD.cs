@@ -182,6 +182,8 @@ namespace DeadZone
             doomBarL.rectTransform.pivot = new Vector2(1f, 0.5f); doomBarL.rectTransform.anchoredPosition = new Vector2(28, -116);
             doomBarR.rectTransform.pivot = new Vector2(0f, 0.5f); doomBarR.rectTransform.anchoredPosition = new Vector2(172, -116);
             doomRoot.gameObject.SetActive(false);
+            BuildToll();
+            radioRoot = UIKit.Rect(rt, "RadioChat", new Vector2(0f, 0.46f), new Vector2(4f, 0f), new Vector2(RadioW, 140f), new Vector2(0f, 0.5f));
 
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
@@ -399,6 +401,8 @@ namespace DeadZone
             banner.gameObject.SetActive(bannerT > 0 && !quiet);
             UpdateWarning(dt, quiet);
             UpdateDoom(dt, quiet);
+            UpdateToll(dt, quiet);
+            UpdateRadio(dt, quiet);
             PlaceTop(evac);
             hintT -= dt;
             hint.color = new Color(1, 1, 1, quiet ? 0f : Mathf.Clamp01(hintT / 1f));
@@ -418,6 +422,119 @@ namespace DeadZone
             var c = Color.Lerp(new Color(0.75f, 0.08f, 0.06f), new Color(1f, 0.28f, 0.2f), pulse); c.a = fade; warnText.color = c;
             c.a *= 0.8f; warnL.color = warnR.color = c;
             float w = 60f * Mathf.SmoothStep(0f, 1f, age / 0.35f); warnL.rectTransform.sizeDelta = warnR.rectTransform.sizeDelta = new Vector2(w, 1f);
+        }
+
+        // ---- Judul khusus saat masuk JALAN TOL: tulisan merah darah besar yang bergetar, cipratan darah di belakangnya,
+        // tetesan darah yang mengalir turun dari huruf, dan subjudul seram yang berkedip. Menggantikan banner area biasa.
+        RectTransform tollRoot; PixelText tollText, tollShadow, tollSub; Image[] tollDrip, tollDrop, tollSplat; float[] dripLen, dripAt; float tollT;
+        const float TollTime = 4.4f; static readonly Vector2 TollAt = new Vector2(100, -34);
+        void BuildToll()
+        {
+            tollRoot = UIKit.Rect(rt, "TollTitle", new Vector2(0.5f, 0.74f), Vector2.zero, new Vector2(200, 110), new Vector2(0.5f, 0.5f));
+            tollSplat = new Image[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var im = UIKit.Img(tollRoot, Art.Frame("blood_big", i), 0, 0, i == 0 ? 120 : 70, i == 0 ? 70 : 46); im.raycastTarget = false;
+                im.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                im.rectTransform.anchoredPosition = new[] { new Vector2(100, -44), new Vector2(38, -40), new Vector2(166, -50) }[i];
+                im.rectTransform.localRotation = Quaternion.Euler(0, 0, new[] { 0f, 35f, -50f }[i]);
+                tollSplat[i] = im;
+            }
+            tollShadow = UIKit.Text(tollRoot, "JALAN TOL", 0, 0, 80, 8, Color.black, 1, TextAnchor.UpperCenter);
+            tollText = UIKit.Text(tollRoot, "JALAN TOL", 0, 0, 80, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
+            foreach (var tx in new[] { tollShadow, tollText }) { tx.rectTransform.pivot = new Vector2(0.5f, 1f); tx.rectTransform.anchoredPosition = TollAt; tx.rectTransform.localScale = new Vector3(3.4f, 3.4f, 1f); }
+            int n = 11; tollDrip = new Image[n]; tollDrop = new Image[n]; dripLen = new float[n]; dripAt = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float x = 100f - 92f + 184f * (i + 0.5f) / n + Random.Range(-4f, 4f);
+                tollDrip[i] = UIKit.Fill(tollRoot, 0, 0, Random.Range(1.6f, 3f), 1, new Color(0.45f, 0f, 0.02f));
+                tollDrip[i].rectTransform.pivot = new Vector2(0.5f, 1f); tollDrip[i].rectTransform.anchoredPosition = new Vector2(x, TollAt.y - 26f);
+                tollDrop[i] = UIKit.Fill(tollRoot, 0, 0, tollDrip[i].rectTransform.sizeDelta.x + 1.4f, 3f, new Color(0.55f, 0.02f, 0.03f));
+                tollDrop[i].rectTransform.pivot = new Vector2(0.5f, 1f);
+                dripLen[i] = Random.Range(5f, 30f); dripAt[i] = Random.Range(0.15f, 0.9f);
+            }
+            tollSub = UIKit.Text(tollRoot, "TIDAK ADA YANG KELUAR HIDUP-HIDUP", 0, 0, 200, 8, UIKit.White, 1, TextAnchor.UpperCenter);
+            tollSub.rectTransform.pivot = new Vector2(0.5f, 1f); tollSub.rectTransform.anchoredPosition = new Vector2(100, -96);
+            tollRoot.gameObject.SetActive(false);
+        }
+        public void TollTitle()
+        {
+            tollT = TollTime; bannerT = 0f; areaNext = null; areaName = null;
+            AudioManager.I?.Play("sfx_gore_splat", 1f, 0f); AudioManager.I?.Play("sfx_runner_screech", 0.55f, 0.05f);
+        }
+        void UpdateToll(float dt, bool quiet)
+        {
+            tollT -= dt; bool on = tollT > 0f && !quiet && doomT <= 0f;
+            if (tollRoot.gameObject.activeSelf != on) tollRoot.gameObject.SetActive(on);
+            if (!on) return;
+            float age = TollTime - tollT, fade = Mathf.Clamp01(tollT / 0.7f);
+            // muncul dengan hentakan, lalu bergetar pelan; warna darah gelap yang berdenyut
+            float slam = age < 0.18f ? Mathf.Lerp(5f, 3.4f, Mathf.SmoothStep(0f, 1f, age / 0.18f)) : 3.4f, sh = age < 0.4f ? 3f * (1f - age / 0.4f) + 0.5f : 0.5f;
+            var jit = new Vector2(Random.Range(-sh, sh), Random.Range(-sh, sh) * 0.5f);
+            var c = Color.Lerp(new Color(0.5f, 0f, 0.02f), new Color(0.85f, 0.04f, 0.04f), 0.5f + 0.5f * Mathf.Sin(age * 5f)); c.a = fade;
+            tollText.color = c; tollText.rectTransform.localScale = new Vector3(slam, slam, 1f); tollText.rectTransform.anchoredPosition = TollAt + jit;
+            tollShadow.color = new Color(0f, 0f, 0f, fade * 0.85f); tollShadow.rectTransform.localScale = tollText.rectTransform.localScale; tollShadow.rectTransform.anchoredPosition = TollAt + jit + new Vector2(1.5f, -1.5f);
+            for (int i = 0; i < tollSplat.Length; i++)
+            {
+                float k = Mathf.Clamp01((age - i * 0.06f) / 0.12f);
+                tollSplat[i].color = new Color(0.42f, 0f, 0.02f, fade * k * (i == 0 ? 0.75f : 0.6f));
+                tollSplat[i].rectTransform.localScale = Vector3.one * Mathf.Lerp(0.4f, 1f, k);
+            }
+            for (int i = 0; i < tollDrip.Length; i++)
+            {   // tetesan mengalir turun pelan lalu menggantung
+                float k = Mathf.Clamp01((age - dripAt[i]) / 2.2f), len = 1f + dripLen[i] * (1f - Mathf.Pow(1f - k, 2f));
+                var d = tollDrip[i].rectTransform; d.sizeDelta = new Vector2(d.sizeDelta.x, len);
+                tollDrip[i].color = new Color(0.45f, 0f, 0.02f, fade);
+                tollDrop[i].rectTransform.anchoredPosition = d.anchoredPosition + new Vector2(0, -len + 1f);
+                tollDrop[i].color = new Color(0.55f, 0.02f, 0.03f, fade * (k > 0f ? 1f : 0f));
+            }
+            tollSub.color = new Color(1f, 0.78f, 0.74f, fade * Mathf.Clamp01((age - 0.8f) / 0.4f) * (Random.value < 0.06f ? 0.25f : 1f));
+        }
+
+        // ---- Chat radio (menunggu helikopter): tiap pesan muncul dengan semburan statis, huruf diketik satu per satu dengan
+        // kursor berkedip, lampu "TX" berkedip saat bicara, lalu memudar. Maks. 3 pesan bertumpuk, yang terbaru di bawah.
+        class RadioMsg { public RectTransform root; public Image bg, bar, led; public PixelText who, text; public string msg; public float age; }
+        RectTransform radioRoot; readonly List<RadioMsg> radio = new List<RadioMsg>();
+        const float RadioW = 172f, RadioLife = 9f, RadioCps = 34f;
+        public void Radio(string who, string msg, Color c)
+        {
+            var m = new RadioMsg { msg = msg };
+            m.root = UIKit.Rect(radioRoot, "RadioMsg", new Vector2(0f, 1f), Vector2.zero, new Vector2(RadioW, 24f), new Vector2(0f, 1f));
+            m.bg = UIKit.Fill(m.root, 0, 0, RadioW, 24f, new Color(0.02f, 0.04f, 0.03f, 0.72f));
+            m.bar = UIKit.Fill(m.root, 0, 0, 2f, 24f, c);
+            m.led = UIKit.Fill(m.root, 6f, 3f, 4f, 4f, UIKit.Red);
+            m.who = UIKit.Text(m.root, who + " >>", 13f, 2f, RadioW - 16f, 8f, c);
+            m.text = UIKit.Text(m.root, "", 6f, 12f, RadioW - 10f, 8f, UIKit.White, 1, TextAnchor.UpperLeft, true);
+            radio.Add(m);
+            if (radio.Count > 3) { Destroy(radio[0].root.gameObject); radio.RemoveAt(0); }
+            AudioManager.I?.Play("sfx_radio_in", 0.75f, 0.03f);
+        }
+        public void RadioClear() { foreach (var m in radio) if (m.root) Destroy(m.root.gameObject); radio.Clear(); }
+        const string Garble = "#%*/=+<>|";
+        void UpdateRadio(float dt, bool quiet)
+        {
+            radioRoot.gameObject.SetActive(!quiet && radio.Count > 0);
+            float y = 0f;
+            for (int i = 0; i < radio.Count; i++)
+            {
+                var m = radio[i]; m.age += dt;
+                if (m.age > RadioLife) { Destroy(m.root.gameObject); radio.RemoveAt(i--); continue; }
+                int n = Mathf.Clamp(Mathf.FloorToInt((m.age - 0.25f) * RadioCps), 0, m.msg.Length); bool typing = n < m.msg.Length;
+                string s = m.msg.Substring(0, n);
+                if (m.age < 0.25f) { var g = new char[Mathf.Min(m.msg.Length, 14)]; for (int k = 0; k < g.Length; k++) g[k] = Garble[Random.Range(0, Garble.Length)]; s = new string(g); } // semburan statis sebelum suara jelas
+                else if (typing || Mathf.Repeat(m.age * 2.5f, 1f) < 0.5f && m.age < 3f) s += "_";
+                if (m.text.Text != s) m.text.Text = s;
+                float h = Mathf.Max(8f, m.text.PreferredHeight(RadioW - 10f)) + 15f;
+                m.root.sizeDelta = new Vector2(RadioW, h); m.bg.rectTransform.sizeDelta = new Vector2(RadioW, h); m.bar.rectTransform.sizeDelta = new Vector2(2f, h);
+                float fade = Mathf.Clamp01((RadioLife - m.age) / 1f) * Mathf.Clamp01(m.age / 0.12f), jit = m.age < 0.25f ? Random.Range(-1.5f, 1.5f) : 0f;
+                m.root.anchoredPosition = new Vector2(jit, -y); y += h + 3f;
+                m.bg.color = new Color(0.02f, 0.04f, 0.03f, 0.72f * fade);
+                var bc = m.bar.color; bc.a = fade; m.bar.color = bc; var wc = m.who.color; wc.a = fade; m.who.color = wc;
+                m.text.color = new Color(0.9f, 0.95f, 0.9f, fade * (m.age < 0.25f ? 0.6f : 1f));
+                m.led.color = new Color(1f, 0.15f, 0.1f, fade * (typing ? (Mathf.Repeat(m.age * 6f, 1f) < 0.5f ? 1f : 0.2f) : 0.2f));
+            }
+            // tumpukan dipusatkan secara vertikal pada titik jangkarnya
+            radioRoot.sizeDelta = new Vector2(RadioW, Mathf.Max(1f, y));
         }
 
         void UpdateDoom(float dt, bool quiet)

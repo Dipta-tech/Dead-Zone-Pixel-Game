@@ -557,6 +557,7 @@ namespace DeadZone
                 th.color = new Color(0.2f, 0.2f, 0.22f, 1f);
                 sorted.Add(th); offs.Add(-1);
             }
+            if (gun) GunSpin3D.Attach(go.transform, weapon, sorted.ToArray()); // senjata 3D berputar (mode karakter 3D)
             var ds = go.AddComponent<DepthSort>();
             ds.renderers = sorted.ToArray(); ds.offsets = offs.ToArray(); ds.feet = go.transform;
             var glowSr = Art.MakeSprite("glow", go.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);

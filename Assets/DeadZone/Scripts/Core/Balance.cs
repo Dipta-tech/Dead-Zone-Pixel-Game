@@ -67,7 +67,7 @@ namespace DeadZone
                 shakeAmp = 0.12f, shakeTime = 0.10f, kickPx = 2, tracer = new Color(1f, 0.88f, 0.54f), lightTime = 0.07f,
                 shellKind = 1, muzzleFrames = 3, muzzleSize = 1.5f,
                 gripPivot = new Vector2(0.295f, 0.472f), muzzlePx = new Vector2(45, 5), lampPx = new Vector2(43.5f, -0.1f), pickupAmmo = 14,
-                desc = "8 PELLET. MEMBELAH HORDE DI JARAK DEKAT." },
+                desc = "8 AMMO. MEMBELAH HORDE DI JARAK DEKAT." },
             new WeaponDef { id = WeaponId.Rifle, name = "RIFLE", key = "rifle", auto = true, damage = 12, pellets = 1, rate = 9, mag = 30,
                 startReserve = 150, maxReserve = 600, reload = 1.8f, range = 18, spread = 3f, knock = 0.10f,
                 shakeAmp = 0.03f, shakeTime = 0.05f, kickPx = 1, tracer = new Color(0.95f, 0.55f, 0.2f), lightTime = 0.04f,
@@ -107,7 +107,7 @@ namespace DeadZone
         public const int MapScale = 2;                         // peta ASCII diperbesar 2x (tiap petak jadi 2x2)
         public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
         public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
-        public const int TollRushBurst = 90, TollRushAlive = 110, TollRushWave = 80, TollRushHorde = 45, TollRushOpening = 130, TollRushCap = 140; // serbuan kiamat (Level.TollRush)
+        public const int TollRushBurst = 90, TollRushAlive = 110, TollRushWave = 80, TollRushHorde = 45, TollRushOpening = 190, TollRushCap = 140, TollRushOpeningCap = 190; // serbuan kiamat (Level.TollRush)
         public const int CampM60Ammo = 100; // peluru M60 per kotak di pos militer (Level.CampStock)
         public const float TollRushOpeningFrenzy = 1.85f, TollRushFrenzy = 1.5f, TollRushWaveEvery = 12f, TollRushBreachAt = 9f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)
         public const float AmbushMul = 2.4f;                   // pengali jumlah zombie penyergapan
@@ -165,7 +165,7 @@ namespace DeadZone
         // -------------------------------------------------------- ekonomi
         public static readonly ShopItem[] Shop =
         {
-            new ShopItem { id = "shotgun", category = "SENJATA", name = "SHOTGUN", prices = new[] { 350 }, desc = "8 PELLET, KUAT DI JARAK DEKAT. DATANG DENGAN 36 PELURU." },
+            new ShopItem { id = "shotgun", category = "SENJATA", name = "SHOTGUN", prices = new[] { 350 }, desc = "8 AMMO, KUAT DI JARAK DEKAT. DATANG DENGAN 36 PELURU." },
             new ShopItem { id = "rifle", category = "SENJATA", name = "RIFLE", prices = new[] { 800 }, desc = "OTOMATIS 9 TEMBAKAN/DTK. SENJATA UTAMA MELAWAN HORDE." },
             new ShopItem { id = "ammo_shotgun", category = "AMUNISI", name = "AMMO SHOTGUN +12", prices = new[] { 40 }, desc = "CADANGAN SHOTGUN +12 (MAKS. 60)." },
             new ShopItem { id = "ammo_rifle", category = "AMUNISI", name = "AMMO RIFLE +60", prices = new[] { 80 }, desc = "CADANGAN RIFLE +60 (MAKS. 300)." },
