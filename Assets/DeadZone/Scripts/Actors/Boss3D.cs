@@ -14,6 +14,7 @@ namespace DeadZone
 
         void Create3D()
         {
+            if (!Body3DKit.Actors3D) return; // gambar lama (lihat Body3DKit.Actors3D)
             b3 = new Body3D(transform, "Boss3D");
             b3.Build(Body3DKit.Mutant());
             b3.SetOrder(Order.Boss);

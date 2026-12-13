@@ -12,6 +12,7 @@ namespace DeadZone
 
         void Create3D()
         {
+            if (!Body3DKit.Actors3D) return; // gambar lama (lihat Body3DKit.Actors3D)
             z3 = new Body3D(transform, "Body3D");
             z3.Show(false);
         }

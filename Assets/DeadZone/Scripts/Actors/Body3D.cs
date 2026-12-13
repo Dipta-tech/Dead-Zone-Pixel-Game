@@ -29,6 +29,9 @@ namespace DeadZone
     public static class Body3DKit
     {
         public static bool On => View.On; // selalu 3D saat bermain (menu & cutscene tetap gambar lama)
+        // Tokoh (pemain, Commander, survivor, zombie, boss, mayat hiasan) memakai gambar HD lama yang berdiri di dunia 3D,
+        // persis seperti sebelumnya (permintaan). Model 3D bersendi tetap ada di kode: ubah ke true untuk memakainya lagi.
+        public static readonly bool Actors3D = false;
 
         static Color C(int r, int g, int b, float m = 0.9f) => new Color(r / 255f, g / 255f, b / 255f, m);
         static Color I(int[] a, float m = 0.9f) => C(a[0], a[1], a[2], m);

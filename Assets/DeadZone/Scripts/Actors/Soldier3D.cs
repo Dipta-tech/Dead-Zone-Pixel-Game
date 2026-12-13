@@ -14,7 +14,7 @@ namespace DeadZone
         // dipanggil pemain & survivor (bukan tokoh cutscene)
         public void Enable3D()
         {
-            if (b3 != null) return;
+            if (b3 != null || !Body3DKit.Actors3D) return; // gambar lama (lihat Body3DKit.Actors3D)
             b3 = new Body3D(transform.parent, "Body3D");
             b3.Build(Body3DKit.Soldier(look.name));
             b3.SetGun(noGun ? (WeaponId?)null : motion.weapon);

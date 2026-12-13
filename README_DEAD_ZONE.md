@@ -640,3 +640,6 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
 - **Senjata di tanah lebih jelas**: model 3D diperbesar (pistol 3x, SMG 2,5x, lainnya ~2x), dipamerkan menyamping ke
   kamera sambil bergoyang pelan (bukan berputar cepat), lampu sorot lebih terang, dan papan nama menyala di atasnya
   (PISTOL, SHOTGUN, RIFLE, SMG, SNIPER, M60 RAMBO merah, SCAR-L). Font kotak `CarModel.Text` ditambah - 1 2 7 8 9 Q Z +.
+- **Tokoh kembali ke gambar HD lama** (permintaan): pemain, Commander, survivor, zombie, boss & mayat hiasan memakai
+  gambar lama yang berdiri di dunia 3D, persis seperti sebelumnya. Model 3D bersendi tetap di kode tapi dimatikan
+  (`Body3DKit.Actors3D = false`). Gedung, kendaraan, heli, kamp, senjata & barang di tanah tetap 3D.

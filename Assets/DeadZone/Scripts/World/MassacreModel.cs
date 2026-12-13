@@ -121,8 +121,8 @@ namespace DeadZone
                 var g = Art.MakeSprite("FallenCommander", root, fallen, Order.Corpse); g.transform.position = fp; g.transform.rotation = Quaternion.Euler(0, 0, -62f);
                 g.color = new Color(0.86f, 0.84f, 0.84f);
                 // versi 3D: tentara tewas tergeletak (gambar datar disembunyikan di kamera 3D)
-                var c3 = Corpse3DProp.Make(root, fp, 118f, Body3DKit.Civilian(8), new System.Random(77)); // korban_8: komandan pos yang gugur
-                c3.AddComponent<Only3D>().Bind(c3.GetComponent<Renderer>(), g);
+                if (Body3DKit.Actors3D) { var c3 = Corpse3DProp.Make(root, fp, 118f, Body3DKit.Civilian(8), new System.Random(77)); // korban_8: komandan pos yang gugur
+                c3.AddComponent<Only3D>().Bind(c3.GetComponent<Renderer>(), g); }
             }
 
             // ---- korban yang sempat dikumpulkan: ditutup kain
@@ -172,6 +172,7 @@ namespace DeadZone
                 // versi 3D: warga sipil / zombie mati tergeletak dengan pose acak
                 // penampilan sama dengan gambarnya: korban_<n> -> warga ke-n, zs_walker_<2i>_dead -> walker skin 2i
                 int zi = System.Array.IndexOf(zed, s), ci = System.Array.IndexOf(dead, s);
+                if (!Body3DKit.Actors3D) return;
                 var c3 = Corpse3DProp.Make(root, p, R(0, 360), zi >= 0 ? Body3DKit.Zombie("walker", zi * 2) : Body3DKit.Civilian(ci >= 0 ? ci : k), rnd);
                 c3.AddComponent<Only3D>().Bind(c3.GetComponent<Renderer>(), g);
             }
