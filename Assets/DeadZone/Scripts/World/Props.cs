@@ -586,7 +586,7 @@ namespace DeadZone
             {
                 var l = LightKit.Make("KeyLight", go.transform, Light2D.LightType.Point);
                 l.color = GlowColor(kind);
-                l.pointLightOuterRadius = kind == PickupKind.Weapon ? 2f : 2.5f; l.intensity = 0.9f;
+                l.pointLightOuterRadius = kind == PickupKind.Weapon ? 2.8f : 2.5f; l.intensity = kind == PickupKind.Weapon ? 1.35f : 0.9f; // senjata 3D diterangi lebih jelas
                 if (gun && weapon == WeaponId.M60) { p.hvLight = l; l.color = Heavy; l.pointLightOuterRadius = 4.2f; l.intensity = 1.6f; }
             }
             if (gun && weapon == WeaponId.M60)

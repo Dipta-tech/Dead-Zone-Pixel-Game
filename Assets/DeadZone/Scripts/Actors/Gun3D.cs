@@ -9,8 +9,19 @@ namespace DeadZone
     // senjata tergeletak / pickup: model 3D yang berputar pelan & melayang; gambar sprite disembunyikan di mode 3D
     public class GunSpin3D : MonoBehaviour
     {
-        Transform model; SpriteRenderer[] flat; float t, height = 0.32f, spin = 70f; bool on = true;
-        public static void Attach(Transform parent, WeaponId w, SpriteRenderer[] flat) => Attach(parent, Gun3D.Get(w), flat, 1.45f, 0.32f, 70f);
+        Transform model, label; SpriteRenderer[] flat; float t, height = 0.32f, spin = 70f; bool on = true, showcase;
+        // senjata di tanah: diperbesar, dipamerkan menyamping ke kamera (siluetnya jelas) sambil bergoyang pelan,
+        // dengan papan nama menyala di atasnya (PISTOL, SHOTGUN, SCAR-L, ...) supaya langsung terbaca senjata apa
+        public static void Attach(Transform parent, WeaponId w, SpriteRenderer[] flat)
+        {
+            float sc = w == WeaponId.Pistol ? 3.0f : w == WeaponId.Smg ? 2.5f : w == WeaponId.M60 ? 1.9f : 2.1f;
+            Attach(parent, Gun3D.Get(w), flat, sc, 0.42f, 0f);
+            var s = parent.GetComponentInChildren<GunSpin3D>(); s.showcase = true;
+            s.label = new GameObject("label").transform; s.label.SetParent(s.transform, false);
+            s.label.gameObject.AddComponent<MeshFilter>().sharedMesh = Gun3D.Label(w);
+            var r = s.label.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = CarModel.Mat; r.sortingOrder = Order.Pickup + 3;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+        }
         // barang lain (Item3D): skala, tinggi melayang dari tanah, kecepatan putar (derajat/detik)
         public static void Attach(Transform parent, Mesh mesh, SpriteRenderer[] flat, float scale, float height, float spin)
         {
@@ -25,15 +36,16 @@ namespace DeadZone
         void LateUpdate()
         {
             bool want = Body3DKit.On;
-            if (want != on) { on = want; model.gameObject.SetActive(on); }
+            if (want != on) { on = want; model.gameObject.SetActive(on); if (label) label.gameObject.SetActive(on); }
             if (flat != null) foreach (var f in flat) if (f) f.enabled = !on;
             if (!on) return;
             t += Time.deltaTime;
             // melayang di atas tanah, laras mendatar, berputar di sumbu tegak dunia (-z)
-            float a = (t * spin - 90f) * Mathf.Deg2Rad;
+            float a = (showcase ? (t * 0f + Mathf.Sin(t * 1.3f) * 28f + (Mathf.Repeat(t, 14f) < 7f ? 0f : 180f)) : t * spin - 90f) * Mathf.Deg2Rad; // pamer: menyamping, bergoyang, sesekali berbalik
             var fwd = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
             float bob = height > 0.01f ? 0.06f * Mathf.Sin(t * 2.4f) : 0f;
             model.SetPositionAndRotation(transform.parent.position + new Vector3(0, 0, -(height + bob)), Quaternion.LookRotation(fwd, Vector3.back));
+            if (label) label.SetPositionAndRotation(transform.parent.position + new Vector3(0, 0, -(height + 0.62f + bob * 0.5f)), View.Upright); // berdiri menghadap kamera
         }
     }
 
@@ -41,8 +53,24 @@ namespace DeadZone
     {
         public struct Info { public Vector3 fore, muzzle, lamp, stock, mag; public bool pistol; }
 
-        static readonly Dictionary<int, Mesh> cache = new Dictionary<int, Mesh>();
-        internal static void ResetStatics() => cache.Clear();
+        static readonly Dictionary<int, Mesh> cache = new Dictionary<int, Mesh>(), labels = new Dictionary<int, Mesh>();
+        internal static void ResetStatics() { cache.Clear(); labels.Clear(); }
+
+        // papan nama senjata: huruf menyala kuning di atas pelat gelap berbingkai, berdiri di bidang XY (dibaca dari -z)
+        public static Mesh Label(WeaponId w)
+        {
+            if (labels.TryGetValue((int)w, out var me) && me) return me;
+            var b = new HeliModel.MB(); string s = Balance.Weapons[(int)w].name; const float px = 0.042f;
+            float wd = 0f; foreach (char ch in s) wd += (ch == 'M' || ch == 'W' ? 6 : ch == 'N' ? 5 : ch == ' ' ? 3 : 4) * px;
+            bool heavy = w == WeaponId.M60;
+            Color txt = heavy ? new Color(1f, 0.32f, 0.2f, 1f) : new Color(1f, 0.82f, 0.3f, 1f);
+            CarModel.Box(b, new Vector3(0, 0, 0.02f), new Vector3(wd + 0.16f, 7 * px + 0.06f, 0.02f), new Color(0.04f, 0.04f, 0.05f, 0.9f));
+            CarModel.Box(b, new Vector3(0, 0, 0.026f), new Vector3(wd + 0.2f, 7 * px + 0.1f, 0.01f), txt * 0.55f, 3f);       // bingkai menyala
+            CarModel.Text(b, s, new Vector3(0, 0, 0.006f), Vector3.right, Vector3.up, px, txt, 3f);
+            CarModel.Box(b, new Vector3(0, -(7 * px + 0.1f) * 0.5f - 0.05f, 0.02f), new Vector3(0.08f, 0.08f, 0.01f), txt * 0.55f, 3f); // segitiga penunjuk
+            me = StreetModel.Build(b, "GunLabel_" + w); var bd = me.bounds; bd.Expand(0.3f); me.bounds = bd;
+            return labels[(int)w] = me;
+        }
 
         static Color C(int r, int g, int b, float m = 0.5f) => new Color(r / 255f, g / 255f, b / 255f, m);
         static readonly Color Black = C(26, 27, 29, 0.35f), Dark = C(44, 46, 50, 0.4f), Metal = C(70, 74, 80, 0.25f), Wood = C(120, 70, 38, 0.85f),

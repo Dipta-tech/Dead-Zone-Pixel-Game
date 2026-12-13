@@ -121,7 +121,7 @@ namespace DeadZone
                 var g = Art.MakeSprite("FallenCommander", root, fallen, Order.Corpse); g.transform.position = fp; g.transform.rotation = Quaternion.Euler(0, 0, -62f);
                 g.color = new Color(0.86f, 0.84f, 0.84f);
                 // versi 3D: tentara tewas tergeletak (gambar datar disembunyikan di kamera 3D)
-                var c3 = Corpse3DProp.Make(root, fp, 118f, Body3DKit.Soldier("surv_0"), new System.Random(77));
+                var c3 = Corpse3DProp.Make(root, fp, 118f, Body3DKit.Civilian(8), new System.Random(77)); // korban_8: komandan pos yang gugur
                 c3.AddComponent<Only3D>().Bind(c3.GetComponent<Renderer>(), g);
             }
 
@@ -170,8 +170,9 @@ namespace DeadZone
                 Grounded(root, "BloodPool", Art.Frame("blood_big", k % 3), p + new Vector2(R(-0.2f, 0.2f), R(-0.2f, 0.2f)), R(0, 360), R(1.0f, 1.6f), Order.Blood, new Color(0.62f, 0.55f, 0.55f));
                 var g = Art.MakeSprite("Victim", root, s, Order.Corpse); g.transform.position = p; g.transform.rotation = Quaternion.Euler(0, 0, R(0, 360)); g.flipX = rnd.Next(2) == 0; g.color = new Color(0.86f, 0.84f, 0.84f);
                 // versi 3D: warga sipil / zombie mati tergeletak dengan pose acak
-                bool isZed = System.Array.IndexOf(zed, s) >= 0; int vv = rnd.Next(64);
-                var c3 = Corpse3DProp.Make(root, p, R(0, 360), isZed ? Body3DKit.Zombie(vv % 3 == 0 ? "runner" : "walker", vv % 6) : Body3DKit.Civilian(vv % 12), rnd);
+                // penampilan sama dengan gambarnya: korban_<n> -> warga ke-n, zs_walker_<2i>_dead -> walker skin 2i
+                int zi = System.Array.IndexOf(zed, s), ci = System.Array.IndexOf(dead, s);
+                var c3 = Corpse3DProp.Make(root, p, R(0, 360), zi >= 0 ? Body3DKit.Zombie("walker", zi * 2) : Body3DKit.Civilian(ci >= 0 ? ci : k), rnd);
                 c3.AddComponent<Only3D>().Bind(c3.GetComponent<Renderer>(), g);
             }
             for (int i = 0; i < 46; i++)

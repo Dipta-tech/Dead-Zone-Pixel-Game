@@ -630,3 +630,13 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   dengan pose acak (tidak ikut batas 160 mayat).
 - Mobil, bus, helikopter, truk, kamp militer, turret, gerbang & reruntuhan sudah model 3D sebelumnya.
 - Masih gambar: tokoh intro cutscene & lobby menu, pintu baja di dinding samping gedung, efek (api, asap, darah).
+- **Penampilan 3D = gambar lama**: zombie 3D memakai daftar yang sama dengan render sprite-nya (`ZombieSDF.Cast`:
+  12 walker, 6 runner, 4 tank, 2 bloater, 3 crawler; nomor skin sprite dipakai juga untuk modelnya) - baju (kaos, jas,
+  gaun, kemeja kotak, rompi proyek, jas dokter, rompi polisi, hoodie, kaos kutang), celana/rok/celana pendek/robek,
+  rambut/helm/topi/helm proyek/tudung, kepala besar, mata kuning menyala, rahang copot, tengkorak terbuka, rusuk,
+  tangan buntung, bisul. Korban jalan tol = `korban_0..9`. Tentara memakai seragam loreng seperti figur lama
+  (hero loreng gelap, survivor loreng hutan/gurun, helm, ransel, Commander bandana merah). Boss meniru mutan BossHD.
+  Corak kain digambar shader `DZCar` (tag 4: garis, kotak-kotak, loreng hutan/gurun/gelap).
+- **Senjata di tanah lebih jelas**: model 3D diperbesar (pistol 3x, SMG 2,5x, lainnya ~2x), dipamerkan menyamping ke
+  kamera sambil bergoyang pelan (bukan berputar cepat), lampu sorot lebih terang, dan papan nama menyala di atasnya
+  (PISTOL, SHOTGUN, RIFLE, SMG, SNIPER, M60 RAMBO merah, SCAR-L). Font kotak `CarModel.Text` ditambah - 1 2 7 8 9 Q Z +.

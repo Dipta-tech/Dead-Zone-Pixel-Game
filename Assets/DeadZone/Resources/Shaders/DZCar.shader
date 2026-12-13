@@ -134,8 +134,35 @@ Shader "DeadZone/Car"
                 #endif
                 half3 albedo = i.color.rgb;
                 half metal = 1 - i.color.a;
-                bool paint = i.uv.x > 0.5 && i.uv.x < 1.5, glassy = i.uv.x > 1.5 && i.uv.x < 2.5, lamp = i.uv.x > 2.5;
-                float burnt = glassy ? 0 : i.uv.y, h = -i.posOS.z;
+                bool paint = i.uv.x > 0.5 && i.uv.x < 1.5, glassy = i.uv.x > 1.5 && i.uv.x < 2.5, lamp = i.uv.x > 2.5 && i.uv.x < 3.5;
+                bool cloth = i.uv.x > 3.5 && i.uv.x < 4.5; // kain bercorak (karakter 3D): uv.y = jenis corak
+                float burnt = glassy || cloth ? 0 : i.uv.y, h = -i.posOS.z;
+                if (cloth)
+                {   // 1 garis, 2 kotak-kotak, 3 loreng hijau, 4 loreng gurun, 5 loreng gelap; ditambah kain kusam & lusuh
+                    float pat = i.uv.y; float3 q = i.posOS;
+                    half b1 = Noise(float2(q.x + q.z * 0.7, q.y + q.z * 0.4) * 2.2 + 0.31).r, b2 = Noise(float2(q.x * 0.8 - q.z * 0.6, q.y * 1.1 + q.z * 0.5) * 2.4 + 0.67).r;
+                    half fine = Noise(float2(q.x + q.z, q.y) * 9.0).g;
+                    if (pat < 1.5) albedo = lerp(albedo, albedo * 0.45 + 0.42, step(frac(q.y * 16.0), 0.38) * 0.75);
+                    else if (pat < 2.5)
+                    {
+                        float gx = step(frac((q.x + q.z) * 11.0), 0.28), gy = step(frac(q.y * 11.0), 0.28);
+                        albedo = albedo * (1.0 - 0.42 * max(gx, gy)) + half3(0.05, 0.04, 0.03) * gx * gy;
+                    }
+                    else
+                    {
+                        half3 dk, mid, lt, br;
+                        if (pat < 3.5) { dk = albedo * half3(0.42, 0.48, 0.40); br = albedo * half3(0.95, 0.72, 0.52); lt = albedo * half3(1.30, 1.32, 1.12); }
+                        else if (pat < 4.5) { dk = albedo * half3(0.70, 0.62, 0.50); br = albedo * half3(0.86, 0.66, 0.48); lt = albedo * half3(1.25, 1.22, 1.12); }
+                        else { dk = half3(0.035, 0.035, 0.04); br = albedo * half3(0.75, 0.80, 0.62); lt = albedo * half3(1.55, 1.55, 1.45); }
+                        mid = albedo;
+                        half3 c0 = mid;
+                        c0 = lerp(c0, lt, smoothstep(0.40, 0.36, b1));
+                        c0 = lerp(c0, br, smoothstep(0.60, 0.64, b2));
+                        c0 = lerp(c0, dk, smoothstep(0.62, 0.66, b1));
+                        albedo = c0;
+                    }
+                    albedo *= 0.88 + 0.24 * fine; // serat kain & noda
+                }
                 half3 nz = Noise(float2(i.posOS.x + i.posOS.y * 0.6, i.posOS.y + h) * 0.4 + i.seed * 0.37);
                 half n1 = nz.r, n2 = nz.g;
 
@@ -194,7 +221,7 @@ Shader "DeadZone/Car"
 
                 float3 Lm = normalize(float3(-0.45, 0.10, -0.85));   // bulan: kiri atas
                 half nl = saturate(dot(N, Lm) * 0.75 + 0.25);
-                half ao = lerp(0.42, 1.0, smoothstep(0.0, 0.45, h)); // gelap menjelang tanah
+                half ao = lerp(0.42, 1.0, smoothstep(0.0, 0.45, cloth || i.uv.x < 0.5 ? max(h, -i.posWS.z) : h)); // gelap menjelang tanah (karakter: tinggi dunia)
                 half3 light = half3(0.42, 0.50, 0.64) * nl * nl * 0.95 + half3(0.055, 0.06, 0.075) + Lg * (0.42 + 0.36 * (1 - up) + 0.26 * up);
                 half3 c = albedo * light * ao;
                 if (glassy && burnt < 0.5)

@@ -9,7 +9,6 @@ namespace DeadZone
     {
         Body3D z3; float yawZ = -999f, hitZ;
         bool Use3D => z3 != null && Body3DKit.On;
-        const int ZVariants = 6;
 
         void Create3D()
         {
@@ -20,12 +19,23 @@ namespace DeadZone
         void Init3D()
         {
             if (z3 == null) return;
-            z3.Build(Body3DKit.Zombie(def.id, Random.Range(0, ZVariants)));
+            z3.Build(Body3DKit.Zombie(def.id, SkinIndex()));
             z3.root.localScale = Vector3.one; yawZ = -999f; hitZ = 0f;
             z3.Show(false);
         }
 
         void Hit3D() { hitZ = 1f; }
+
+        // nomor skin sprite lama (v3/zs_<jenis>_<n>_...): model 3D memakai penampilan yang sama persis
+        int SkinIndex()
+        {
+            if (skin)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(skin.name, @"zs_[a-z]+_(\d+)");
+                if (m.Success && int.TryParse(m.Groups[1].Value, out int n)) return n;
+            }
+            return Random.Range(0, Body3DKit.ZombieCount(def.id));
+        }
 
         void Drive3D(float dt)
         {
