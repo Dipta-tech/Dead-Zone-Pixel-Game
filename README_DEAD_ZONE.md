@@ -147,7 +147,7 @@ Build Windows dari Mac butuh modul *Windows Build Support (Mono)* di Unity Hub.
 - **Kota lebih ramai**: 30% mobil = mobil polisi dengan sirene merah/biru menyala, 1-3 tank militer hancur, asap tebal dari api.
 - **Jalan**: kaki melangkah (6 frame), badan tidak bergoyang.
 - **Kamera 3D miring** (`Core/CameraRig.cs`, `View`): kamera perspektif 34 derajat, karakter/zombie/boss "berdiri" (Billboard).
-  Tekan V untuk kembali ke kamera 2D atas.
+  Kamera 3D sekarang permanen (tombol V dihapus).
 - **Audio baru** (`Tools/audio/Synth.cs` + `make_audio.ps1`, semua prosedural; asli dicadangkan di `Tools/audio_original/`):
   erangan & jeritan mati zombie, desis crawler, ledakan bloater, teriakan pemain saat digigit & saat mati, suara tembakan
   beda untuk pistol / AR / SMG / shotgun / sniper, ledakan granat lebih menggelegar, roar Alien Induk,
@@ -593,8 +593,8 @@ Semua efek di bawah aktif di mode kamera 3D (tombol **V** untuk ganti 3D/2D).
 
 ## Mode 3D (karakter, zombie, senjata, fasad gedung)
 Semua model dibuat dari kode (tanpa aset unduhan) dan diterangi lampu 2D + senter lewat shader mobil `DZCar`.
-Logika game (fisika 2D, AI, peluru, misi) tidak berubah; hanya tampilannya. Bisa dimatikan di
-**Settings > LAINNYA > KARAKTER 3D** (`Settings.Model3D`, default ON) untuk kembali ke sprite lama.
+Logika game (fisika 2D, AI, peluru, misi) tidak berubah; hanya tampilannya. Game selalu 3D: toggle
+KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
 - **Karakter bersendi** (`Actors/Body3D.cs`): panggul, badan, kepala, lengan atas/bawah, tangan, paha, betis, sepatu
   dari potongan mesh. `Body3DKit.Soldier` (pemain: rompi taktis & janggut; Commander Gazz: bandana merah, lengan
   telanjang, rompi amunisi; survivor: helm / topi / kacamata) dan `Body3DKit.Zombie` (6 variasi per jenis: kulit pucat

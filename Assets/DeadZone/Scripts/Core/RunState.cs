@@ -187,7 +187,6 @@ namespace DeadZone
         public static int Brightness { get => PlayerPrefs.GetInt("dz_bright", 50); set { PlayerPrefs.SetInt("dz_bright", Mathf.Clamp(value, 0, 100)); Changed(); } }
         public static bool Bloom { get => PlayerPrefs.GetInt("dz_bloom", 1) == 1; set { PlayerPrefs.SetInt("dz_bloom", value ? 1 : 0); Changed(); } }
         public static bool FilmFx { get => PlayerPrefs.GetInt("dz_film", 1) == 1; set { PlayerPrefs.SetInt("dz_film", value ? 1 : 0); Changed(); } }
-        public static bool Model3D { get => PlayerPrefs.GetInt("dz_model3d", 1) == 1; set { PlayerPrefs.SetInt("dz_model3d", value ? 1 : 0); Changed(); } } // karakter & zombie 3D (Actors/Body3D.cs)
         public static bool ShowFps { get => PlayerPrefs.GetInt("dz_showfps", 0) == 1; set { PlayerPrefs.SetInt("dz_showfps", value ? 1 : 0); Changed(); } }
 
         public static event Action OnChanged;

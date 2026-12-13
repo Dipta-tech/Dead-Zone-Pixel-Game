@@ -22,7 +22,7 @@ namespace DeadZone
 
     public static class Body3DKit
     {
-        public static bool On => Settings.Model3D && View.On;
+        public static bool On => View.On; // selalu 3D saat bermain (menu & cutscene tetap gambar lama)
 
         static Color C(int r, int g, int b, float m = 0.9f) => new Color(r / 255f, g / 255f, b / 255f, m);
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();

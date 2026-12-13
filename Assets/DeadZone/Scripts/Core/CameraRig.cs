@@ -15,8 +15,8 @@ namespace DeadZone
         public static float ViewHeight3D => BaseHeight3D * Zoom;
         public static bool Tilted
         {
-            get => PlayerPrefs.GetInt("dz_view3d", 1) == 1;
-            set { PlayerPrefs.SetInt("dz_view3d", value ? 1 : 0); cached = value ? 1 : 0; }
+            get => true; // game selalu 3D (tombol V & mode 2D dihapus)
+            set { cached = 1; }
         }
         static int cached = -1;
         public static bool On { get { if (cached < 0) cached = Tilted ? 1 : 0; return cached == 1 && Active; } }
@@ -142,11 +142,6 @@ namespace DeadZone
             View.Active = target && Level.I;
             if (View.Active) ShadowKit.FixPerspective();
             Shader.SetGlobalFloat(CotId, View.On ? 1f / Mathf.Tan(View.TiltDeg * Mathf.Deg2Rad) : 0f);
-            if (Controls.ToggleView && Game.I && Game.I.State == GameState.Playing)
-            {
-                View.Tilted = !View.Tilted;
-                HUD.I?.Toast(View.Tilted ? "KAMERA 3D (TEKAN V UNTUK 2D)" : "KAMERA 2D (TEKAN V UNTUK 3D)", UIKit.Grey);
-            }
             View.Zoom = target ? Mathf.Lerp(View.Zoom, View.WantZoom, 1f - Mathf.Exp(-1.6f * Time.deltaTime)) : 1f;
             Vector2 bias = View.Bias;
             if (Time.deltaTime > 0f) { View.WantZoom = 1f; View.Bias = Vector2.zero; }
