@@ -6,6 +6,7 @@ namespace DeadZone
     public class SoldierLook
     {
         public string name;
+        public string limbs; // gambar lengan dari rangka lain (null = name); prajurit pos memakai lengan rapi army_*
         public float w, h, foot, ppu;                                   // ppu = piksel figur per unit
         public float nearX, nearY, farX, farY, hipX, hipY, neckX, neckY; // sendi
         public float upper, fore, armK;                                 // panjang ruas lengan (px) & skala
@@ -14,7 +15,8 @@ namespace DeadZone
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // cutscene pembuka: pemain berkemeja putih, dasi & celana hitam (Tools/art/make_cutscene.ps1 -only rig)
-        public static readonly SoldierLook[] Soldiers = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3") }; // prajurit pos militer (CampCrowd)
+        public static readonly SoldierLook[] Soldiers = { Army(Green("surv_0"), 0), Army(Tan("surv_1"), 1), Army(Green("surv_2"), 2), Army(Tan("surv_3"), 3) }; // prajurit pos militer (CampCrowd)
+        static SoldierLook Army(SoldierLook k, int i) { k.limbs = "army_" + i; return k; }
         // warga sipil pos militer: rangka pemain dengan pakaian berbeda-beda (Tools/art/CutProps.cs ExecRig.Civilians)
         public static readonly SoldierLook[] Civilians = Civ(8);
         static SoldierLook[] Civ(int n) { var a = new SoldierLook[n]; for (int i = 0; i < n; i++) a[i] = new SoldierLook { name = "civ_" + i, w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f }; return a; }

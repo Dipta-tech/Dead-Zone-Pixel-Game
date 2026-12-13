@@ -188,6 +188,157 @@ public static class ExecRig
         Recolor(P("hero_upper"), P("police_upper"), "polshirt", 0, false);
         Recolor(P("hero_fore"), P("police_fore"), "polshirt", 0, false);
         Recolor(P("hero_legs"), P("police_legs"), "polpants", 0, false);
+        // perlengkapan: rompi taktis hitam bertulisan POLISI, lencana & epolet; topi pet polisi (cokelat tua, lidah hitam, lambang emas)
+        Vest(P("police_torso"), true); Vest(P("police_torsob"), false);
+        Cap(P("police_head"), false); Cap(P("police_headb"), true);
+    }
+
+    // ------------------------------------------------------------ lengan rapi (pengganti lengan asli yang menggumpal)
+    // Lengan atas & bawah digambar ulang sebagai tabung halus meruncing di kanvas & batas isi yang sama dengan aslinya
+    // (sendi tetap pas): kain bergradasi, garis tepi tipis, ujung kulit (lengan pendek / pergelangan), manset, loreng.
+    static int[] SkinC = { 214, 150, 112 };
+    static void Limb(string src, string dst, int[] cloth, double skinFrom, int camo, bool plaid, bool pad)
+    {
+        var o = new Bitmap(src); int w = o.Width, h = o.Height; var op = K.Get(o); o.Dispose();
+        int x0 = w, x1 = 0, y0 = h, y1 = 0;
+        for (int i = 0; i < op.Length; i++) if (Ar(op[i]) > 60) { int x = i % w, y = i / w; x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+        var b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        float cy = (y0 + y1) * 0.5f, r0 = (y1 - y0) * 0.43f, r1 = (y1 - y0) * 0.36f;
+        float ax = x0 + r0, bx = x1 - r1;
+        Func<float, GraphicsPath> Tube = grow =>
+        {
+            var p = new GraphicsPath();
+            p.AddArc(ax - r0 - grow, cy - r0 - grow, (r0 + grow) * 2, (r0 + grow) * 2, 90, 180);
+            p.AddLine(ax, cy - r0 - grow, bx, cy - r1 - grow);
+            p.AddArc(bx - r1 - grow, cy - r1 - grow, (r1 + grow) * 2, (r1 + grow) * 2, 270, 180);
+            p.AddLine(bx, cy + r1 + grow, ax, cy + r0 + grow);
+            p.CloseFigure(); return p;
+        };
+        Func<int[], double, Color> Sh = (c, k) => K.C(c[0] * k > 255 ? 255 : (int)(c[0] * k), c[1] * k > 255 ? 255 : (int)(c[1] * k), c[2] * k > 255 ? 255 : (int)(c[2] * k));
+        using (var g = K.G(b))
+        using (var outer = Tube(0f))
+        using (var inner = Tube(-2.2f))
+        {
+            K.Fill(g, outer, Sh(cloth, 0.32));                                          // garis tepi
+            g.SetClip(inner);
+            using (var br = new LinearGradientBrush(new PointF(0, cy - r0), new PointF(0, cy + r0 + 1), Sh(cloth, 1.18), Sh(cloth, 0.62))) g.FillRectangle(br, 0, 0, w, h);
+            var rnd = new Random(camo * 7 + w);
+            if (camo > 0)
+            {   // loreng: bercak berlapis (hijau hutan / gurun)
+                int[][] pal = camo == 1 ? new[] { new[] { 52, 62, 38 }, new[] { 122, 116, 82 }, new[] { 34, 38, 28 } } : new[] { new[] { 128, 106, 70 }, new[] { 200, 182, 142 }, new[] { 96, 78, 54 } };
+                for (int i = 0; i < 26; i++)
+                {
+                    var c = pal[i % 3]; float x = (float)(x0 + rnd.NextDouble() * (x1 - x0)), y = (float)(y0 + rnd.NextDouble() * (y1 - y0));
+                    using (var bl = K.Blob(0.6f, x - 9, y - 3, x - 2, y - 7, x + 8, y - 4, x + 10, y + 3, x + 1, y + 6, x - 7, y + 4)) K.Fill(g, bl, K.C(200, c[0], c[1], c[2]));
+                }
+                using (var br = new LinearGradientBrush(new PointF(0, cy - r0), new PointF(0, cy + r0 + 1), K.C(60, 255, 255, 255), K.C(90, 0, 0, 0))) g.FillRectangle(br, 0, 0, w, h);
+            }
+            if (plaid)
+                for (int x = x0; x < x1; x += 9) { K.Rect(g, K.C(70, 0, 0, 0), x, 0, 4, h); }
+            if (plaid)
+                for (int y = y0; y < y1; y += 9) { K.Rect(g, K.C(60, 0, 0, 0), 0, y, w, 4); }
+            // lipatan kain
+            for (int i = 0; i < 3; i++) { float x = x0 + (x1 - x0) * (0.25f + 0.22f * i); K.Line(g, K.C(24, 0, 0, 0), 1.4f, x, cy - r0 * 0.55f, x + 4, cy + r0 * 0.45f); }
+            if (pad) { using (var pp = K.Blob(0.7f, x0 + 4, cy - r0 * 0.8f, x0 + 22, cy - r0 * 0.85f, x0 + 24, cy + r0 * 0.7f, x0 + 4, cy + r0 * 0.75f)) K.Fill(g, pp, K.C(34, 36, 34)); } // pelindung siku
+            if (skinFrom < 1.0)
+            {   // kulit (lengan pendek / pergelangan) + manset kain
+                float sx = (float)(x0 + (x1 - x0) * skinFrom);
+                using (var br = new LinearGradientBrush(new PointF(0, cy - r0), new PointF(0, cy + r0 + 1), Sh(SkinC, 1.12), Sh(SkinC, 0.7))) g.FillRectangle(br, sx, 0, w - sx, h);
+                K.Rect(g, Sh(cloth, 0.55), sx - 4, 0, 5, h);
+            }
+            // kilau tipis di sisi atas
+            K.Line(g, K.C(70, 255, 255, 255), 2f, ax, cy - r0 * 0.62f, bx, cy - r1 * 0.62f);
+            g.ResetClip();
+        }
+        b.Save(dst, System.Drawing.Imaging.ImageFormat.Png); b.Dispose();
+        Console.WriteLine(System.IO.Path.GetFileName(dst) + " (lengan)");
+    }
+
+    // lengan rapi untuk polisi, warga sipil & prajurit pos (army_0..3 = lengan untuk badan surv_0..3)
+    public static void Arms(string rig)
+    {
+        Func<string, string> P = n => System.IO.Path.Combine(rig, n + ".png");
+        int[] brown = { 168, 124, 78 };
+        Limb(P("hero_upper"), P("police_upper"), brown, 1.0, 0, false, false);
+        Limb(P("hero_fore"), P("police_fore"), brown, 0.8, 0, false, false);
+        int[][] shirt = { new[] { 178, 40, 36 }, new[] { 196, 152, 48 }, new[] { 118, 120, 124 }, new[] { 222, 222, 226 }, new[] { 64, 116, 72 }, new[] { 44, 62, 112 }, new[] { 186, 78, 118 }, new[] { 222, 112, 30 } };
+        bool[] longS = { false, false, true, true, true, true, false, false };
+        for (int n = 0; n < shirt.Length; n++)
+        {
+            Limb(P("hero_upper"), P("civ_" + n + "_upper"), shirt[n], longS[n] ? 1.0 : 0.5, 0, n == 4, false);
+            Limb(P("hero_fore"), P("civ_" + n + "_fore"), shirt[n], longS[n] ? 0.82 : 0.0, 0, n == 4, false);
+        }
+        for (int n = 0; n < 4; n++)
+        {
+            int[] baseC = n % 2 == 0 ? new[] { 86, 96, 60 } : new[] { 168, 148, 108 };
+            Limb(P("surv_" + n + "_upper"), P("army_" + n + "_upper"), baseC, 1.0, n % 2 == 0 ? 1 : 2, false, false);
+            Limb(P("surv_" + n + "_fore"), P("army_" + n + "_fore"), baseC, 1.0, n % 2 == 0 ? 1 : 2, false, true);
+        }
+    }
+
+    static void Edit(string file, Action<Bitmap> f)
+    {
+        var src = new Bitmap(file); var b = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(b)) g.DrawImage(src, 0, 0, src.Width, src.Height);
+        src.Dispose(); f(b); b.Save(file, System.Drawing.Imaging.ImageFormat.Png); b.Dispose();
+        Console.WriteLine(System.IO.Path.GetFileName(file) + " +gear");
+    }
+
+    // rompi: kain badan antara kerah & sabuk jadi hitam doff (lipatan dipertahankan), tepi tetap gelap, tulisan POLISI putih
+    static void Vest(string file, bool front)
+    {
+        Edit(file, b =>
+        {
+            int w = b.Width, h = b.Height; var p = K.Get(b);
+            int top = 98, bot = 212;
+            for (int i = 0; i < p.Length; i++)
+            {
+                int c = p[i], y = i / w; if (Ar(c) < 100 || y < top || y > bot) continue;
+                double l = Math.Max(0.6, Math.Min(1.5, Lum(c) / 110.0));
+                p[i] = Pk(Ar(c), (int)(30 * l), (int)(31 * l), (int)(35 * l));
+            }
+            K.Set(b, p);
+            using (var g = K.G(b))
+            {
+                // jalur reflektif kuning di bawah tulisan
+                var reg = new Region(); var path = new GraphicsPath(); bool any = false;
+                for (int y = top; y <= bot; y++) for (int x = 0; x < w; x++) if (Ar(p[x + y * w]) >= 100) { path.AddRectangle(new Rectangle(x, y, 1, 1)); any = true; }
+                if (any) g.SetClip(path);
+                K.Rect(g, K.C(210, 196, 60), 0, front ? 178 : 182, w, 7);
+                K.Text(g, "POLISI", "Arial Black", front ? 15 : 19, FontStyle.Bold, K.C(240, 240, 236), front ? 150 : 142, front ? 132 : 128, 1, true);
+                if (front)
+                {   // lencana emas di dada kiri + kantong
+                    K.Ell(g, K.C(120, 90, 20), 174, 112, 7, 8); K.Ell(g, K.C(230, 190, 70), 174, 112, 5, 6);
+                    K.Rect(g, K.C(20, 20, 24), 112, 186, 26, 22); K.Rect(g, K.C(20, 20, 24), 150, 186, 26, 22);
+                }
+                g.ResetClip(); path.Dispose(); reg.Dispose();
+            }
+        });
+    }
+
+    // topi pet polisi di atas rambut: mahkota cokelat tua menonjol ke depan, pita hitam, lidah hitam mengilap, lambang emas
+    static void Cap(string file, bool back)
+    {
+        Edit(file, b =>
+        {
+            using (var g = K.G(b))
+            {
+                float dx = back ? 22f : 0f, dy = back ? 2f : 0f;
+                Color crown = K.C(92, 64, 40), crownL = K.C(128, 92, 58), band = K.C(24, 22, 22), visor = K.C(16, 16, 18);
+                // mahkota (bagian depan lebih tinggi)
+                K.FillP(g, K.C(40, 28, 18), 117 + dx, 58 + dy, 115 + dx, 42 + dy, 124 + dx, 27 + dy, 148 + dx, 17 + dy, 180 + dx, 15 + dy, 196 + dx, 24 + dy, 193 + dx, 58 + dy);
+                K.FillP(g, crown, 120 + dx, 56 + dy, 118 + dx, 42 + dy, 126 + dx, 29 + dy, 149 + dx, 20 + dy, 179 + dx, 18 + dy, 192 + dx, 26 + dy, 189 + dx, 56 + dy);
+                K.FillP(g, crownL, 140 + dx, 26 + dy, 152 + dx, 21 + dy, 178 + dx, 20 + dy, 186 + dx, 26 + dy, 160 + dx, 29 + dy);
+                // pita & tali dagu
+                K.FillP(g, band, 119 + dx, 47 + dy, 190 + dx, 47 + dy, 190 + dx, 58 + dy, 120 + dx, 58 + dy);
+                K.Rect(g, K.C(190, 160, 70), 120 + dx, 56 + dy, 70, 2);
+                // lidah topi
+                if (!back) { K.FillP(g, visor, 170, 56, 206, 59, 208, 64, 196, 67, 168, 63); K.FillP(g, K.C(70, 70, 76), 176, 57, 200, 59, 196, 61, 176, 60); }
+                else K.FillP(g, visor, 196 + dx * 0.4f, 57, 222, 60, 214, 65, 196 + dx * 0.4f, 63);
+                // lambang emas di depan
+                if (!back) { K.Ell(g, K.C(110, 84, 20), 180, 37, 7, 8); K.Ell(g, K.C(236, 198, 72), 180, 37, 5, 6); K.Rect(g, K.C(236, 198, 72), 170, 36, 20, 2); }
+            }
+        });
     }
 
     // warga sipil di pos militer (CampCrowd.cs): kaus/kemeja & celana berbeda-beda, sebagian rambut dicat ulang (beruban, cokelat)

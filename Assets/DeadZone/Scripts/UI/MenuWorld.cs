@@ -56,7 +56,7 @@ namespace DeadZone
         {
             var level = Level.Build(1, transform);
             foreach (var m in level.GetComponentsInChildren<MonoBehaviour>(true))
-                if (m is Enemy || m is Survivor || m is Boss || m is Player || m is Pickup) m.gameObject.SetActive(false); // senjata & barang pungutan juga disembunyikan (cuma latar)
+                if (m is Enemy || m is Survivor || m is Boss || m is Player || m is Pickup || m is Cop || m is Civilian || m is CampCrowd || m is PoliceStandoff) m.gameObject.SetActive(false); // senjata & barang pungutan juga disembunyikan (cuma latar)
             foreach (var tr in level.GetComponentsInChildren<Transform>(true)) if (tr.name == "GunCrate" || tr.name == "MilitarySign") tr.gameObject.SetActive(false); // peti bertulisan M60 & papan AREA MILITER (di jalur zombie lobby)
             // barang kecil di sekitar adegan disingkirkan supaya tidak menutupi
             var clear = new Rect(HeroAt.x - 3f, HeroAt.y - 2.5f, 20f, 5.5f);
@@ -105,12 +105,7 @@ namespace DeadZone
                 var w = new Walker { z = CutZombie.Make(transform, kinds[i], skin, Spawn()), hp = Hp(kinds[i]), wait = 0.6f + i * 1.6f };
                 w.z.gameObject.SetActive(false); zs.Add(w);
             }
-            for (int i = 0; i < 4; i++)
-            {
-                var p = new Vector2(Anchor.x - 14f + i * 8f, LaneY + 5.2f + (i % 2) * 1.6f);
-                var w = new Walker { z = CutZombie.Make(transform, "walker", (i * 7 + 2) % 12, p), bg = true };
-                w.z.vel = new Vector2(i % 2 == 0 ? 0.32f : -0.28f, 0f); zs.Add(w);
-            }
+            // (zombie latar yang berkeliaran di belakang dihapus: jalurnya menembus tenda pos militer)
 
             // helikopter berputar di atas, lampu sorotnya menyapu jalan
             heli = RescueHeli.Create(transform); heli.SetVolume(0.35f);

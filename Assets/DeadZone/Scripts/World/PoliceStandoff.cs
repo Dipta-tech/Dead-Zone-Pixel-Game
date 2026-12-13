@@ -15,9 +15,10 @@ namespace DeadZone
         internal static void ResetStatics() { I = null; }
 
         // posisi relatif terhadap sudut kiri-bawah lantai R4 (u ke timur, v ke utara)
-        static readonly Vector3[] Cars = { new Vector3(23.5f, 21.0f, 25f), new Vector3(23.0f, 14.0f, -25f) }; // z = arah (derajat)
-        static readonly Vector2[] Posts = { new Vector2(19.6f, 21.4f), new Vector2(20.2f, 18.4f), new Vector2(20.0f, 16.2f), new Vector2(19.4f, 13.4f) };
-        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Rifle, WeaponId.Shotgun, WeaponId.Pistol };
+        // mobil di depan (timur, menghadap zombie) & di belakang (barat), polisi berjaga di tengah di antara keduanya
+        static readonly Vector3[] Cars = { new Vector3(26.0f, 17.4f, 172f), new Vector3(14.6f, 17.8f, 6f) }; // z = arah (derajat)
+        static readonly Vector2[] Posts = { new Vector2(19.2f, 19.4f), new Vector2(21.6f, 18.6f), new Vector2(20.0f, 16.6f), new Vector2(22.2f, 15.9f) };
+        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Rifle, WeaponId.Shotgun, WeaponId.Smg };
         static readonly Vector2[] Spawns = { new Vector2(44f, 15.5f), new Vector2(45f, 17.5f), new Vector2(44f, 19.5f), new Vector2(38f, 25.5f), new Vector2(41f, 9f), new Vector2(36f, 28f) };
         const float StartDist = 42f, StopDist = 10f, BeatDist = 19f, Interval = 2.4f;
         const int Budget = 22, MaxLured = 5;
@@ -41,7 +42,7 @@ namespace DeadZone
             var go = new GameObject("PoliceStandoff"); go.transform.SetParent(parent, false);
             var s = I = go.AddComponent<PoliceStandoff>();
             s.center = o + new Vector2(21.5f, 17.5f);
-            lv.standoff = new Rect(o.x + 14f, o.y + 6f, 16f, 20f);
+            lv.standoff = new Rect(o.x + 11f, o.y + 6f, 20f, 20f);
             foreach (var q in Cars)
             {
                 Vector2 pos = o + (Vector2)q; float a = q.z * Mathf.Deg2Rad; var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
@@ -54,7 +55,7 @@ namespace DeadZone
             for (int i = 0; i < Posts.Length; i++)
             {
                 var c = Cop.Create(go.transform, o + Posts[i], SoldierLook.Police, Guns[i], Cop.Role.Police, "Police " + i);
-                c.Shield = 0.3f; s.cops.Add(c);
+                c.Shield = 0.3f; c.Floor = 40f; s.cops.Add(c); c.Watch(Vector2.right);
             }
         }
 
@@ -82,6 +83,9 @@ namespace DeadZone
             float d = Vector2.Distance(pl.transform.position, center);
             if (!started) { if (d > StartDist) return; started = true; spawnT = 0f; for (int i = 0; i < 3; i++) Spawn(i == 0 ? Balance.Runner : Balance.Walker, true); }
             if (!Beat && d < BeatDist && !pl.Dead) TankBeat(pl);
+            // tank berpindah ke korban berikutnya setelah satu tewas
+            if (tankZ && tankZ.Active && (!tankZ.lureCop || !tankZ.lureCop.Alive))
+                foreach (var c in doomed) if (c && c.Alive) { tankZ.lureCop = c; break; }
             if (!stopped && (d < StopDist || spawned >= Budget || AliveCops == 0)) stopped = true;
             if (!stopped)
             {
@@ -91,19 +95,26 @@ namespace DeadZone
             else if (!thanked && Beat && Lured() == 0 && AliveCops > 0 && d < 12f)
             {
                 thanked = true;
-                HUD.I?.Toast("POLISI: \"TERIMA KASIH... KAMI KEHILANGAN TEMAN. JALAN KE TIMUR SUDAH AMAN.\"", UIKit.Green);
+                HUD.I?.Toast("POLISI: \"TERIMA KASIH... TIGA TEMANKU GUGUR. JALAN KE TIMUR SUDAH AMAN.\"", UIKit.Green);
             }
         }
 
-        // Zombie besar menerjang dari utara barikade, langsung menghantam polisi paling utara (sudah terluka) sampai tewas.
+        // Zombie besar menerjang dari utara barikade dan menghantam tiga polisi satu per satu sampai tewas di depan pemain
+        // (yang paling utara dulu, lalu yang terdekat berikutnya); polisi paling selatan selamat (tidak bisa gugur).
+        readonly List<Cop> doomed = new List<Cop>();
+        Enemy tankZ; Cop survivor;
         void TankBeat(Player pl)
         {
             Beat = true;
+            foreach (var c in cops) if (c && c.Alive && (survivor == null || c.Pos.y < survivor.Pos.y)) survivor = c;
             Cop victim = null;
-            foreach (var c in cops) if (c && c.Alive && (victim == null || c.Pos.y > victim.Pos.y)) victim = c;
-            foreach (var c in cops) if (c) c.Shield = 1f;
+            foreach (var c in cops) if (c && c.Alive && c != survivor && (victim == null || c.Pos.y > victim.Pos.y)) victim = c;
             if (!victim) return;
-            victim.Doom(26f);
+            var left = new List<Cop>(); foreach (var c in cops) if (c && c.Alive && c != survivor && c != victim) left.Add(c);
+            doomed.Add(victim); var at = victim.Pos;
+            while (left.Count > 0) { left.Sort((a, b) => (a.Pos - at).sqrMagnitude.CompareTo((b.Pos - at).sqrMagnitude)); doomed.Add(left[0]); at = left[0].Pos; left.RemoveAt(0); }
+            foreach (var c in doomed) c.Doom(26f);
+            if (survivor) { survivor.Shield = 0f; survivor.Floor = 0f; } // yang selamat: tidak bisa gugur
             Enemy tank = null;
             foreach (var off in new[] { new Vector2(-0.6f, 4.2f), new Vector2(1.2f, 4.0f), new Vector2(-2f, 3.6f), new Vector2(0.4f, 5.4f) })
             {
@@ -112,7 +123,7 @@ namespace DeadZone
                 tank = Enemy.Spawn(Balance.Tank, p, true); break;
             }
             if (!tank) tank = Enemy.Spawn(Balance.Tank, victim.Pos + new Vector2(0f, 4.5f), true);
-            if (tank) { tank.lured = true; tank.lureCop = victim; tank.Frenzy(1.7f); spawned++; }
+            if (tank) { tank.lured = true; tank.lureCop = victim; tank.Frenzy(1.7f); spawned++; tankZ = tank; }
             // dua runner ikut menyerbu sisi selatan
             for (int i = 0; i < 2; i++) Spawn(Balance.Runner, true);
             AudioManager.I?.Play("sfx_tank_roar", 1f, 0.03f, victim.Pos);
@@ -123,7 +134,8 @@ namespace DeadZone
         public void OnCopDown(Cop c)
         {
             if (!Beat) return;
-            HUD.I?.Toast(AliveCops > 0 ? "POLISI: \"AAARGH...!\"  -  \"DIA GUGUR! TEMBAK TERUS!\"" : "POLISI: \"AAARGH...!\"", UIKit.Red);
+            int n = AliveCops;
+            HUD.I?.Toast(n >= 3 ? "POLISI: \"AAARGH...!\"  -  \"DIA GUGUR! TEMBAK TERUS!\"" : n == 2 ? "POLISI: \"TIDAAAK! MUNDUR! MUNDUR!\"" : "POLISI: \"TOLONG! TINGGAL AKU SENDIRI!\"", UIKit.Red);
         }
 
         int Lured() { int n = 0; foreach (var e in Enemy.Alive) if (e.lured && e.Active && ((Vector2)e.transform.position - center).sqrMagnitude < 30f * 30f) n++; return n; }
@@ -170,6 +182,7 @@ namespace DeadZone
         public bool Alive => hp > 0f;
         public Vector2 Pos => transform.position;
         public float Shield = 1f; // pengali damage yang diterima
+        public float Floor;       // hp tidak turun di bawah ini (polisi bertahan sampai adegan tank)
         WeaponId gun;
         int shots, line;
         float hp = 110f, cd, scanT, reloadT, aimedT, sway, waveV, greetT, pauseT;
@@ -202,7 +215,7 @@ namespace DeadZone
         public void Watch(Vector2 dir) { watch = dir.normalized; aimDir = watch; }
         public void Patrol(Vector2 a, Vector2 b) { patrol = true; patrolA = a; patrolB = b; post = a; transform.position = a; }
 
-        public void Doom(float hpLeft) { hp = Mathf.Min(hp, hpLeft); Shield = 1f; }
+        public void Doom(float hpLeft) { hp = Mathf.Min(hp, hpLeft); Shield = 1f; Floor = 0f; }
 
         public void Hit(float dmg, Vector2 from)
         {
@@ -210,7 +223,7 @@ namespace DeadZone
             rig.Flash();
             FX.I?.BloodHit(Pos, (Pos - from).normalized);
             if (role != Role.Police) return; // prajurit pos: berlapis rompi & tidak gugur
-            hp -= dmg * Shield;
+            hp = Mathf.Max(hp - dmg * Shield, Floor);
             if (hp > 0f) return;
             rig.Die(); col.enabled = false; torch.enabled = false; target = null;
             FX.I?.BloodSplat(Pos, true); FX.I?.BloodSplat(Pos + Random.insideUnitCircle * 0.6f, true);
@@ -273,7 +286,8 @@ namespace DeadZone
                 }
             }
             if (!patrol || target) transform.position = post;
-            Pose(dt, vel, target);
+            // siaga: senjata terangkat di bahu saat diam berjaga (lebih gagah), diturunkan saat berjalan / melambai
+            Pose(dt, vel, target || (vel == Vector2.zero && waveV < 0.3f));
         }
 
         // jalan pelan ke ujung patroli, berhenti 2-4 dtk sambil mengawasi, lalu kembali; halangan = putar balik

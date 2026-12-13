@@ -18,7 +18,7 @@ namespace DeadZone
         public static Sprite Limb(SoldierLook k, string part, float len)
         {
             float w = Mathf.Ceil((len + 32f) / 2f) * 2f;
-            return Art.Image("v3/rig/" + k.name + "_" + part, k.ppu * 0.5f / k.armK, new Vector2(16f / w, 0.5f));
+            return Art.Image("v3/rig/" + (k.limbs ?? k.name) + "_" + part, k.ppu * 0.5f / k.armK, new Vector2(16f / w, 0.5f));
         }
         public static Sprite Hand(string n) => Art.Image("v3/rig/hand_" + n, 66.5f, new Vector2(0.5f, 0.5f));
         public static Sprite Gun(WeaponDef w, bool part) => Art.Image("v3/rig/" + (part ? "gunm_" : "gunb_") + w.key, Balance.GunPPU, w.gripPivot);

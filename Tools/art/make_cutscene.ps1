@@ -17,13 +17,14 @@ if (-not (Test-Path $out)) { New-Item -ItemType Directory $out | Out-Null }
 if ($only -eq "" -or $only -eq "rig") { [ExecRig]::All($rig) }
 if ($only -eq "" -or $only -eq "police") { [ExecRig]::Police($rig) }
 if ($only -eq "" -or $only -eq "civ") { [ExecRig]::Civilians($rig) }
+if ($only -eq "" -or $only -eq "police" -or $only -eq "civ" -or $only -eq "arms") { [ExecRig]::Arms($rig) }
 if ($only -eq "" -or $only -eq "props") { [CutProps]::All() }
 
 function Meta($file, $text) { if (-not (Test-Path "$file.meta")) { [IO.File]::WriteAllText("$file.meta", $text.Replace("`r`n", "`n").TrimEnd() + "`n") } }
 $guid = { [guid]::NewGuid().ToString("N") }
 # rangka: pengaturan impor sama persis dengan gambar asal (hero_* / hand_*)
-Get-ChildItem $rig -File | Where-Object { $_.Name -like "*exec*.png" -or $_.Name -like "police_*.png" -or $_.Name -like "civ_*.png" } | ForEach-Object {
-    $from = Join-Path $rig ((($_.Name -replace '^exec_', 'hero_') -replace '^hand_exec_', 'hand_') -replace '^police_', 'hero_' -replace '^civ_\d+_', 'hero_')
+Get-ChildItem $rig -File | Where-Object { $_.Name -like "*exec*.png" -or $_.Name -like "police_*.png" -or $_.Name -like "civ_*.png" -or $_.Name -like "army_*.png" } | ForEach-Object {
+    $from = Join-Path $rig ((($_.Name -replace '^exec_', 'hero_') -replace '^hand_exec_', 'hand_') -replace '^police_', 'hero_' -replace '^civ_\d+_', 'hero_' -replace '^army_', 'surv_')
     Meta $_.FullName ((Get-Content "$from.meta" -Raw) -replace 'guid: \w+', ("guid: " + (& $guid)))
 }
 Meta $out ("fileFormatVersion: 2`nguid: " + (& $guid) + "`nfolderAsset: yes`nDefaultImporter:`n  externalObjects: {}`n  userData: `n  assetBundleName: `n  assetBundleVariant: ")

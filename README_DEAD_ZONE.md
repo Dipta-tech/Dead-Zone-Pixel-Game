@@ -672,3 +672,11 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   - 2 prajurit di depan gerbang dekat menara menembaki zombie yang terus berdatangan dari jalan tol (maks 3 sekaligus,
     berhenti saat serbuan kiamat dimulai). 4 penjaga di tengah: 2 berpatroli bolak-balik, 2 berjaga menyapu senter;
     menyapa pemain dan ikut menembak bila zombie dalam jangkauan. Prajurit tidak bisa gugur.
+- **Polisi berseragam lengkap**: topi pet cokelat tua berlidah hitam & lambang emas, rompi taktis hitam bertulisan POLISI
+  (depan & belakang) dengan strip reflektif kuning & lencana emas (`ExecRig.Vest/Cap`). Mobil polisi kini di depan
+  (timur) & di belakang (barat), 4 polisi di tengah. Adegan tank: tank menghantam 3 polisi satu per satu sampai tewas,
+  polisi paling selatan selamat (tidak bisa gugur) dan berterima kasih setelah aman.
+- **Lengan rapi**: lengan polisi, warga sipil (lengan pendek/panjang, kotak-kotak) & prajurit pos (loreng hutan/gurun +
+  pelindung siku, `army_0..3_*` via `SoldierLook.limbs`) digambar ulang sebagai tabung halus (`ExecRig.Arms`,
+  `make_cutscene.ps1 -only arms`). Prajurit & polisi siaga dengan senjata terangkat saat diam; gerak tangan warga lebih tenang.
+- Lobby: zombie latar yang berkeliaran menembus tenda dihapus; polisi, prajurit & warga pos tidak tampil di lobby.

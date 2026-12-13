@@ -162,7 +162,7 @@ namespace DeadZone
             {   // mengobrol: menghadap teman, yang bicara bergerak tangan; giliran berganti
                 look = ((Vector2)partner.transform.position - Pos).normalized;
                 bool talking = (Mathf.Repeat(Time.time, 5.2f) < 2.6f) == speaker; // jam bersama: bergantian tepat
-                float g = talking ? 0.35f + 0.3f * Mathf.Abs(Mathf.Sin(t * 3.1f)) : 0f;
+                float g = talking ? 0.22f + 0.16f * Mathf.Abs(Mathf.Sin(t * 2.4f)) : 0f; // gerak tangan kecil & tenang
                 waveV = Mathf.MoveTowards(waveV, g, dt * 3f);
             }
             else if (act == Act.Pace)
