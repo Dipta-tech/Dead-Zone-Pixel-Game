@@ -109,6 +109,7 @@ namespace DeadZone
             sh.color = new Color(0, 0, 0, 0.55f); sh.transform.localPosition = new Vector3(0, Feet, 0); sh.transform.localScale = new Vector3(0.66f, 0.3f, 1f);
             var vis = new GameObject("Visual").transform; vis.SetParent(go.transform, false); vis.localPosition = new Vector3(0, Feet, 0);
             c.rig = SoldierRig.Create(vis, SoldierLook.Civilians[look % SoldierLook.Civilians.Length], WeaponId.Pistol);
+            Cop.Fill(go.transform);
             c.rig.HideGun(true); c.rig.SetHands(SoldierArt.Hand("exec_trigger"), SoldierArt.Hand("exec_support"));
             return c;
         }
@@ -168,7 +169,7 @@ namespace DeadZone
             else if (act == Act.Pace)
             {   // mondar-mandir cemas, berhenti & menengok ke arah gerbang
                 waveV = Mathf.MoveTowards(waveV, 0f, dt * 3f);
-                if (pauseT > 0f) { pauseT -= dt; look = Mathf.Repeat(pauseT, 2f) > 1f ? Vector2.right : Vector2.left; }
+                if (pauseT > 0f) { pauseT -= dt; look = Mathf.Repeat(pauseT, 3f) > 1.5f ? new Vector2(1f, 0.15f) : new Vector2(0.35f, -1f); } // menengok ke gerbang, lalu ke depan
                 else
                 {
                     Vector2 to = (toB ? other : home) - Pos; float len = to.magnitude;
@@ -187,11 +188,18 @@ namespace DeadZone
             transform.position = next; return dir * v;
         }
 
+        float lookAng; bool faceLeft, lookInit;
         void Pose(float dt, Vector2 vel, bool hands)
         {
-            if (Mathf.Abs(look.x) > 0.1f) rig.Face(look.x < 0);
+            // menoleh dihaluskan + histeresis arah hadap (tidak berkedip kiri-kanan)
+            float want = Mathf.Atan2(look.y, look.x) * Mathf.Rad2Deg;
+            if (!lookInit) { lookInit = true; lookAng = want; faceLeft = look.x < 0f; }
+            lookAng = Mathf.MoveTowardsAngle(lookAng, want, (panicT > 0f ? 400f : 160f) * dt);
+            var sd = new Vector2(Mathf.Cos(lookAng * Mathf.Deg2Rad), Mathf.Sin(lookAng * Mathf.Deg2Rad));
+            if (faceLeft ? sd.x > 0.3f : sd.x < -0.3f) faceLeft = !faceLeft;
+            rig.Face(faceLeft);
             rig.motion.aiming = hands;
-            rig.Tick(dt, Pos + look * 5f + new Vector2(0f, hands ? -0.8f : 0f), vel, -1f, waveV);
+            rig.Tick(dt, Pos + sd * 5f + new Vector2(0f, hands ? -0.8f : 0f), vel, -1f, waveV);
         }
     }
 }

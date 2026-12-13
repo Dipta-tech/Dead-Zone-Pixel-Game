@@ -680,3 +680,11 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   pelindung siku, `army_0..3_*` via `SoldierLook.limbs`) digambar ulang sebagai tabung halus (`ExecRig.Arms`,
   `make_cutscene.ps1 -only arms`). Prajurit & polisi siaga dengan senjata terangkat saat diam; gerak tangan warga lebih tenang.
 - Lobby: zombie latar yang berkeliaran menembus tenda dihapus; polisi, prajurit & warga pos tidak tampil di lobby.
+- **Polisi berseragam biru**: kemeja biru, celana biru tua, sepatu gelap, topi pet biru dongker (rompi POLISI tetap).
+- **Kualitas warga & polisi**: kain diwarnai ulang tanpa sisa bercak loreng (gradasi membulat dari tepi siluet + lipatan
+  tipis, sepatu gelap), cahaya pengisi hangat di badan seperti survivor (`Cop.Fill`).
+- **Animasi NPC pos tidak glitch**: arah bidik/menoleh berputar halus (kecepatan terbatas), arah hadap memakai histeresis,
+  tembakan keluar searah laras yang terlihat & hanya bila laras sudah mengarah; prajurit gerbang tidak lagi menengok ke belakang.
+- **Laser sniper survivor**: BAYU (sniper) memancarkan laser bidik merah seperti sniper pemain saat membidik.
+- **Radio Commander Gazz**: saat pertama mendekati pos (<= 30 unit) muncul 3 pesan radio: SURVIVOR memanggil Commander,
+  "SEBELAH SINI!!!", lalu peringatan penyerbuan susulan.

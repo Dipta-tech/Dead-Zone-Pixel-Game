@@ -77,8 +77,10 @@ public static class ExecRig
             else if (mode == "glove") cloth[i] = !sk;
             else cloth[i] = !sk;
         }
-        var sm = SmoothLum(p, w, h, cloth, mode == "glove" ? 2 : 13);
+        bool sharp = mode.StartsWith("civ") || mode.StartsWith("pol");
+        var sm = SmoothLum(p, w, h, cloth, mode == "glove" ? 2 : sharp ? 6 : 13);
         var ed = EdgeDist(p, w, h, 4);
+        var ed2 = sharp ? EdgeDist(p, w, h, 12) : null; // bayangan membulat dari tepi siluet (kain halus tanpa sisa loreng)
         double mean = 0, cnt = 0; for (int i = 0; i < p.Length; i++) if (cloth[i]) { mean += sm[i]; cnt++; }
         mean = cnt > 0 ? mean / cnt : 80;
         for (int i = 0; i < p.Length; i++)
@@ -87,6 +89,11 @@ public static class ExecRig
             int c = p[i]; int a = Ar(c);
             double local = Lum(c) - sm[i];                         // detail halus (lipatan) dipertahankan sedikit
             double k = 0.88 + (sm[i] - mean) / 190.0 + local / 900.0;
+            if (sharp && mode != "civhair")
+            {   // warga & polisi: kain bersih bergradasi (tengah terang, tepi gelap, atas sedikit lebih terang) + lipatan tipis
+                double round = 0.7 + 0.38 * ed2[i] / 12.0, lip = Math.Max(-0.07, Math.Min(0.07, local / 520.0));
+                k = round * (1.06 - 0.14 * (i / w) / (double)h) * (1.0 + lip);
+            }
             double edge = ed[i] <= 1 ? 0.45 : ed[i] == 2 ? 0.72 : 1.0; // garis tepi tetap gelap: siluet terbaca
             int r, gg, bl;
             if (mode == "civshirt" || mode == "civcollar")
@@ -97,7 +104,7 @@ public static class ExecRig
             }
             else if (mode == "civpants")
             {
-                k = Math.Max(0.55, Math.Min(1.4, 0.92 + (sm[i] - mean) / 100.0 + local / 420.0)) * (edge < 1 ? 0.7 : 1);
+                k = Math.Max(0.5, Math.Min(1.3, k)) * (edge < 1 ? 0.72 : 1);
                 r = (int)(CivPants[0] * k); gg = (int)(CivPants[1] * k); bl = (int)(CivPants[2] * k);
             }
             else if (mode == "civhair")
@@ -106,14 +113,14 @@ public static class ExecRig
                 r = (int)(CivHair[0] * l); gg = (int)(CivHair[1] * l); bl = (int)(CivHair[2] * l);
             }
             else if (mode == "polshirt" || mode == "polcollar")
-            {   // seragam dinas polisi: kemeja cokelat muda
-                k = Math.Max(0.4, Math.Min(1.12, k)) * edge;
-                r = (int)(168 * k); gg = (int)(124 * k); bl = (int)(78 * k);
+            {   // seragam dinas polisi: kemeja biru
+                k = Math.Max(0.4, Math.Min(1.15, k)) * edge;
+                r = (int)(62 * k); gg = (int)(98 * k); bl = (int)(172 * k);
             }
             else if (mode == "polpants")
-            {   // celana cokelat tua
-                k = Math.Max(0.55, Math.Min(1.4, 0.92 + (sm[i] - mean) / 100.0 + local / 420.0)) * (edge < 1 ? 0.7 : 1);
-                r = (int)(86 * k); gg = (int)(58 * k); bl = (int)(36 * k);
+            {   // celana biru tua
+                k = Math.Max(0.5, Math.Min(1.3, k)) * (edge < 1 ? 0.72 : 1);
+                r = (int)(32 * k); gg = (int)(42 * k); bl = (int)(82 * k);
             }
             else if (mode == "shirt" || mode == "collar")
             {
@@ -130,6 +137,7 @@ public static class ExecRig
                 k = Math.Max(0.5, Math.Min(1.15, 0.85 + (sm[i] - mean) / 120.0)) * (edge < 1 ? 0.75 : 1);
                 r = (int)(214 * k); gg = (int)(150 * k); bl = (int)(112 * k);
             }
+            if ((mode == "civpants" || mode == "polpants") && i / w > h * 0.86) { double s = Math.Max(0.6, k); r = (int)(36 * s); gg = (int)(32 * s); bl = (int)(30 * s); } // sepatu gelap
             p[i] = Pk(a, r, gg, bl);
         }
         if (tie && (mode == "polshirt" || mode == "civshirt")) Belt(p, w, h, cloth);
@@ -258,7 +266,7 @@ public static class ExecRig
     public static void Arms(string rig)
     {
         Func<string, string> P = n => System.IO.Path.Combine(rig, n + ".png");
-        int[] brown = { 168, 124, 78 };
+        int[] brown = { 62, 98, 172 }; // biru seragam polisi
         Limb(P("hero_upper"), P("police_upper"), brown, 1.0, 0, false, false);
         Limb(P("hero_fore"), P("police_fore"), brown, 0.8, 0, false, false);
         int[][] shirt = { new[] { 178, 40, 36 }, new[] { 196, 152, 48 }, new[] { 118, 120, 124 }, new[] { 222, 222, 226 }, new[] { 64, 116, 72 }, new[] { 44, 62, 112 }, new[] { 186, 78, 118 }, new[] { 222, 112, 30 } };
@@ -324,9 +332,9 @@ public static class ExecRig
             using (var g = K.G(b))
             {
                 float dx = back ? 22f : 0f, dy = back ? 2f : 0f;
-                Color crown = K.C(92, 64, 40), crownL = K.C(128, 92, 58), band = K.C(24, 22, 22), visor = K.C(16, 16, 18);
+                Color crown = K.C(34, 46, 88), crownL = K.C(62, 80, 136), band = K.C(18, 18, 22), visor = K.C(16, 16, 18);
                 // mahkota (bagian depan lebih tinggi)
-                K.FillP(g, K.C(40, 28, 18), 117 + dx, 58 + dy, 115 + dx, 42 + dy, 124 + dx, 27 + dy, 148 + dx, 17 + dy, 180 + dx, 15 + dy, 196 + dx, 24 + dy, 193 + dx, 58 + dy);
+                K.FillP(g, K.C(14, 18, 34), 117 + dx, 58 + dy, 115 + dx, 42 + dy, 124 + dx, 27 + dy, 148 + dx, 17 + dy, 180 + dx, 15 + dy, 196 + dx, 24 + dy, 193 + dx, 58 + dy);
                 K.FillP(g, crown, 120 + dx, 56 + dy, 118 + dx, 42 + dy, 126 + dx, 29 + dy, 149 + dx, 20 + dy, 179 + dx, 18 + dy, 192 + dx, 26 + dy, 189 + dx, 56 + dy);
                 K.FillP(g, crownL, 140 + dx, 26 + dy, 152 + dx, 21 + dy, 178 + dx, 20 + dy, 186 + dx, 26 + dy, 160 + dx, 29 + dy);
                 // pita & tali dagu

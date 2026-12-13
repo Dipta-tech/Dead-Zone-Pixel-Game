@@ -78,6 +78,7 @@ namespace DeadZone
             s.mark.color = new Color(1f, 0.85f, 0.2f, 0.95f);
             var l = LightKit.Make("SurvivorGlow", go.transform, Light2D.LightType.Point);
             l.color = new Color(1f, 0.85f, 0.55f); l.pointLightOuterRadius = 1.6f; l.intensity = 0.35f; l.falloffIntensity = 0.7f;
+            if (s.kind == 3) s.laser = LaserSight.Create(go.transform); // BAYU (sniper): laser bidik merah seperti sniper pemain
             if (s.kind == Sergeant)
             {
                 // jauh lebih kecil & redup dari senter pemain, tanpa bayangan supaya ringan
@@ -101,6 +102,17 @@ namespace DeadZone
             HUD.I?.Toast("RAKA (PISTOL) - DIMAS (SHOTGUN) - YOGA (AR) - BAYU (SNIPER) IKUT BERTEMPUR", UIKit.Green);
             Mission.I?.OnSurvivorsRescued();
             EscortHorde.Begin();
+        }
+
+        // ---- radio saat pertama kali mendekati pos Commander (cukup sebagai detail, 3 pesan)
+        bool radioCalled;
+        System.Collections.IEnumerator RadioCall()
+        {
+            HUD.I?.Radio("SURVIVOR", "COMMANDER GAZZ!!! COMMANDER, KAMU DENGAR?!", UIKit.Green);
+            yield return new WaitForSeconds(2.6f);
+            if (Holding) HUD.I?.Radio("CMDR GAZZ", "SEBELAH SINI!!! DI GERBANG POS, CEPAT!", UIKit.Amber);
+            yield return new WaitForSeconds(4.2f);
+            if (Holding) HUD.I?.Radio("CMDR GAZZ", "HATI-HATI, PENYERBUAN SUSULAN BISA DATANG KAPAN SAJA!", UIKit.Amber);
         }
 
         // ---- prajurit M60: bertahan di pos sampai pemain datang
@@ -136,6 +148,7 @@ namespace DeadZone
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
+            if (Holding && !radioCalled && !pl.Dead && Vector2.Distance(pos, pp) < 30f) { radioCalled = true; StartCoroutine(RadioCall()); }
             if (Holding) { MarkPose(); if (!pl.Dead && Vector2.Distance(pos, pp) < 5f && !Physics2D.Linecast(pos, pp, Layers.WallMask)) Join(); }
             if (!following && !Holding)
             {
@@ -219,6 +232,19 @@ namespace DeadZone
 
         Vector2 aimPoint;
         float aimedT;
+        LaserSight laser;
+
+        // laser sniper: menyala saat membidik sasaran (tidak saat reload / naik helikopter), dari moncong ke arah bidik
+        void LateUpdate()
+        {
+            if (!laser) return;
+            var pl = Player.I;
+            bool on = following && target != null && reloadT <= 0f && aimedT > 0.05f && pl && !pl.Evacuated && Game.I && Game.I.State == GameState.Playing;
+            if (!on) { laser.Hide(); return; }
+            Vector2 pos = rb.position, tip = rig.Muzzle, from = tip, dir = aimDir;
+            if (Physics2D.Linecast(pos, tip, Layers.WallMask)) { from = pos; if ((aimPoint - pos).sqrMagnitude > 0.2f) dir = (aimPoint - pos).normalized; }
+            laser.Show(tip, from, dir, Range[kind]);
+        }
         void Pose(float dt, Vector2 vel, bool aiming)
         {
             if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);

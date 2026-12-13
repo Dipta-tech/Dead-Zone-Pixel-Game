@@ -204,11 +204,19 @@ namespace DeadZone
             sh.color = new Color(0, 0, 0, 0.55f); sh.transform.localPosition = new Vector3(0, Feet, 0); sh.transform.localScale = new Vector3(0.7f, 0.32f, 1f);
             var vis = new GameObject("Visual").transform; vis.SetParent(go.transform, false); vis.localPosition = new Vector3(0, Feet, 0);
             c.rig = SoldierRig.Create(vis, look, gun); c.rig.Enable3D();
+            Fill(go.transform);
             var t = c.torch = LightKit.Make("NpcTorch", go.transform, Light2D.LightType.Point);
             t.pointLightOuterRadius = 6f; t.pointLightInnerRadius = 0.5f; t.pointLightOuterAngle = 58f; t.pointLightInnerAngle = 18f;
             t.color = new Color(1f, 0.95f, 0.82f); t.falloffIntensity = 0.65f; t.intensity = role == Role.Police ? 0.75f : 0.6f;
             All.Add(c);
             return c;
+        }
+
+        // cahaya pengisi hangat di badan (sama seperti survivor), supaya tokoh terbaca jelas di malam hari
+        public static void Fill(Transform t)
+        {
+            var l = LightKit.Make("NpcGlow", t, Light2D.LightType.Point);
+            l.color = new Color(1f, 0.85f, 0.6f); l.pointLightOuterRadius = 1.7f; l.intensity = 0.4f; l.falloffIntensity = 0.7f;
         }
 
         // arah awasan saat tidak ada sasaran; patroli bolak-balik antara a dan b (berhenti sebentar di ujung, menengok)
@@ -250,7 +258,8 @@ namespace DeadZone
                 Vector2 tp = (Vector2)target.transform.position + new Vector2(0f, 0.3f);
                 var d = tp - rig.GunPivot; if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
                 aimPoint = tp; aimedT += dt; waveV = 0f;
-                if (cd <= 0f && reloadT <= 0f && aimedT > 0.2f)
+                bool lined = Mathf.Abs(Mathf.DeltaAngle(aimAng, Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg)) < 10f; // laras sudah mengarah
+                if (cd <= 0f && reloadT <= 0f && aimedT > 0.2f && lined)
                 {
                     Fire(); cd = 1f / Rate(gun) * Random.Range(0.85f, 1.3f);
                     if (++shots >= Mag(gun)) { shots = 0; reloadT = Reload(gun); AudioManager.I?.Play("sfx_reload_" + Balance.Weapons[(int)gun].key, 0.35f, 0.05f, Pos); }
@@ -278,7 +287,8 @@ namespace DeadZone
                     if (vel == Vector2.zero)
                     {   // berjaga: menyapu senter kiri-kanan di sekitar arah awasan, sesekali menengok ke belakang
                         float baseA = Mathf.Atan2(watch.y, watch.x);
-                        float a = baseA + Mathf.Sin(sway * 0.6f) * 32f * Mathf.Deg2Rad + (Mathf.Repeat(sway + line * 3f, 13f) > 11.5f ? Mathf.PI : 0f);
+                        bool back = role == Role.Guard && Mathf.Repeat(sway + line * 3f, 16f) > 14f; // penjaga sesekali menengok ke belakang (berputar pelan)
+                        float a = baseA + Mathf.Sin(sway * 0.45f) * 26f * Mathf.Deg2Rad + (back ? Mathf.PI : 0f);
                         aimDir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     }
                     else aimDir = vel.normalized;
@@ -303,15 +313,23 @@ namespace DeadZone
             return dir * v;
         }
 
+        // Arah bidik dihaluskan (berputar dengan kecepatan terbatas) & arah hadap memakai histeresis: tidak lagi
+        // menembak ke depan lalu "melompat" ke samping saat sasaran lewat di atas/bawah tokoh.
+        float aimAng; bool faceLeft, aimInit;
         void Pose(float dt, Vector2 vel, bool aiming)
         {
-            if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
+            float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            if (!aimInit) { aimInit = true; aimAng = want; faceLeft = aimDir.x < 0f; }
+            aimAng = Mathf.MoveTowardsAngle(aimAng, want, (target ? 420f : 140f) * dt);
+            var sd = new Vector2(Mathf.Cos(aimAng * Mathf.Deg2Rad), Mathf.Sin(aimAng * Mathf.Deg2Rad));
+            if (faceLeft ? sd.x > 0.3f : sd.x < -0.3f) faceLeft = !faceLeft;
+            rig.Face(faceLeft);
             rig.motion.aiming = aiming;
-            rig.Tick(dt, aimPoint, vel, reloadT > 0f ? 1f - reloadT / Reload(gun) : -1f, waveV);
+            float dist = Mathf.Max(2f, (aimPoint - Pos).magnitude);
+            rig.Tick(dt, Pos + sd * dist, vel, reloadT > 0f ? 1f - reloadT / Reload(gun) : -1f, waveV);
             if (!torch) return;
             torch.transform.position = rig.LampPoint;
-            float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f;
-            torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
+            torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, aimAng - 90f, 1f - Mathf.Exp(-10f * dt)));
             rig.Lamp(0.7f, 1.2f);
         }
 
@@ -352,7 +370,7 @@ namespace DeadZone
             var w = Balance.Weapons[(int)gun];
             rig.motion.Raise(); Pose(0f, Vector2.zero, true);
             Vector2 tip = rig.Muzzle, pos = Pos;
-            float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg, sp = Spread(gun), rg = Range(gun);
+            float baseAng = aimAng, sp = Spread(gun), rg = Range(gun); // searah laras yang terlihat
             var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
             int n = Pellets(gun);
             for (int k = 0; k < n; k++)
