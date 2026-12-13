@@ -9,16 +9,18 @@ namespace DeadZone
     // senjata tergeletak / pickup: model 3D yang berputar pelan & melayang; gambar sprite disembunyikan di mode 3D
     public class GunSpin3D : MonoBehaviour
     {
-        Transform model; SpriteRenderer[] flat; float t; bool on = true;
-        public static void Attach(Transform parent, WeaponId w, SpriteRenderer[] flat)
+        Transform model; SpriteRenderer[] flat; float t, height = 0.32f, spin = 70f; bool on = true;
+        public static void Attach(Transform parent, WeaponId w, SpriteRenderer[] flat) => Attach(parent, Gun3D.Get(w), flat, 1.45f, 0.32f, 70f);
+        // barang lain (Item3D): skala, tinggi melayang dari tanah, kecepatan putar (derajat/detik)
+        public static void Attach(Transform parent, Mesh mesh, SpriteRenderer[] flat, float scale, float height, float spin)
         {
-            var go = new GameObject("Gun3D"); go.transform.SetParent(parent, false);
-            var s = go.AddComponent<GunSpin3D>(); s.flat = flat; s.t = Random.value * 6f;
+            var go = new GameObject("Item3D"); go.transform.SetParent(parent, false);
+            var s = go.AddComponent<GunSpin3D>(); s.flat = flat; s.t = Random.value * 6f; s.height = height; s.spin = spin;
             var m = new GameObject("model").transform; m.SetParent(go.transform, false); s.model = m;
-            m.gameObject.AddComponent<MeshFilter>().sharedMesh = Gun3D.Get(w);
+            m.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = m.gameObject.AddComponent<MeshRenderer>(); r.sharedMaterial = CarModel.Mat; r.sortingOrder = Order.Pickup;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
-            m.localScale = Vector3.one * 1.45f;
+            m.localScale = Vector3.one * scale;
         }
         void LateUpdate()
         {
@@ -28,9 +30,10 @@ namespace DeadZone
             if (!on) return;
             t += Time.deltaTime;
             // melayang di atas tanah, laras mendatar, berputar di sumbu tegak dunia (-z)
-            float a = t * 70f * Mathf.Deg2Rad;
+            float a = (t * spin - 90f) * Mathf.Deg2Rad;
             var fwd = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            model.SetPositionAndRotation(transform.parent.position + new Vector3(0, 0, -(0.32f + 0.06f * Mathf.Sin(t * 2.4f))), Quaternion.LookRotation(fwd, Vector3.back));
+            float bob = height > 0.01f ? 0.06f * Mathf.Sin(t * 2.4f) : 0f;
+            model.SetPositionAndRotation(transform.parent.position + new Vector3(0, 0, -(height + bob)), Quaternion.LookRotation(fwd, Vector3.back));
         }
     }
 

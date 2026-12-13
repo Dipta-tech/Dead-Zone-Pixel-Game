@@ -15,7 +15,7 @@ namespace DeadZone
         public string key;
         public float height = 1.62f, bulk = 1f, belly = 0f, hunch = 0f;
         public Color skin, shirt, sleeve, pants, boots, hair, vest = Color.clear, helmet = Color.clear, band = Color.clear, beard = Color.clear, gear;
-        public bool zombie, bareArms, longHair, police, torn, noLegs, glasses;
+        public bool zombie, bareArms, longHair, police, torn, noLegs, glasses, mutant;
         public int seed;
         public float blood; // noda darah 0..1
     }
@@ -65,6 +65,29 @@ namespace DeadZone
                 case "crawler": s.height = 1.5f; s.bulk = 0.85f; s.noLegs = r.NextDouble() < 0.6; break;
                 default: s.height = 1.7f; s.hunch = 0.12f; break;
             }
+            return s;
+        }
+
+        // Boss mutan: dibangun seukuran manusia kekar lalu diperbesar (Boss3D); kulit ungu kelabu, inti infeksi hijau menyala,
+        // mata oranye, duri tulang di punggung, cakar panjang, bisul asam bercahaya
+        public static BodySpec Mutant() => new BodySpec
+        {
+            key = "boss_mutant", zombie = true, mutant = true, torn = true, bareArms = true, height = 1.75f, bulk = 1.65f, hunch = 0.4f, seed = 99, blood = 1f,
+            skin = C(118, 104, 124), shirt = C(84, 70, 88), sleeve = C(118, 104, 124), pants = C(46, 40, 44), boots = C(70, 58, 66), hair = C(60, 50, 62), gear = C(60, 50, 40)
+        };
+        static readonly Color Core = new Color(0.62f, 1f, 0.28f, 1f), EyeGlow = new Color(1f, 0.5f, 0.12f, 1f), Bone = new Color(0.86f, 0.82f, 0.7f, 0.5f);
+        static void Glow(MB b, Vector3 c, float r, Color col) { int f = b.v.Count; b.Ball(c, Vector3.one * r, col, 8); CarModel.Tag(b, f, 3f); }
+        static void Spike(MB b, Vector3 a, Vector3 e, float r) => CarModel.Cyl(b, a, e, r, r * 0.08f, Bone, 7);
+
+        // warga sipil korban (mayat hiasan di jalan tol): kulit manusia, baju sehari-hari berlumur darah
+        static readonly Color[] HumanSkin = { C(214, 168, 130), C(190, 140, 104), C(156, 108, 78), C(120, 82, 60), C(226, 186, 150) };
+        public static BodySpec Civilian(int v)
+        {
+            var s = Zombie("walker", v + 40);
+            var r = new System.Random(v * 613 + 5);
+            s.key = "civ_" + v; s.zombie = false; s.torn = true; s.hunch = 0f; s.height = 1.55f + 0.2f * (float)r.NextDouble();
+            s.skin = HumanSkin[r.Next(HumanSkin.Length)]; s.bareArms = r.NextDouble() < 0.3; s.sleeve = s.bareArms ? s.skin : Mul(s.shirt, 0.92f);
+            s.shirt = Mix(s.shirt, C(120, 20, 18), 0.25f); // darah merembes di baju
             return s;
         }
 
@@ -124,6 +147,18 @@ namespace DeadZone
                     if (r.NextDouble() < s.blood || i % 2 == 0) Box(b, new Vector3(x, y, dp * 0.5f + 0.004f), new Vector3(0.05f + 0.08f * (float)r.NextDouble(), 0.04f + 0.08f * (float)r.NextDouble(), 0.01f), col);
                 }
                 Box(b, new Vector3(0, T * 0.86f, dp * 0.5f + 0.004f), new Vector3(w * 0.5f, 0.07f, 0.01f), C(110, 16, 14, 0.6f)); // darah menetes dari mulut ke dada
+                if (s.mutant)
+                {   // otot dada & perut terbuka, inti infeksi, rusuk, duri punggung, bisul asam
+                    Box(b, new Vector3(0, T * 0.62f, dp * 0.42f), new Vector3(w * 0.9f, T * 0.5f, dp * 0.3f), Mul(s.skin, 0.95f));
+                    for (int i = 0; i < 4; i++) Box(b, new Vector3(0, T * (0.18f + i * 0.09f), dp * 0.48f), new Vector3(w * 0.5f, T * 0.04f, 0.02f), Mul(s.skin, 0.7f)); // otot perut
+                    Glow(b, new Vector3(-w * 0.08f, T * 0.66f, dp * 0.55f), T * 0.13f, Core);
+                    for (int i = 0; i < 4; i++) Box(b, new Vector3(-w * 0.08f + Mathf.Cos(i * 1.57f) * T * 0.18f, T * 0.66f + Mathf.Sin(i * 1.57f) * T * 0.18f, dp * 0.56f), new Vector3(0.025f, 0.025f, 0.02f), C(80, 140, 40, 0.5f)); // urat
+                    for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 4; i++) Box(b, new Vector3(sd * w * 0.46f, T * (0.42f + i * 0.1f), dp * 0.1f), new Vector3(0.03f, 0.025f, dp * 0.75f), Bone); // rusuk
+                    for (int i = 0; i < 6; i++) { float y = T * (0.25f + i * 0.14f), sz = 0.05f + 0.03f * Mathf.Sin(i * 1.3f + 1f); Spike(b, new Vector3(0, y, -dp * 0.45f), new Vector3(0, y + sz * 1.5f, -dp * 0.45f - sz * 3.5f), sz); }
+                    for (int sd = -1; sd <= 1; sd += 2) { Spike(b, new Vector3(sd * w * 0.38f, T * 0.92f, -dp * 0.2f), new Vector3(sd * w * 0.62f, T * 1.25f, -dp * 0.5f), 0.06f); Spike(b, new Vector3(sd * w * 0.25f, T * 0.85f, -dp * 0.4f), new Vector3(sd * w * 0.35f, T * 1.1f, -dp * 0.9f), 0.05f); }
+                    var rr = new System.Random(5);
+                    for (int i = 0; i < 9; i++) Glow(b, new Vector3(((float)rr.NextDouble() - 0.5f) * w, T * (0.3f + 0.65f * (float)rr.NextDouble()), (rr.NextDouble() < 0.5 ? -1f : 1f) * dp * 0.5f), 0.025f + 0.03f * (float)rr.NextDouble(), new Color(0.75f, 1f, 0.3f, 0.8f));
+                }
                 if (s.belly > 0f) for (int i = 0; i < 5; i++) b.Ball(new Vector3(((float)r.NextDouble() - 0.5f) * w * 0.8f, T * (0.2f + 0.4f * (float)r.NextDouble()), dp * 0.85f), Vector3.one * (0.03f + 0.03f * (float)r.NextDouble()), C(168, 176, 92, 0.5f), 6); // bisul
             }
         });
@@ -145,9 +180,18 @@ namespace DeadZone
                 Box(b, new Vector3(0, cy - R * 0.48f, R * 0.85f), new Vector3(R * 0.5f, R * 0.06f, R * 0.05f), C(200, 190, 150, 0.4f)); // gigi
                 Box(b, new Vector3(R * 0.5f, cy + R * 0.5f, R * 0.5f), new Vector3(R * 0.4f, R * 0.4f, R * 0.4f), C(110, 18, 16, 0.6f)); // luka kepala
             }
+            if (s.mutant)
+            {   // rahang lebar bergigi, mata menyala, tanduk/jambul tulang
+                Box(b, new Vector3(0, cy - R * 0.7f, R * 0.45f), new Vector3(R * 1.6f, R * 0.5f, R * 1.1f), Mul(s.skin, 0.85f));
+                Box(b, new Vector3(0, cy - R * 0.62f, R * 1.0f), new Vector3(R * 1.2f, R * 0.32f, R * 0.06f), C(40, 8, 10, 0.5f));
+                for (int i = -3; i <= 3; i++) { Spike(b, new Vector3(i * R * 0.17f, cy - R * 0.48f, R * 1.0f), new Vector3(i * R * 0.17f, cy - R * 0.72f, R * 1.05f), R * 0.07f); Spike(b, new Vector3(i * R * 0.17f, cy - R * 0.8f, R * 1.0f), new Vector3(i * R * 0.17f, cy - R * 0.6f, R * 1.05f), R * 0.06f); }
+                for (int i = -1; i <= 1; i += 2) { Glow(b, new Vector3(i * R * 0.36f, cy + R * 0.12f, R * 0.88f), R * 0.13f, EyeGlow); Spike(b, new Vector3(i * R * 0.5f, cy + R * 0.7f, -R * 0.1f), new Vector3(i * R * 1.1f, cy + R * 1.6f, -R * 0.6f), R * 0.2f); }
+                for (int i = 0; i < 4; i++) Spike(b, new Vector3(0, cy + R * (0.9f - i * 0.25f), -R * (0.3f + i * 0.2f)), new Vector3(0, cy + R * (1.3f - i * 0.2f), -R * (0.9f + i * 0.3f)), R * 0.12f);
+            }
             if (s.beard.a > 0f) Box(b, new Vector3(0, cy - R * 0.62f, R * 0.5f), new Vector3(R * 1.25f, R * 0.5f, R * 0.85f), s.beard);
             if (s.glasses) { Box(b, new Vector3(0, cy + R * 0.14f, R * 0.95f), new Vector3(R * 1.2f, R * 0.22f, R * 0.06f), C(20, 20, 22, 0.1f)); }
-            if (s.helmet.a > 0f)
+            if (s.mutant) { }
+            else if (s.helmet.a > 0f)
             {
                 b.Ball(new Vector3(0, cy + R * 0.25f, 0), new Vector3(R * 1.05f, R * 0.85f, R * 1.12f), s.helmet, 14);
                 Box(b, new Vector3(0, cy + R * 0.15f, R * 0.4f), new Vector3(R * 2.05f, R * 0.12f, R * 1.4f), Mul(s.helmet, 0.85f));
@@ -170,6 +214,7 @@ namespace DeadZone
             var d = DimOf(s); float r = 0.048f * d.bulk;
             Tube(b, Vector3.zero, new Vector3(0, -d.upper, 0), r * 1.05f, r * 0.86f, s.sleeve);
             b.Ball(Vector3.zero, Vector3.one * r * 1.15f, s.sleeve, 8);
+            if (s.mutant) { b.Ball(new Vector3(0, -d.upper * 0.4f, 0.01f), new Vector3(r * 1.5f, d.upper * 0.4f, r * 1.4f), s.skin, 10); Glow(b, new Vector3(r * 1.1f, -d.upper * 0.3f, 0), r * 0.4f, new Color(0.75f, 1f, 0.3f, 0.8f)); Spike(b, new Vector3(0, -0.02f, -r), new Vector3(0, 0.1f, -r * 3.5f), r * 0.6f); }
             if (s.bareArms && !s.zombie && s.vest.a > 0f) Tube(b, Vector3.zero, new Vector3(0, -0.04f, 0), r * 1.25f, r * 1.2f, s.vest); // tali rompi
         });
         public static Mesh Fore(BodySpec s) => Get(s.key + "_fore", b =>
@@ -187,7 +232,8 @@ namespace DeadZone
             var c = s.zombie || s.bareArms ? s.skin : C(40, 38, 34, 0.7f); // tentara bersarung tangan
             Box(b, new Vector3(0, -0.04f * k, 0.01f), new Vector3(0.06f * k, 0.08f * k, 0.035f * k), c);
             Box(b, new Vector3(0, -0.085f * k, 0.02f), new Vector3(0.055f * k, 0.04f * k, 0.03f * k), Mul(c, 0.92f));  // jari
-            if (s.zombie) for (int i = -1; i <= 1; i++) Box(b, new Vector3(i * 0.016f * k, -0.115f * k, 0.02f), new Vector3(0.012f * k, 0.035f * k, 0.012f * k), Mul(s.skin, 0.8f)); // jari cakar
+            if (s.mutant) for (int i = -1; i <= 1; i++) Spike(b, new Vector3(i * 0.02f * k, -0.08f * k, 0.03f), new Vector3(i * 0.03f * k, -0.22f * k, 0.09f), 0.014f * k); // cakar panjang
+            else if (s.zombie) for (int i = -1; i <= 1; i++) Box(b, new Vector3(i * 0.016f * k, -0.115f * k, 0.02f), new Vector3(0.012f * k, 0.035f * k, 0.012f * k), Mul(s.skin, 0.8f)); // jari cakar
         });
 
         // paha / betis / sepatu
@@ -343,6 +389,35 @@ namespace DeadZone
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = CarModel.Mat; r.sortingOrder = Order.Corpse; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             all.Enqueue(go);
             while (all.Count > Cap) { var o = all.Dequeue(); if (o) Object.Destroy(o); }
+        }
+    }
+
+    // mayat hiasan diam (level dibangun): badan dipose tergeletak, dibekukan satu mesh, kerangkanya dibuang. Tidak ikut batas Corpse3D.
+    public static class Corpse3DProp
+    {
+        public static GameObject Make(Transform parent, Vector2 at, float yaw, BodySpec spec, System.Random r)
+        {
+            var b = new Body3D(parent, "pose"); b.Build(spec);
+            float R(float a, float c) => a + (c - a) * (float)r.NextDouble();
+            bool back = r.NextDouble() < 0.55; // telentang / tersungkur
+            var f = new Vector2(Mathf.Cos(yaw * Mathf.Deg2Rad), Mathf.Sin(yaw * Mathf.Deg2Rad));
+            b.Place(at, f, 0f, back ? -86f : 86f, R(-8f, 8f), 0.09f * spec.bulk); // diangkat setebal badan supaya punggung/dada tidak tenggelam di aspal
+            var d = b.dim; b.hips.localPosition = new Vector3(0, d.hip, 0);
+            b.spine.localRotation = Quaternion.Euler(R(-12f, 8f), R(-15f, 15f), R(-12f, 12f));
+            b.head.localRotation = Quaternion.Euler(R(-20f, 25f), R(-60f, 60f), R(-30f, 30f));
+            b.upL.localRotation = Quaternion.Euler(R(-170f, -10f), 0, -R(10f, 80f)); b.upR.localRotation = Quaternion.Euler(R(-170f, -10f), 0, R(10f, 80f));
+            b.foL.localRotation = Quaternion.Euler(R(-90f, -5f), 0, 0); b.foR.localRotation = Quaternion.Euler(R(-90f, -5f), 0, 0);
+            var tl = new Vector3(R(-40f, 5f), 0, -R(3f, 25f)); var tr = new Vector3(R(-40f, 5f), 0, R(3f, 25f)); float kl = R(5f, 90f), kr = R(5f, 60f);
+            b.thL.localRotation = Quaternion.Euler(tl); b.thR.localRotation = Quaternion.Euler(tr);
+            b.shnL.localRotation = Quaternion.Euler(kl, 0, 0); b.shnR.localRotation = Quaternion.Euler(kr, 0, 0);
+            b.ftL.localRotation = Quaternion.Euler(R(-30f, 20f), 0, 0); b.ftR.localRotation = Quaternion.Euler(R(-30f, 20f), 0, 0);
+            var me = b.Bake();
+            var go = new GameObject("Corpse3D"); go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(b.root.position, b.root.rotation);
+            go.AddComponent<MeshFilter>().sharedMesh = me; go.AddComponent<OwnMesh>().mesh = me;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = CarModel.Mat; mr.sortingOrder = Order.Corpse; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Object.Destroy(b.root.gameObject);
+            return go;
         }
     }
 

@@ -189,9 +189,11 @@ namespace DeadZone
     // hiasan 3D (model mesh) hanya tampil di kamera 3D miring; di tampilan 2D lama disembunyikan
     public class Only3D : MonoBehaviour
     {
-        Renderer[] rs; bool on = true;
-        void Start() { rs = GetComponentsInChildren<MeshRenderer>(true); Sync(); }
+        Renderer[] rs; Renderer flat; bool on = true, bound;
+        // model 3D tertentu + gambar datar penggantinya (tampil bergantian)
+        public void Bind(Renderer r3, Renderer flat2D) { rs = new[] { r3 }; flat = flat2D; bound = true; on = !View.On; Sync(); }
+        void Start() { if (!bound) rs = GetComponentsInChildren<MeshRenderer>(true); Sync(); }
         void LateUpdate() { if (on != View.On) Sync(); }
-        void Sync() { on = View.On; if (rs != null) foreach (var r in rs) if (r) r.enabled = on; }
+        void Sync() { on = View.On; if (rs != null) foreach (var r in rs) if (r) r.enabled = on; if (flat) flat.enabled = !on; }
     }
 }

@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace DeadZone
 {
     // Mutant Boss (GDD 15): Approach → Telegraph → Attack → Recovery, disela PhaseTransition di 66% dan 33%.
-    public class Boss : MonoBehaviour, IDamageable
+    public partial class Boss : MonoBehaviour, IDamageable
     {
         public static Boss I;
         internal static void ResetStatics() { I = null; glowOf.Clear(); }
@@ -107,6 +107,7 @@ namespace DeadZone
             b.core.color = new Color(0.72f, 1f, 0.32f); b.core.pointLightOuterRadius = 6.5f; b.core.intensity = 0.7f; b.core.falloffIntensity = 0.6f;
             (b.bb = go.AddComponent<Billboard>()).target = b.sr.transform;
             b.legs = AlienLegs.Create(b, b.sr);
+            b.Create3D(); // badan mutan 3D (Boss3D.cs)
             var hb = new GameObject("Hurtbox");
             hb.layer = Layers.Enemy;
             hb.transform.SetParent(go.transform, false);
@@ -277,6 +278,7 @@ namespace DeadZone
         void LateUpdate()
         {
             if (sr && visual) Weight(Time.deltaTime);
+            if (sr && visual) Drive3D(Time.deltaTime);
             if (!glowSr) return;
             glowSr.sprite = sr.sprite && glowOf.TryGetValue(sr.sprite, out var g) ? g : null; glowSr.flipX = sr.flipX;
             bool rage = state == S.Telegraph || state == S.Charging || state == S.Phase || state == S.Casting;
@@ -383,7 +385,7 @@ namespace DeadZone
         Vector2 leapFrom, leapTo;
 
         void At(float time, System.Action a) => cues.Add(new Cue { at = time, run = a });
-        Vector3 Mouth() => sr.transform.TransformPoint(new Vector3(sr.flipX ? -0.6f : 0.6f, 3.25f, 0f)); // letak mulut di frame mengaum
+        Vector3 Mouth() => MouthWorld() ?? sr.transform.TransformPoint(new Vector3(sr.flipX ? -0.6f : 0.6f, 3.25f, 0f)); // letak mulut di frame mengaum
         Vector2 Target() => Player.I ? (Vector2)Player.I.transform.position : rb.position + lockedDir * 5f;
 
         // titik acak di sekitar c yang tidak di dalam tembok
@@ -805,7 +807,7 @@ namespace DeadZone
             foreach (var e in summons) if (e && !e.IsDead) e.Kill(); // [usulan] musuh panggilan ikut mati
             trig?.Release();
             Mission.I.OnBossDied(this);
-            anim.onDone = () => { var c = FX.I.Decal(sr.sprite, visual.position, 0f, Order.Corpse); c.flipX = sr.flipX; };
+            anim.onDone = () => { if (On3) return; var c = FX.I.Decal(sr.sprite, visual.position, 0f, Order.Corpse); c.flipX = sr.flipX; }; // 3D: badan mutan tetap tergeletak
             // hadiah: perbekalan besar untuk bertahan 60 detik menunggu helikopter
             var center = rb.position;
             void Drop(int i, int n, PickupKind k, int amount, WeaponId w = WeaponId.Pistol)
@@ -897,7 +899,7 @@ namespace DeadZone
                 if (dead) { len *= 1f + 0.08f * limp; lift = 0f; }
                 float rad = a * Mathf.Deg2Rad, t0 = Time.time * (dead ? 0f : 2.2f);
                 // pangkal menempel di punggung gambar badan (ikut melompat), tersebar sedikit supaya tidak keluar dari satu titik
-                Vector3 root = body.transform.TransformPoint(new Vector3(side * 0.55f + Mathf.Cos(rad) * 0.45f, Mathf.Lerp(RootH + Mathf.Sin(rad) * 0.35f, 0.9f, limp), 0f));
+                Vector3 root = boss.TentacleRoot(rad) ?? body.transform.TransformPoint(new Vector3(side * 0.55f + Mathf.Cos(rad) * 0.45f, Mathf.Lerp(RootH + Mathf.Sin(rad) * 0.35f, 0.9f, limp), 0f));
                 Vector2 p = pos + new Vector2(side * 0.3f, RootY);
                 for (int k = 0; k < Pts; k++)
                 {

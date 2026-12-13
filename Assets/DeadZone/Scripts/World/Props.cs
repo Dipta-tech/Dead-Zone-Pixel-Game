@@ -306,7 +306,7 @@ namespace DeadZone
     {
         float hp = Balance.BarrelHP;
         bool dead;
-        SpriteRenderer sr;
+        SpriteRenderer sr; MeshFilter m3;
         static Sprite Drum(int i) => Art.Image("v3/city/oildrum" + i, 30f, new Vector2(0.5f, 24f / 128f)) ?? Art.Frame("barrel", i);
 
         public static Barrel Create(Transform parent, Vector2 pos)
@@ -325,6 +325,10 @@ namespace DeadZone
             ds.renderers = new[] { b.sr }; ds.feet = go.transform;
             var c = go.AddComponent<CircleCollider2D>();
             c.radius = 0.42f;
+            // tong 3D sungguhan (Item3D.Barrel); gambar datar hanya cadangan saat bukan kamera 3D
+            var t3 = Item3D.Put(go.transform, "Barrel3D", Item3D.Barrel(false), Order.Prop);
+            t3.rotation = Item3D.Upright(Random.Range(0f, 360f)); t3.localScale = Vector3.one * 1.05f;
+            b.m3 = t3.GetComponent<MeshFilter>(); go.AddComponent<Only3D>().Bind(t3.GetComponent<Renderer>(), b.sr);
             return b;
         }
 
@@ -333,6 +337,7 @@ namespace DeadZone
             if (dead) return;
             hp -= d.amount;
             sr.sprite = Drum(1);
+            if (m3) m3.sharedMesh = Item3D.Barrel(true);
             if (!d.explosion) AudioManager.I.Play("sfx_barrel_hit", 0.6f, 0.1f, transform.position);
             if (hp <= 0)
             {
@@ -557,7 +562,10 @@ namespace DeadZone
                 th.color = new Color(0.2f, 0.2f, 0.22f, 1f);
                 sorted.Add(th); offs.Add(-1);
             }
-            if (gun) GunSpin3D.Attach(go.transform, weapon, sorted.ToArray()); // senjata 3D berputar (mode karakter 3D)
+            // model 3D: senjata berputar melayang; barang lain melayang berputar pelan; peti besar diam di tanah menghadap kamera
+            bool big3 = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
+            if (gun) GunSpin3D.Attach(go.transform, weapon, sorted.ToArray());
+            else GunSpin3D.Attach(go.transform, Item3D.For(kind, weapon, amount), sorted.ToArray(), big3 ? 1.2f : kind == PickupKind.RedKey || kind == PickupKind.BlueKey ? 1.6f : 1.3f, big3 ? 0f : 0.22f, big3 ? 0f : 60f);
             var ds = go.AddComponent<DepthSort>();
             ds.renderers = sorted.ToArray(); ds.offsets = offs.ToArray(); ds.feet = go.transform;
             var glowSr = Art.MakeSprite("glow", go.transform, Art.Frame("glow", 0), Order.Pickup - 1, Art.Additive);
@@ -630,6 +638,7 @@ namespace DeadZone
             hvGlow.color = new Color(1f, 0.1f, 0.06f, 0.55f + 0.35f * pulse);
             hvAura.color = new Color(1f, 0.05f, 0.03f, 0.18f + 0.14f * pulse); hvAura.transform.localScale = Vector3.one * (2.9f + 0.5f * pulse);
             hvRim.color = new Color(1f, 0.15f, 0.08f, 0.35f + 0.4f * pulse + (sweep < 0.08f ? 0.5f : 0f)); // kilatan menyapu tiap ~2 dtk
+            hvRim.enabled = !Body3DKit.On; // siluet gambar datar tidak cocok di atas model 3D
             hvBeam.color = new Color(1f, 0.12f, 0.06f, 0.14f + 0.12f * pulse);
             if (hvLight) hvLight.intensity = 1.2f + 0.9f * pulse;
             for (int i = 0; i < hvSparks.Length; i++)
@@ -739,7 +748,10 @@ namespace DeadZone
             var go = new GameObject("SpawnVent");
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
-            Art.MakeSprite("sprite", go.transform, Art.Frame("vent", 0), Order.Vent);
+            var flat = Art.MakeSprite("sprite", go.transform, Art.Frame("vent", 0), Order.Vent);
+            var t3 = Item3D.Put(go.transform, "Vent3D", Item3D.Vent(), Order.Vent);
+            t3.rotation = Item3D.Upright(-90f);
+            go.AddComponent<Only3D>().Bind(t3.GetComponent<Renderer>(), flat);
             return go.AddComponent<SpawnVent>();
         }
     }
@@ -892,7 +904,7 @@ namespace DeadZone
         float spin;
         Vector2 from, to;
         float t;
-        SpriteRenderer sr, shadow;
+        SpriteRenderer sr, shadow; Transform m3;
         float beep;
 
         public static void Throw(Vector2 from, Vector2 target)
@@ -910,6 +922,7 @@ namespace DeadZone
             g.shadow.color = new Color(0, 0, 0, 0.5f);
             g.shadow.transform.localScale = Vector3.one * 0.3f;
             g.sr = Art.MakeSprite("sprite", go.transform, Art.Frame("grenade", 0), Order.Fx, Art.Unlit);
+            g.m3 = Item3D.Put(go.transform, "Grenade3D", Item3D.Grenade(), Order.Fx); g.m3.localScale = Vector3.one * 1.3f;
             AudioManager.I.Play("sfx_grenade_throw", 0.8f);
         }
 
@@ -923,6 +936,13 @@ namespace DeadZone
             spin -= 720f * Time.deltaTime * (1f - f);
             sr.transform.localPosition = View.Upright * new Vector3(0, 0.16f + (1f - f) * 0.95f + Mathf.Sin(f * Mathf.PI) * 0.9f, 0);
             sr.transform.localRotation = View.Upright * Quaternion.Euler(0, 0, spin);
+            if (m3)
+            {   // granat 3D berputar jungkir balik di udara lalu diam tergeletak
+                bool on = Body3DKit.On; sr.enabled = !on; m3.gameObject.SetActive(on);
+                float h = 0.06f + (1f - f) * 0.95f + Mathf.Sin(f * Mathf.PI) * 0.9f;
+                m3.position = new Vector3(p.x, p.y, -h);
+                m3.rotation = Item3D.Upright(Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg) * Quaternion.Euler(spin * 0.8f, 0, f >= 1f ? 90f : 0f);
+            }
             beep -= Time.deltaTime;
             float left = Balance.GrenadeFuse - t;
             if (beep <= 0)

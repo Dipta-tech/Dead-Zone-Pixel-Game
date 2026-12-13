@@ -616,5 +616,17 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   lintel, gorden, kaca pecah / ditutup papan / menyala hangat, balkon beton berpagar besi dengan pot / jemuran, AC,
   talang air, list lantai, cornice & parapet, papan nama vertikal neon (HOTEL, BANK, BIOSKOP, ...). Satu mesh dengan
   `CarModel.HoleMat` (keyword `DZ_HOLE` di DZCar: lubang tembus pandang di depan pemain seperti fasad lama).
+- **Boss mutan 3D** (`Actors/Boss3D.cs`, `Body3DKit.Mutant`): badan bersendi diperbesar 2,5x, kulit ungu kelabu, inti
+  infeksi hijau menyala di dada, mata oranye, duri tulang di punggung & kepala, cakar panjang, bisul asam bercahaya.
+  Pose diambil dari klip sprite yang tetap berjalan tersembunyi (waktu serangan tidak berubah): jalan berat, mengaum,
+  ancang-ancang & pukulan, angkat dua tangan lalu menghantam tanah, menyeruduk, melompat, kejang lalu ambruk & memantul.
+  Tentakel (AlienLegs) & mulut (ludah asam) menempel di badan 3D.
+- **Barang 3D** (`World/Items3D.cs`): medkit, tas medis besar, rompi armor (+ helm untuk ARMOR MAX), kotak peluru,
+  peti amunisi per senjata (shotgun/sniper/M60 dengan sabuk peluru), granat & peti granat, kartu akses merah/biru,
+  tumpukan uang. Barang kecil melayang berputar, peti besar diam menghadap kamera. Granat yang dilempar berputar 3D.
+- **Tong minyak 3D** (rusuk, label bahaya; penyok & bocor setelah ditembak), **ventilasi lantai 3D**, dan
+  **daun pintu baja 3D** di pintu toko tempat zombie keluar.
+- **Mayat hiasan jalan tol** (`Corpse3DProp`): warga sipil, zombie, dan tentara tewas di dekat kartu akses kini badan 3D
+  dengan pose acak (tidak ikut batas 160 mayat).
 - Mobil, bus, helikopter, truk, kamp militer, turret, gerbang & reruntuhan sudah model 3D sebelumnya.
-- Masih sprite: boss, tokoh cutscene, lobby menu, mayat hiasan (polisi/commander di kartu akses).
+- Masih gambar: tokoh intro cutscene & lobby menu, pintu baja di dinding samping gedung, efek (api, asap, darah).

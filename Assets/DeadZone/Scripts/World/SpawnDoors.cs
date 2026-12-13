@@ -110,6 +110,9 @@ namespace DeadZone
             if (e.Facade)
             {   // fasad condong ke kamera: kusen menempel di gambar toko, engsel di kiri
                 root.rotation = lean; hole.localPosition = new Vector3(0f, 0f, -0.10f); e.leaf.localPosition = new Vector3(-0.38f, 0f, -0.13f); e.bulb.transform.localPosition = new Vector3(0f, 1.78f, -0.16f);
+                // daun pintu baja 3D bertebal (gambar datar hanya cadangan)
+                var l3 = Item3D.Put(e.leaf, "Leaf3D", Item3D.DoorLeaf(), Order.Wall + 4);
+                l3.gameObject.AddComponent<Only3D>().Bind(l3.GetComponent<Renderer>(), e.leaf.GetComponent<SpriteRenderer>());
             }
             else
             {   // dinding samping: lubang rebah di tembok, daunnya terbuka ke arah jalan dan menghadap kamera
