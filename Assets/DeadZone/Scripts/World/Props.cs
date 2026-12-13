@@ -559,7 +559,7 @@ namespace DeadZone
             bool key = kind == PickupKind.RedKey || kind == PickupKind.BlueKey, gren = kind == PickupKind.Grenade && amount < 10;
             bool bigItem = kind == PickupKind.Supply || kind == PickupKind.ArmorMax || (kind == PickupKind.Grenade && amount >= 10);
             if (key) p.sr.transform.localScale = Vector3.one * 1.45f;
-            if (gren) p.sr.transform.localScale = Vector3.one * 1.5f;
+            if (gren) p.sr.transform.localScale = Vector3.one * 1.1f;
             p.sway = gun ? 40f : bigItem ? 14f : key ? 32f : 36f; p.lift = bigItem ? 0.06f : gun ? 0.3f : 0.24f;
             int layers = key ? 6 : gun ? 6 : 5;
             for (int i = 1; i <= layers; i++)

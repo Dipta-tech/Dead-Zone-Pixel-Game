@@ -333,7 +333,7 @@ namespace DeadZone
                         case '+': Pickup.Create(ents, pos, PickupKind.Health, 0, false); break;
                         case 'a': Pickup.Create(ents, pos, PickupKind.Ammo, 0, false); break;
                         case 'v': Pickup.Create(ents, pos, PickupKind.Armor, 0, false); break;
-                        case 'G': Pickup.CreateWeapon(ents, pos, WeaponId.M60, false); break;
+                        case 'G': Pickup.CreateWeapon(ents, pos + new Vector2(0.1f, -0.6f), WeaponId.M60, false); break; // sedikit ke depan, lepas dari peti & rak senjata
                         case 'g': Pickup.CreateWeapon(ents, pos, WeaponId.Scar, false); break;
                         case 'w': Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && At(x + 1, y + 1) == '.' && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
                         case 'q': Enemy.Spawn(Balance.Runner, pos, false); break;

@@ -455,6 +455,7 @@ namespace DeadZone
             }
             tollSub = UIKit.Text(tollRoot, "TIDAK ADA YANG KELUAR HIDUP-HIDUP", 0, 0, 200, 8, UIKit.White, 1, TextAnchor.UpperCenter);
             tollSub.rectTransform.pivot = new Vector2(0.5f, 1f); tollSub.rectTransform.anchoredPosition = new Vector2(100, -96);
+            tollSub.gameObject.SetActive(false); // cukup judul JALAN TOL saja (permintaan)
             tollRoot.gameObject.SetActive(false);
         }
         public void TollTitle()

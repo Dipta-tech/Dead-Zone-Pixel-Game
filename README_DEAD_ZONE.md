@@ -650,3 +650,5 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   bergoyang kiri-kanan di sumbu tegaknya (`Billboard.yaw`) dengan ketebalan sungguhan (5-6 lapisan gelap bertumpuk ke
   belakang, terlihat sebagai sisi tebal saat berputar). Kartu akses (1,45x) dan granat (1,5x) diperbesar dan diberi
   cahaya tipis di belakangnya supaya tidak gepeng & jelas. Peti besar hanya bergoyang sedikit.
+- Granat di tanah diperkecil (1,1x). M60 di pos militer digeser sedikit ke depan dan peti senapan (GunCrate) dipindah ke
+  belakang-kanan supaya tidak menutupi M60. Judul JALAN TOL kini tanpa kalimat di bawahnya.

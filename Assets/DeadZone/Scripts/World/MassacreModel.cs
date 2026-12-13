@@ -97,7 +97,7 @@ namespace DeadZone
             Solid(Put(root, "Campfire", Campfire(), o + ArmyFire), new Vector2(1.2f, 1.0f), Layers.Fence); Fire.Create(root, o + ArmyFire, 0.62f, true, true, 0.10f);
             Put(root, "Log", Log(), o + ArmyFire + new Vector2(-1.8f, -0.2f), 74f); Put(root, "Log", Log(), o + ArmyFire + new Vector2(1.8f, -0.3f), -70f);
             foreach (var q in new[] { new Vector3(41.2f, 18.9f, 0), new Vector3(40.6f, 18.5f, 1), new Vector3(5.6f, 15.4f, 1), new Vector3(15.8f, 16.9f, 0), new Vector3(28.4f, 9.1f, 1) }) Put(root, "Drum", Drum((int)q.z), At(q.x, q.y));
-            Put(root, "GunCrate", GunCrate(), At(31.7f, 14.9f), -8f);
+            Put(root, "GunCrate", GunCrate(), At(32.6f, 16.7f), -8f); // digeser ke belakang-kanan supaya tidak menutupi M60 (u 30,5, v 14,5)
             BuildArmory(root, o); // rak & peti senjata hiasan di sekitar M60 (ArmoryModel.cs)
             Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(41.2f, 22.2f), 1f);
             Put(root, "MilitarySign", Sign("AREA", "MILITER"), At(48.6f, 16.3f), -3f); // papan kayu di luar gerbang, seperti papan kamp survivor
