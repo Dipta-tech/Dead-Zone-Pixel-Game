@@ -652,8 +652,8 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   cahaya tipis di belakangnya supaya tidak gepeng & jelas. Peti besar hanya bergoyang sedikit.
 - Granat di tanah diperkecil (1,1x). M60 di pos militer digeser sedikit ke depan dan peti senapan (GunCrate) dipindah ke
   belakang-kanan supaya tidak menutupi M60. Judul JALAN TOL kini tanpa kalimat di bawahnya.
-- Senter tidak dobel lagi saat berjalan/membidik ke atas atau bawah layar: batang cahaya gambar di senjata hanya tampil
-  saat membidik menyamping (sorot Light2D di tanah sudah menjadi batang cahayanya). Senter di senjata Commander selalu
+- Senter tidak dobel lagi saat berjalan/membidik ke atas atau bawah layar: batang cahaya gambar di senjata hanya memudar
+  saat membidik lurus ke atas/bawah layar (`SoldierRig.BeamSide` dari arah bidik pemain di tanah). Senter di senjata Commander selalu
   menyala; sorotnya hanya diredupkan (55%) saat mengikuti pemain dari dekat, tidak dimatikan.
 - **Baku tembak polisi di JALAN UTAMA** (Mission 1, R4, antara PERSIMPANGAN dan CORRIDOR A; `World/PoliceStandoff.cs`):
   2 mobil polisi miring (sirine menyala) menjadi barikade dengan celah di tengah, 4 polisi berseragam cokelat

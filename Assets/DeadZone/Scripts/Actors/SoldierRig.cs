@@ -181,14 +181,16 @@ namespace DeadZone
         }
 
         // Nyala senter di senjata. on = 0..1 (ikut kedip baterai), reach = panjang batang cahaya yang terlihat (unit, dipotong tembok).
+        public float BeamSide = 1f;
         public void Lamp(float on, float reach)
         {
             bool vis = visible && !dead && on > 0.01f;
             Lamp3D(vis, on);
             lampLens.enabled = lampFlare.enabled = vis;
-            // Batang cahaya gambar hanya untuk bidikan menyamping. Saat membidik ke atas/bawah layar (berjalan ke atas), sorot
-            // Light2D di tanah sudah tampak sebagai batang cahaya; batang gambar yang tegak di bidang tokoh membuatnya dobel.
-            float side = Mathf.Clamp01((Mathf.Abs(Mathf.Cos(motion.pose.gun.a * Mathf.Deg2Rad)) - 0.45f) / 0.4f);
+            // Batang cahaya gambar memudar hanya saat membidik lurus ke atas/bawah layar (BeamSide dari arah bidik di tanah,
+            // diisi Player): di sana sorot Light2D di tanah sudah tampak sebagai batang cahaya, batang gambar membuatnya dobel.
+            // (Dulu memakai sudut senjata di bidang tokoh, yang di kamera miring hampir selalu menukik -> senter hilang.)
+            float side = BeamSide;
             lampBeam.enabled = vis && reach > 0.2f && side > 0.01f;
             if (!vis) return;
             float s = 1f / Mathf.Max(0.1f, motion.Hold.scale);

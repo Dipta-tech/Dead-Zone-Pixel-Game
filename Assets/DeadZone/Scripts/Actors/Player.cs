@@ -296,6 +296,7 @@ namespace DeadZone
                 if (bh) beam = Mathf.Max(0f, bh.distance);
                 if (torchOut < 0.98f) beam *= torchOut * torchOut;
             }
+            rig.BeamSide = Mathf.Clamp01((Mathf.Abs(aimDir.x) - 0.2f) / 0.3f); // bidik lurus ke atas/bawah layar: batang gambar pudar (anti dobel)
             rig.Lamp(on, beam);
             // shader mobil/gerbang (DZCar) menyorot sisi yang menghadap senter, jadi bentuknya terasa pejal
             var dirv = torch.transform.up;
