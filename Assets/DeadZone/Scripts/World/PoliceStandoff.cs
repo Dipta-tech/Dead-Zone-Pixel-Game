@@ -1,0 +1,371 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace DeadZone
+{
+    // Baku tembak polisi di JALAN UTAMA (Mission 1, ruang R4, antara PERSIMPANGAN dan CORRIDOR A): 2 mobil polisi miring
+    // menjadi barikade (celah di tengah untuk lewat), 4 polisi berlindung di baliknya menembaki zombie yang datang dari
+    // timur, dan zombie itu menyerang polisi. Mulai saat pemain mendekat (masih di PERSIMPANGAN). Saat pemain masuk JALAN
+    // UTAMA, zombie besar (tank) menerjang dari utara dan membunuh satu polisi di depan mata pemain; setelah itu polisi
+    // tidak lagi "dilindungi" dan tank terus mengamuk sampai dibunuh. Zombie adegan memburu polisi (Enemy.lured).
+    public class PoliceStandoff : MonoBehaviour
+    {
+        public static PoliceStandoff I;
+        internal static void ResetStatics() { I = null; }
+
+        // posisi relatif terhadap sudut kiri-bawah lantai R4 (u ke timur, v ke utara)
+        static readonly Vector3[] Cars = { new Vector3(23.5f, 21.0f, 25f), new Vector3(23.0f, 14.0f, -25f) }; // z = arah (derajat)
+        static readonly Vector2[] Posts = { new Vector2(19.6f, 21.4f), new Vector2(20.2f, 18.4f), new Vector2(20.0f, 16.2f), new Vector2(19.4f, 13.4f) };
+        static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Rifle, WeaponId.Shotgun, WeaponId.Pistol };
+        static readonly Vector2[] Spawns = { new Vector2(44f, 15.5f), new Vector2(45f, 17.5f), new Vector2(44f, 19.5f), new Vector2(38f, 25.5f), new Vector2(41f, 9f), new Vector2(36f, 28f) };
+        const float StartDist = 42f, StopDist = 10f, BeatDist = 19f, Interval = 2.4f;
+        const int Budget = 22, MaxLured = 5;
+
+        readonly List<Collider2D> cars = new List<Collider2D>();
+        readonly List<Vector2> spawns = new List<Vector2>();
+        readonly List<Cop> cops = new List<Cop>();
+        Vector2 center;
+        bool started, stopped, thanked;
+        public bool Beat { get; private set; } // sebelum adegan tank, polisi hanya menerima sebagian kecil damage
+        int spawned;
+        float spawnT;
+
+        // Dipanggil CityBuilder.PlaceProps sebelum mobil/puing acak: menata mobil, menandai petaknya, mencatat area.
+        internal static void Build(Level lv, Transform parent)
+        {
+            lv.standoff = default;
+            if (lv.data == null || lv.data.id != 1) return;
+            var room = lv.RoomById("R4"); if (room == null) return;
+            Vector2 o = room.interior.min;
+            var go = new GameObject("PoliceStandoff"); go.transform.SetParent(parent, false);
+            var s = I = go.AddComponent<PoliceStandoff>();
+            s.center = o + new Vector2(21.5f, 17.5f);
+            lv.standoff = new Rect(o.x + 14f, o.y + 6f, 16f, 20f);
+            foreach (var q in Cars)
+            {
+                Vector2 pos = o + (Vector2)q; float a = q.z * Mathf.Deg2Rad; var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                var car = CarModel.Create(go.transform, "PoliceCar", CarModel.Police, pos, q.z, false);
+                CityBuilder.PoliceLights(car.transform, pos + fwd * CarModel.BarX, fwd);
+                var c = car.GetComponent<Collider2D>(); if (c) s.cars.Add(c);
+                Mark(lv, pos, fwd, CarModel.Size(CarModel.Police));
+            }
+            foreach (var p in Spawns) s.spawns.Add(o + p);
+            for (int i = 0; i < Posts.Length; i++)
+            {
+                var c = Cop.Create(go.transform, o + Posts[i], SoldierLook.Police, Guns[i], Cop.Role.Police, "Police " + i);
+                c.Shield = 0.3f; s.cops.Add(c);
+            }
+        }
+
+        // petak di bawah mobil miring menjadi 'c' (padat), sama seperti mobil acak
+        static void Mark(Level lv, Vector2 pos, Vector2 fwd, Vector3 size)
+        {
+            var side = new Vector2(-fwd.y, fwd.x); float hl = size.x * 0.5f - 0.2f, hw = size.y * 0.5f - 0.2f;
+            for (int x = Mathf.FloorToInt(pos.x - 3f); x <= Mathf.CeilToInt(pos.x + 3f); x++)
+                for (int y = Mathf.FloorToInt(pos.y - 3f); y <= Mathf.CeilToInt(pos.y + 3f); y++)
+                {
+                    var d = new Vector2(x + 0.5f, y + 0.5f) - pos;
+                    if (Mathf.Abs(Vector2.Dot(d, fwd)) > hl || Mathf.Abs(Vector2.Dot(d, side)) > hw) continue;
+                    if (x >= 0 && y >= 0 && x < lv.W && y < lv.H && lv.grid[x, y] == '.') lv.grid[x, y] = 'c';
+                }
+        }
+
+        // mobil barikade tidak menghalangi pandangan & peluru polisi (menembak dari atas kap)
+        public bool IsCar(Collider2D c) => cars.Contains(c);
+        int AliveCops { get { int n = 0; foreach (var c in cops) if (c && c.Alive) n++; return n; } }
+
+        void Update()
+        {
+            var pl = Player.I;
+            if (!pl || Game.I == null || Game.I.State != GameState.Playing) return;
+            float d = Vector2.Distance(pl.transform.position, center);
+            if (!started) { if (d > StartDist) return; started = true; spawnT = 0f; for (int i = 0; i < 3; i++) Spawn(i == 0 ? Balance.Runner : Balance.Walker, true); }
+            if (!Beat && d < BeatDist && !pl.Dead) TankBeat(pl);
+            if (!stopped && (d < StopDist || spawned >= Budget || AliveCops == 0)) stopped = true;
+            if (!stopped)
+            {
+                spawnT -= Time.deltaTime;
+                if (spawnT <= 0f && Lured() < MaxLured) { spawnT = Interval * Random.Range(0.8f, 1.25f); Spawn(Random.value < 0.2f ? Balance.Runner : Balance.Walker, false); }
+            }
+            else if (!thanked && Beat && Lured() == 0 && AliveCops > 0 && d < 12f)
+            {
+                thanked = true;
+                HUD.I?.Toast("POLISI: \"TERIMA KASIH... KAMI KEHILANGAN TEMAN. JALAN KE TIMUR SUDAH AMAN.\"", UIKit.Green);
+            }
+        }
+
+        // Zombie besar menerjang dari utara barikade, langsung menghantam polisi paling utara (sudah terluka) sampai tewas.
+        void TankBeat(Player pl)
+        {
+            Beat = true;
+            Cop victim = null;
+            foreach (var c in cops) if (c && c.Alive && (victim == null || c.Pos.y > victim.Pos.y)) victim = c;
+            foreach (var c in cops) if (c) c.Shield = 1f;
+            if (!victim) return;
+            victim.Doom(26f);
+            Enemy tank = null;
+            foreach (var off in new[] { new Vector2(-0.6f, 4.2f), new Vector2(1.2f, 4.0f), new Vector2(-2f, 3.6f), new Vector2(0.4f, 5.4f) })
+            {
+                var p = victim.Pos + off; var cell = Level.Cell(p);
+                if (Level.I.At(cell.x, cell.y) != '.' || Physics2D.OverlapCircle(p, 0.8f, Layers.MoveMask)) continue;
+                tank = Enemy.Spawn(Balance.Tank, p, true); break;
+            }
+            if (!tank) tank = Enemy.Spawn(Balance.Tank, victim.Pos + new Vector2(0f, 4.5f), true);
+            if (tank) { tank.lured = true; tank.lureCop = victim; tank.Frenzy(1.7f); spawned++; }
+            // dua runner ikut menyerbu sisi selatan
+            for (int i = 0; i < 2; i++) Spawn(Balance.Runner, true);
+            AudioManager.I?.Play("sfx_tank_roar", 1f, 0.03f, victim.Pos);
+            CameraRig.I?.Shake(0.18f, 0.5f);
+            HUD.I?.Toast("POLISI: \"AWAS! ZOMBIE BESAR! TAHAN DIA!\"", UIKit.Amber);
+        }
+
+        public void OnCopDown(Cop c)
+        {
+            if (!Beat) return;
+            HUD.I?.Toast(AliveCops > 0 ? "POLISI: \"AAARGH...!\"  -  \"DIA GUGUR! TEMBAK TERUS!\"" : "POLISI: \"AAARGH...!\"", UIKit.Red);
+        }
+
+        int Lured() { int n = 0; foreach (var e in Enemy.Alive) if (e.lured && e.Active && ((Vector2)e.transform.position - center).sqrMagnitude < 30f * 30f) n++; return n; }
+
+        void Spawn(EnemyDef def, bool near)
+        {
+            for (int t = 0; t < 8; t++)
+            {
+                var p = spawns[Random.Range(0, spawns.Count)] + Random.insideUnitCircle * 1.2f;
+                if (near) p = Vector2.Lerp(p, center, 0.45f);
+                var c = Level.Cell(p);
+                if (Level.I == null || Level.I.At(c.x, c.y) != '.') continue;
+                var e = Enemy.Spawn(def, p, true);
+                if (!e) return;
+                e.lured = true; spawned++;
+                return;
+            }
+        }
+    }
+
+    // Penembak NPC (polisi barikade, prajurit gerbang & penjaga pos militer): membidik & menembak zombie terdekat dalam
+    // jangkauan; prajurit penjaga berpatroli bolak-balik / berjaga sambil menyapu senter, menyapa pemain yang lewat.
+    // Polisi bisa gugur; prajurit tidak (hanya tersentak saat dipukul).
+    public class Cop : MonoBehaviour
+    {
+        public enum Role { Police, Gate, Guard }
+        public static readonly List<Cop> All = new List<Cop>();
+        internal static void ResetStatics() { All.Clear(); hitBuf.Clear(); nextTalk = 0f; }
+        public const float Radius = 0.32f;
+
+        static float Dmg(WeaponId w) => w == WeaponId.Shotgun ? 6f : w == WeaponId.Pistol ? 11f : w == WeaponId.Scar ? 10f : 8f;
+        static float Rate(WeaponId w) => w == WeaponId.Shotgun ? 0.9f : w == WeaponId.Pistol ? 2.2f : w == WeaponId.Scar ? 6.5f : 5.5f;
+        static float Range(WeaponId w) => w == WeaponId.Shotgun ? 8f : w == WeaponId.Pistol ? 12f : 15f;
+        static float Spread(WeaponId w) => w == WeaponId.Shotgun ? 22f : w == WeaponId.Pistol ? 4f : 4.5f;
+        static int Pellets(WeaponId w) => w == WeaponId.Shotgun ? 6 : 1;
+        static int Mag(WeaponId w) => w == WeaponId.Shotgun ? 6 : w == WeaponId.Pistol ? 12 : 30;
+        static float Reload(WeaponId w) => w == WeaponId.Shotgun ? 2.6f : w == WeaponId.Pistol ? 1.4f : 2.2f;
+        const float Feet = -0.45f;
+        static readonly List<RaycastHit2D> hitBuf = new List<RaycastHit2D>();
+        static float nextTalk;
+        static readonly string[] GuardLines = { "TENTARA: \"COMMANDER GAZZ ADA DI GERBANG DEPAN.\"", "TENTARA: \"JAGA WARGA SIPIL, KITA TAHAN GARIS INI!\"", "TENTARA: \"AMUNISI ADA DI DEPAN TRUK, AMBIL SECUKUPNYA.\"", "TENTARA: \"SELAMAT DATANG DI POS. TETAP WASPADA!\"" };
+
+        public Role role;
+        public bool Alive => hp > 0f;
+        public Vector2 Pos => transform.position;
+        public float Shield = 1f; // pengali damage yang diterima
+        WeaponId gun;
+        int shots, line;
+        float hp = 110f, cd, scanT, reloadT, aimedT, sway, waveV, greetT, pauseT;
+        Vector2 aimDir = Vector2.right, aimPoint, post, patrolA, patrolB, watch = Vector2.right;
+        bool patrol, toB = true, greeted;
+        Enemy target;
+        SoldierRig rig;
+        Light2D torch;
+        Collider2D col;
+
+        public static Cop Create(Transform parent, Vector2 pos, SoldierLook look, WeaponId gun, Role role, string name)
+        {
+            var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.position = pos;
+            go.layer = Layers.Player;
+            var c = go.AddComponent<Cop>(); c.gun = gun; c.role = role; c.post = pos; c.cd = Random.value; c.sway = Random.value * 10f; c.line = All.Count;
+            var rb = go.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
+            var cc = go.AddComponent<CircleCollider2D>(); cc.radius = Radius; c.col = cc;
+            var sh = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            sh.color = new Color(0, 0, 0, 0.55f); sh.transform.localPosition = new Vector3(0, Feet, 0); sh.transform.localScale = new Vector3(0.7f, 0.32f, 1f);
+            var vis = new GameObject("Visual").transform; vis.SetParent(go.transform, false); vis.localPosition = new Vector3(0, Feet, 0);
+            c.rig = SoldierRig.Create(vis, look, gun); c.rig.Enable3D();
+            var t = c.torch = LightKit.Make("NpcTorch", go.transform, Light2D.LightType.Point);
+            t.pointLightOuterRadius = 6f; t.pointLightInnerRadius = 0.5f; t.pointLightOuterAngle = 58f; t.pointLightInnerAngle = 18f;
+            t.color = new Color(1f, 0.95f, 0.82f); t.falloffIntensity = 0.65f; t.intensity = role == Role.Police ? 0.75f : 0.6f;
+            All.Add(c);
+            return c;
+        }
+
+        // arah awasan saat tidak ada sasaran; patroli bolak-balik antara a dan b (berhenti sebentar di ujung, menengok)
+        public void Watch(Vector2 dir) { watch = dir.normalized; aimDir = watch; }
+        public void Patrol(Vector2 a, Vector2 b) { patrol = true; patrolA = a; patrolB = b; post = a; transform.position = a; }
+
+        public void Doom(float hpLeft) { hp = Mathf.Min(hp, hpLeft); Shield = 1f; }
+
+        public void Hit(float dmg, Vector2 from)
+        {
+            if (!Alive) return;
+            rig.Flash();
+            FX.I?.BloodHit(Pos, (Pos - from).normalized);
+            if (role != Role.Police) return; // prajurit pos: berlapis rompi & tidak gugur
+            hp -= dmg * Shield;
+            if (hp > 0f) return;
+            rig.Die(); col.enabled = false; torch.enabled = false; target = null;
+            FX.I?.BloodSplat(Pos, true); FX.I?.BloodSplat(Pos + Random.insideUnitCircle * 0.6f, true);
+            AudioManager.I?.Play("sfx_gore_splat", 0.8f, 0.1f, Pos);
+            CameraRig.I?.Shake(0.1f, 0.25f);
+            PoliceStandoff.I?.OnCopDown(this);
+        }
+
+        bool ignoredPlayer;
+        void Update()
+        {
+            if (!Alive || Game.I == null) return;
+            float dt = Time.deltaTime;
+            if (!ignoredPlayer && Player.I) { ignoredPlayer = true; foreach (var pc in Player.I.GetComponents<Collider2D>()) Physics2D.IgnoreCollision(col, pc); }
+            if (Game.I.State != GameState.Playing) { Pose(dt, Vector2.zero, false); return; }
+            scanT -= dt;
+            if (scanT <= 0f) { scanT = 0.15f; Acquire(); }
+            if (target && !target.Active) target = null;
+            cd -= dt; reloadT -= dt;
+            Vector2 vel = Vector2.zero;
+            var pl = Player.I;
+            if (target)
+            {
+                Vector2 tp = (Vector2)target.transform.position + new Vector2(0f, 0.3f);
+                var d = tp - rig.GunPivot; if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
+                aimPoint = tp; aimedT += dt; waveV = 0f;
+                if (cd <= 0f && reloadT <= 0f && aimedT > 0.2f)
+                {
+                    Fire(); cd = 1f / Rate(gun) * Random.Range(0.85f, 1.3f);
+                    if (++shots >= Mag(gun)) { shots = 0; reloadT = Reload(gun); AudioManager.I?.Play("sfx_reload_" + Balance.Weapons[(int)gun].key, 0.35f, 0.05f, Pos); }
+                }
+            }
+            else
+            {
+                aimedT = 0f; sway += dt;
+                bool near = pl && !pl.Dead && role == Role.Guard && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 4.5f * 4.5f;
+                if (near && !greeted)
+                {   // menyapa pemain: menoleh, melambai, satu kalimat (bergiliran, tidak beruntun)
+                    greeted = true; greetT = 1.6f;
+                    if (Time.time > nextTalk) { nextTalk = Time.time + 7f; HUD.I?.Toast(GuardLines[line % GuardLines.Length], UIKit.Amber); }
+                }
+                if (!near && pl && ((Vector2)pl.transform.position - Pos).sqrMagnitude > 9f * 9f) greeted = false;
+                if (greetT > 0f)
+                {
+                    greetT -= dt; waveV = Mathf.MoveTowards(waveV, 1f, dt * 4f);
+                    var tp = (Vector2)pl.transform.position; aimDir = (tp - Pos).normalized; aimPoint = tp;
+                }
+                else
+                {
+                    waveV = Mathf.MoveTowards(waveV, 0f, dt * 4f);
+                    if (patrol) vel = PatrolStep(dt);
+                    if (vel == Vector2.zero)
+                    {   // berjaga: menyapu senter kiri-kanan di sekitar arah awasan, sesekali menengok ke belakang
+                        float baseA = Mathf.Atan2(watch.y, watch.x);
+                        float a = baseA + Mathf.Sin(sway * 0.6f) * 32f * Mathf.Deg2Rad + (Mathf.Repeat(sway + line * 3f, 13f) > 11.5f ? Mathf.PI : 0f);
+                        aimDir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    }
+                    else aimDir = vel.normalized;
+                    aimPoint = Pos + aimDir * 6f;
+                }
+            }
+            if (!patrol || target) transform.position = post;
+            Pose(dt, vel, target);
+        }
+
+        // jalan pelan ke ujung patroli, berhenti 2-4 dtk sambil mengawasi, lalu kembali; halangan = putar balik
+        Vector2 PatrolStep(float dt)
+        {
+            if (pauseT > 0f) { pauseT -= dt; return Vector2.zero; }
+            Vector2 to = (toB ? patrolB : patrolA) - Pos; float len = to.magnitude;
+            if (len < 0.15f) { toB = !toB; pauseT = Random.Range(2f, 4f); watch = Random.value < 0.5f ? Vector2.right : new Vector2(toB ? -1f : 1f, 0.3f); return Vector2.zero; }
+            var dir = to / len; float v = 1.5f;
+            var next = Pos + dir * Mathf.Min(len, v * dt);
+            if (Physics2D.OverlapCircle(next + dir * 0.2f, 0.22f, Layers.MoveMask)) { toB = !toB; pauseT = 1f; return Vector2.zero; }
+            transform.position = next; post = next;
+            return dir * v;
+        }
+
+        void Pose(float dt, Vector2 vel, bool aiming)
+        {
+            if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
+            rig.motion.aiming = aiming;
+            rig.Tick(dt, aimPoint, vel, reloadT > 0f ? 1f - reloadT / Reload(gun) : -1f, waveV);
+            if (!torch) return;
+            torch.transform.position = rig.LampPoint;
+            float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f;
+            torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
+            rig.Lamp(0.7f, 1.2f);
+        }
+
+        // garis pandang: hanya tembok yang menghalangi (mobil barikade dilewati)
+        static readonly RaycastHit2D[] los = new RaycastHit2D[8];
+        static bool Clear(Vector2 a, Vector2 b)
+        {
+            var d = b - a; float len = d.magnitude; if (len < 0.01f) return true;
+            int n = Physics2D.RaycastNonAlloc(a, d / len, los, len, Layers.WallMask);
+            for (int i = 0; i < n; i++) if (!(PoliceStandoff.I && PoliceStandoff.I.IsCar(los[i].collider))) return false;
+            return true;
+        }
+
+        void Acquire()
+        {
+            float best = Range(gun); Enemy bt = null; Vector2 p = Pos;
+            foreach (var e in Enemy.Alive)
+            {
+                if (!e.Active) continue;
+                float d = Vector2.Distance(e.transform.position, p);
+                if (d >= best || !Clear(p, e.transform.position)) continue;
+                best = d; bt = e;
+            }
+            if (bt != target) aimedT = 0f;
+            target = bt;
+        }
+
+        // polisi/prajurit hidup terdekat dalam jarak maks (sasaran zombie adegan)
+        public static Cop Nearest(Vector2 pos, float max)
+        {
+            Cop best = null; float bd = max * max;
+            foreach (var c in All) { if (!c || !c.Alive) continue; float d = (c.Pos - pos).sqrMagnitude; if (d < bd) { bd = d; best = c; } }
+            return best;
+        }
+
+        void Fire()
+        {
+            var w = Balance.Weapons[(int)gun];
+            rig.motion.Raise(); Pose(0f, Vector2.zero, true);
+            Vector2 tip = rig.Muzzle, pos = Pos;
+            float baseAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg, sp = Spread(gun), rg = Range(gun);
+            var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
+            int n = Pellets(gun);
+            for (int k = 0; k < n; k++)
+            {
+                float a = n > 1 ? baseAng + Mathf.Lerp(-sp / 2f, sp / 2f, k / (float)(n - 1)) + Random.Range(-2f, 2f) : baseAng + Random.Range(-sp, sp);
+                var dir = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
+                hitBuf.Clear();
+                Physics2D.Raycast(tip, dir, filter, hitBuf, rg);
+                hitBuf.Sort((x, y) => x.distance.CompareTo(y.distance));
+                Vector2 end = tip + dir * rg;
+                foreach (var hit in hitBuf)
+                {
+                    if (PoliceStandoff.I && PoliceStandoff.I.IsCar(hit.collider)) continue;
+                    var dmg = hit.collider.GetComponentInParent<IDamageable>();
+                    if (dmg is Player) continue;
+                    if (dmg is Enemy || dmg is Boss) { dmg.TakeDamage(new DamageInfo { amount = Dmg(gun), from = pos, dir = dir, knock = w.knock }); end = hit.point; break; }
+                    if (hit.collider.isTrigger) continue;
+                    end = hit.point; FX.I.Dust(hit.point - dir * 0.05f); break;
+                }
+                FX.I.Line(tip, end, w.tracer, n > 1 ? 0.6f / 16f : 1f / 16f, n > 1 ? 0.05f : 0.06f);
+            }
+            rig.Shoot();
+            if (gun != WeaponId.Shotgun) FX.I.EjectShell(rig.Ejector, aimDir, w.shellKind);
+            FX.I.LightFlash(tip, new Color(1f, 0.85f, 0.5f), 2.4f, 1.1f, w.lightTime);
+            AudioManager.I.Play(AudioManager.I.Clip("sfx_" + w.key + "_fire") ? "sfx_" + w.key + "_fire" : "sfx_" + w.Fx + "_fire", 0.45f, 0.08f, tip);
+        }
+
+        void OnDestroy() { All.Remove(this); }
+    }
+}

@@ -147,6 +147,7 @@ namespace DeadZone
             }
 
             BuildTowers(root, o); // menara senapan mesin mengapit gerbang (GunTower.cs)
+            BuildCrowd(lv, root, o); // warga sipil & prajurit pos (CampCrowd.cs)
 
             // ---- ladang pembantaian
             WreckHeli(root, o, rnd);

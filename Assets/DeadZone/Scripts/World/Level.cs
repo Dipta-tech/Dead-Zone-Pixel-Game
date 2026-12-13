@@ -50,6 +50,7 @@ namespace DeadZone
         public Player player;
         public Vector2 start;
         public Light2D globalLight;
+        public Rect standoff; // baku tembak polisi di JALAN UTAMA (PoliceStandoff.cs); lebar 0 = tidak ada
         public Rect camp; // kamp survivor (petak 'f'); lebar 0 = tidak ada
         public Rect massacre; // zona pembantaian
         public bool Apocalypse; // serbuan kiamat sedang berjalan (TollRush) (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
@@ -335,7 +336,8 @@ namespace DeadZone
                         case 'v': Pickup.Create(ents, pos, PickupKind.Armor, 0, false); break;
                         case 'G': Pickup.CreateWeapon(ents, pos + new Vector2(0.1f, -0.6f), WeaponId.M60, false); break; // sedikit ke depan, lepas dari peti & rak senjata
                         case 'g': Pickup.CreateWeapon(ents, pos, WeaponId.Scar, false); break;
-                        case 'w': Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && At(x + 1, y + 1) == '.' && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
+                        case 'w': if (standoff.width > 1f && standoff.Contains(pos)) break; // area barikade polisi diisi zombie adegannya sendiri
+                            Enemy.Spawn(Balance.Walker, pos, false); if (Balance.MapScale > 1 && At(x + 1, y + 1) == '.' && UnityEngine.Random.value < 0.6f) Enemy.Spawn(Balance.Walker, Center(x + 1, y + 1), false); break;
                         case 'q': Enemy.Spawn(Balance.Runner, pos, false); break;
                         case 'T': Enemy.Spawn(Balance.Tank, pos, false); break;
                         case 'M': bossPos = pos; break;

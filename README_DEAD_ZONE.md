@@ -652,3 +652,23 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
   cahaya tipis di belakangnya supaya tidak gepeng & jelas. Peti besar hanya bergoyang sedikit.
 - Granat di tanah diperkecil (1,1x). M60 di pos militer digeser sedikit ke depan dan peti senapan (GunCrate) dipindah ke
   belakang-kanan supaya tidak menutupi M60. Judul JALAN TOL kini tanpa kalimat di bawahnya.
+- Senter tidak dobel lagi saat berjalan/membidik ke atas atau bawah layar: batang cahaya gambar di senjata hanya tampil
+  saat membidik menyamping (sorot Light2D di tanah sudah menjadi batang cahayanya). Senter di senjata Commander selalu
+  menyala; sorotnya hanya diredupkan (55%) saat mengikuti pemain dari dekat, tidak dimatikan.
+- **Baku tembak polisi di JALAN UTAMA** (Mission 1, R4, antara PERSIMPANGAN dan CORRIDOR A; `World/PoliceStandoff.cs`):
+  2 mobil polisi miring (sirine menyala) menjadi barikade dengan celah di tengah, 4 polisi berseragam cokelat
+  (pistol, AR, shotgun, pistol; `SoldierLook.Police`, gambar `v3/rig/police_*` dari `Tools/art/make_cutscene.ps1 -only police`)
+  menembaki zombie yang datang dari timur. Zombie adegan (`Enemy.lured`) memburu & menyerang polisi terdekat; bila pemain
+  dalam 6 unit, mereka beralih ke pemain. Dimulai saat pemain mendekat (<= 42 unit), zombie baru berhenti didatangkan saat
+  pemain sampai di barikade (maks 22 zombie, 5 sekaligus). Polisi bisa gugur. Setelah aman: "TERIMA KASIH!".
+- **Adegan polisi lebih dramatis**: sebelum pemain tiba, polisi hanya menerima 30% damage (bertahan). Saat pemain
+  masuk JALAN UTAMA (<= 19 unit dari barikade) zombie besar (tank, kalap 1,7x) menerjang dari utara dan langsung
+  menghantam polisi paling utara sampai tewas di depan pemain, 2 runner ikut menyerbu; setelah itu polisi menerima damage
+  penuh dan tank terus mengamuk sampai dibunuh (`Enemy.lureCop`).
+- **Pos militer berpenghuni** (`World/CampCrowd.cs`, dipasang dari `MassacreModel.BuildMassacre`):
+  - 8 warga sipil berbeda pakaian & rambut (`v3/rig/civ_0..7_*`, `make_cutscene.ps1 -only civ`): 2 menghangatkan tangan
+    di api unggun, 2 mengobrol bergantian bergerak tangan, 2 mengobrol di depan tenda, 2 mondar-mandir cemas sambil
+    menengok ke gerbang. Menoleh & melambai menyapa pemain (satu kalimat), lari panik bila zombie aktif mendekat.
+  - 2 prajurit di depan gerbang dekat menara menembaki zombie yang terus berdatangan dari jalan tol (maks 3 sekaligus,
+    berhenti saat serbuan kiamat dimulai). 4 penjaga di tengah: 2 berpatroli bolak-balik, 2 berjaga menyapu senter;
+    menyapa pemain dan ikut menembak bila zombie dalam jangkauan. Prajurit tidak bisa gugur.

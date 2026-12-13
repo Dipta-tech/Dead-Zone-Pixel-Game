@@ -235,11 +235,12 @@ namespace DeadZone
             torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
             var hit = Physics2D.Raycast(rb.position, torch.transform.up, 6.5f, Layers.WallMask);
             torchOut = Mathf.MoveTowards(torchOut, hit ? Mathf.Max(1.2f, hit.distance + 0.6f) : 6.5f, dt * 18f);
-            // ikut pemain & dekat dengannya: senter Commander padam supaya sorotnya tidak dobel dengan senter pemain
+            // ikut pemain & dekat dengannya: sorot Commander diredupkan (tidak dimatikan) supaya tidak terlalu silau bertumpuk
+            // dengan senter pemain; lampu di senjatanya tetap menyala
             var pl = Player.I; bool near = following && pl && !pl.Dead && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 9f * 9f;
-            torchK = Mathf.MoveTowards(torchK, near ? 0f : 1f, dt * 2.5f);
-            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = torchK > 0.01f;
-            rig.Lamp(0.35f * torchK, Mathf.Min(1.3f, torchOut * 0.3f) * torchK);
+            torchK = Mathf.MoveTowards(torchK, near ? 0.55f : 1f, dt * 2.5f);
+            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = true;
+            rig.Lamp(0.75f, Mathf.Min(1.6f, torchOut * 0.3f));
         }
 
         void FixedUpdate()

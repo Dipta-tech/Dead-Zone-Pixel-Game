@@ -186,14 +186,17 @@ namespace DeadZone
             bool vis = visible && !dead && on > 0.01f;
             Lamp3D(vis, on);
             lampLens.enabled = lampFlare.enabled = vis;
-            lampBeam.enabled = vis && reach > 0.2f;
+            // Batang cahaya gambar hanya untuk bidikan menyamping. Saat membidik ke atas/bawah layar (berjalan ke atas), sorot
+            // Light2D di tanah sudah tampak sebagai batang cahaya; batang gambar yang tegak di bidang tokoh membuatnya dobel.
+            float side = Mathf.Clamp01((Mathf.Abs(Mathf.Cos(motion.pose.gun.a * Mathf.Deg2Rad)) - 0.45f) / 0.4f);
+            lampBeam.enabled = vis && reach > 0.2f && side > 0.01f;
             if (!vis) return;
             float s = 1f / Mathf.Max(0.1f, motion.Hold.scale);
             // silau paling kuat saat senjata mengarah ke kamera (ke bawah layar)
             float toCam = Mathf.Clamp01(0.5f - 0.5f * Mathf.Sin(motion.pose.gun.a * Mathf.Deg2Rad));
             lampLens.transform.localScale = new Vector3(0.34f, 0.48f, 1f) * s; lampLens.color = new Color(1f, 0.98f, 0.9f, on);
             lampFlare.transform.localScale = Vector3.one * (0.9f + 1.1f * toCam) * s; lampFlare.color = new Color(1f, 0.93f, 0.78f, on * (0.35f + 0.35f * toCam));
-            lampBeam.transform.localScale = new Vector3(reach, Mathf.Lerp(0.8f, 1f, reach / 3.4f) * 2.6f, 1f) * s; lampBeam.color = new Color(1f, 0.94f, 0.8f, on * 0.3f);
+            lampBeam.transform.localScale = new Vector3(reach, Mathf.Lerp(0.8f, 1f, reach / 3.4f) * 2.6f, 1f) * s; lampBeam.color = new Color(1f, 0.94f, 0.8f, on * 0.3f * side);
         }
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }

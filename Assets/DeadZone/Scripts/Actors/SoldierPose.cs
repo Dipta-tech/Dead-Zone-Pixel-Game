@@ -14,6 +14,11 @@ namespace DeadZone
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // cutscene pembuka: pemain berkemeja putih, dasi & celana hitam (Tools/art/make_cutscene.ps1 -only rig)
+        public static readonly SoldierLook[] Soldiers = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3") }; // prajurit pos militer (CampCrowd)
+        // warga sipil pos militer: rangka pemain dengan pakaian berbeda-beda (Tools/art/CutProps.cs ExecRig.Civilians)
+        public static readonly SoldierLook[] Civilians = Civ(8);
+        static SoldierLook[] Civ(int n) { var a = new SoldierLook[n]; for (int i = 0; i < n; i++) a[i] = new SoldierLook { name = "civ_" + i, w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f }; return a; }
+        public static readonly SoldierLook Police = new SoldierLook { name = "police", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f }; // seragam cokelat (Tools/art/CutProps.cs ExecRig.Police)
         public static readonly SoldierLook Exec = new SoldierLook { name = "exec", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // 0 RAKA (pistol), 1 DIMAS (shotgun), 2 YOGA (rifle), 3 BAYU (sniper), 4 COMMANDER GAZZ (M60, Tools/art/make_rambo.ps1)
         public static readonly SoldierLook[] Survivors = { Green("surv_0"), Tan("surv_1"), Green("surv_2"), Tan("surv_3"), Tan("surv_4") };

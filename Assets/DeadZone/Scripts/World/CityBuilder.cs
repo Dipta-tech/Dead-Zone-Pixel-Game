@@ -359,6 +359,7 @@ namespace DeadZone
                     bool fp = i >= x && i < x + w && j >= y && j < y + h;
                     if (fp && !allowSide && side[i, j]) return false;
                 }
+            if (lv.standoff.width > 1f && x < lv.standoff.xMax && x + w > lv.standoff.xMin && y < lv.standoff.yMax && y + h > lv.standoff.yMin) return false; // barikade polisi
             if (lv.camp.width > 1f && x < lv.camp.xMax + 1 && x + w > lv.camp.xMin - 1 && y < lv.camp.yMax && y + h > lv.camp.yMin - 3) return false; // kamp survivor & jalan masuknya
             if (lv.massacre.width > 1f && x < lv.massacre.xMin + 84f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
             if (lv.field.width > 1f && x < lv.field.xMax && x + w > lv.field.xMin && y < lv.field.yMax && y + h > lv.field.yMin) return false; // lapangan rumput helipad
@@ -421,6 +422,7 @@ namespace DeadZone
                     if (c == 'P') start = new Vector2Int(x, y);
                     if (IsDoor(c)) for (int d = -2; d <= 2; d++) { special.Add(new Vector2Int(x + d, y)); special.Add(new Vector2Int(x, y + d)); }
                 }
+            PoliceStandoff.Build(lv, root); // barikade polisi JALAN UTAMA (sebelum mobil acak, petaknya sudah terisi)
             int reach = BFS(start);
             var rnd = new System.Random(lv.data.id * 104729 + Environment.TickCount);
             var rooms = new List<Room>(lv.rooms);

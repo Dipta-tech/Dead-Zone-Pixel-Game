@@ -59,6 +59,8 @@ public static class ExecRig
     }
 
     // mode: "shirt" (kemeja putih), "pants" (hitam), "collar" (kerah putih di bawah dagu), "glove" (sarung tangan -> kulit)
+    // warna pakaian warga sipil (mode civshirt / civpants / civcollar / civhair); Plaid = kemeja kotak-kotak
+    static int[] CivShirt = { 200, 200, 200 }, CivPants = { 50, 50, 56 }, CivHair = null; static bool Plaid;
     static void Recolor(string src, string dst, string mode, int collarY, bool tie)
     {
         var bmp = new Bitmap(src); var b = new Bitmap(bmp.Width, bmp.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -70,7 +72,8 @@ public static class ExecRig
         {
             int c = p[i]; if (Ar(c) < 20) continue;
             bool sk = Skin(c); int y = i / w;
-            if (mode == "collar") cloth[i] = !sk && y >= collarY && Lum(c) < 150;
+            if (mode == "collar" || mode == "polcollar" || mode == "civcollar") cloth[i] = !sk && y >= collarY && Lum(c) < 150;
+            else if (mode == "civhair") cloth[i] = !sk && y < collarY && Lum(c) < 120;
             else if (mode == "glove") cloth[i] = !sk;
             else cloth[i] = !sk;
         }
@@ -86,7 +89,33 @@ public static class ExecRig
             double k = 0.88 + (sm[i] - mean) / 190.0 + local / 900.0;
             double edge = ed[i] <= 1 ? 0.45 : ed[i] == 2 ? 0.72 : 1.0; // garis tepi tetap gelap: siluet terbaca
             int r, gg, bl;
-            if (mode == "shirt" || mode == "collar")
+            if (mode == "civshirt" || mode == "civcollar")
+            {
+                k = Math.Max(0.4, Math.Min(1.1, k)) * edge;
+                if (Plaid) { int x = i % w, yy = i / w; bool a1 = (x / 9) % 2 == 0, b1 = (yy / 9) % 2 == 0; k *= a1 && b1 ? 0.62 : a1 || b1 ? 0.82 : 1.0; }
+                r = (int)(CivShirt[0] * k); gg = (int)(CivShirt[1] * k); bl = (int)(CivShirt[2] * k);
+            }
+            else if (mode == "civpants")
+            {
+                k = Math.Max(0.55, Math.Min(1.4, 0.92 + (sm[i] - mean) / 100.0 + local / 420.0)) * (edge < 1 ? 0.7 : 1);
+                r = (int)(CivPants[0] * k); gg = (int)(CivPants[1] * k); bl = (int)(CivPants[2] * k);
+            }
+            else if (mode == "civhair")
+            {   // rambut (& janggut) diwarnai ulang, terang-gelapnya dipertahankan
+                double l = Math.Max(0.35, Math.Min(1.5, Lum(c) / 60.0));
+                r = (int)(CivHair[0] * l); gg = (int)(CivHair[1] * l); bl = (int)(CivHair[2] * l);
+            }
+            else if (mode == "polshirt" || mode == "polcollar")
+            {   // seragam dinas polisi: kemeja cokelat muda
+                k = Math.Max(0.4, Math.Min(1.12, k)) * edge;
+                r = (int)(168 * k); gg = (int)(124 * k); bl = (int)(78 * k);
+            }
+            else if (mode == "polpants")
+            {   // celana cokelat tua
+                k = Math.Max(0.55, Math.Min(1.4, 0.92 + (sm[i] - mean) / 100.0 + local / 420.0)) * (edge < 1 ? 0.7 : 1);
+                r = (int)(86 * k); gg = (int)(58 * k); bl = (int)(36 * k);
+            }
+            else if (mode == "shirt" || mode == "collar")
             {
                 k = Math.Max(0.42, Math.Min(1.06, k)) * edge;
                 r = (int)(236 * k); gg = (int)(238 * k); bl = (int)(242 * k + (1 - k) * 18);
@@ -103,7 +132,8 @@ public static class ExecRig
             }
             p[i] = Pk(a, r, gg, bl);
         }
-        if (tie) { Tie(p, w, h, cloth); Belt(p, w, h, cloth); }
+        if (tie && (mode == "polshirt" || mode == "civshirt")) Belt(p, w, h, cloth);
+        else if (tie) { Tie(p, w, h, cloth); Belt(p, w, h, cloth); }
         K.Set(b, p);
         b.Save(dst, System.Drawing.Imaging.ImageFormat.Png); b.Dispose();
         Console.WriteLine(System.IO.Path.GetFileName(dst));
@@ -145,6 +175,43 @@ public static class ExecRig
             int v = buckle ? 150 : 26 + (y == 226 ? 14 : 0);
             p[i] = Pk(Ar(p[i]), v, v, buckle ? v - 20 : v + 4);
         }
+    }
+
+    // polisi (adegan baku tembak di JALAN UTAMA): rangka pemain diwarnai seragam cokelat, kepala tanpa helm (exec_head)
+    public static void Police(string rig)
+    {
+        Func<string, string> P = n => System.IO.Path.Combine(rig, n + ".png");
+        Recolor(P("hero_torso"), P("police_torso"), "polshirt", 0, true);
+        Recolor(P("hero_torsob"), P("police_torsob"), "polshirt", 0, false);
+        Recolor(P("hero_head"), P("police_head"), "polcollar", 108, false);
+        Recolor(P("hero_headb"), P("police_headb"), "polcollar", 108, false);
+        Recolor(P("hero_upper"), P("police_upper"), "polshirt", 0, false);
+        Recolor(P("hero_fore"), P("police_fore"), "polshirt", 0, false);
+        Recolor(P("hero_legs"), P("police_legs"), "polpants", 0, false);
+    }
+
+    // warga sipil di pos militer (CampCrowd.cs): kaus/kemeja & celana berbeda-beda, sebagian rambut dicat ulang (beruban, cokelat)
+    public static void Civilians(string rig)
+    {
+        Func<string, string> P = n => System.IO.Path.Combine(rig, n + ".png");
+        int[][] shirt = { new[] { 178, 40, 36 }, new[] { 196, 152, 48 }, new[] { 118, 120, 124 }, new[] { 222, 222, 226 }, new[] { 64, 116, 72 }, new[] { 44, 62, 112 }, new[] { 186, 78, 118 }, new[] { 222, 112, 30 } };
+        int[][] pants = { new[] { 52, 70, 112 }, new[] { 46, 46, 50 }, new[] { 28, 28, 32 }, new[] { 150, 130, 92 }, new[] { 58, 76, 118 }, new[] { 100, 72, 48 }, new[] { 30, 30, 36 }, new[] { 84, 86, 90 } };
+        int[][] hair = { null, new[] { 92, 62, 38 }, null, new[] { 150, 150, 154 }, null, new[] { 70, 46, 30 }, new[] { 60, 34, 22 }, new[] { 170, 170, 172 } };
+        for (int n = 0; n < shirt.Length; n++)
+        {
+            CivShirt = shirt[n]; CivPants = pants[n]; Plaid = n == 4; string c = "civ_" + n + "_";
+            Recolor(P("hero_torso"), P(c + "torso"), "civshirt", 0, true);
+            Recolor(P("hero_torsob"), P(c + "torsob"), "civshirt", 0, false);
+            Recolor(P("hero_upper"), P(c + "upper"), "civshirt", 0, false);
+            Recolor(P("hero_fore"), P(c + "fore"), "civshirt", 0, false);
+            Recolor(P("hero_legs"), P(c + "legs"), "civpants", 0, false);
+            foreach (var hd in new[] { "head", "headb" })
+            {
+                Recolor(P("hero_" + hd), P(c + hd), "civcollar", 108, false);
+                if (hair[n] != null) { CivHair = hair[n]; Recolor(P(c + hd), P(c + hd), "civhair", 108, false); }
+            }
+        }
+        Plaid = false;
     }
 
     public static void All(string rig)

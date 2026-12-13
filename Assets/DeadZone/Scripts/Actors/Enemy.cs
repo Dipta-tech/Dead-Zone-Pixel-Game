@@ -197,7 +197,7 @@ namespace DeadZone
 
         void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
-            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false;
+            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false; lured = false; lureCop = null;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
@@ -282,6 +282,17 @@ namespace DeadZone
 
         static bool LOS(Vector2 a, Vector2 b) => !Physics2D.Linecast(a, b, Layers.SightMask);
 
+        // Baku tembak polisi (PoliceStandoff): zombie yang didatangkan adegan itu memburu polisi terdekat selama pemain tidak dekat.
+        public bool lured;
+        public Cop lureCop; // sasaran paksa (zombie besar adegan polisi): diburu walau pemain dekat
+        Cop CopTarget(Vector2 pos, Player pl)
+        {
+            if (!lured) return null;
+            if (lureCop && lureCop.Alive) return lureCop;
+            if (pl && !pl.Dead && ((Vector2)pl.transform.position - pos).sqrMagnitude < 6f * 6f) return null;
+            return Cop.Nearest(pos, 24f);
+        }
+
         // -------------------------------------------------------------- loop
         void Update()
         {
@@ -295,6 +306,8 @@ namespace DeadZone
             float dist = Vector2.Distance(pos, pp);
             float edge = dist - def.radius - Balance.PlayerRadius;
             Vector2 toP = dist > 0.001f ? (pp - pos) / dist : Vector2.right;
+            var cop = state == S.Chase ? CopTarget(pos, pl) : null;
+            if (cop) { pp = cop.Pos; dist = Vector2.Distance(pos, pp); edge = dist - def.radius - Cop.Radius; toP = dist > 0.001f ? (pp - pos) / dist : Vector2.right; }
 
             switch (state)
             {
@@ -334,7 +347,7 @@ namespace DeadZone
                         groanT = Random.Range(3f, 8f);
                         AudioManager.I.Play(def.id == "runner" ? "sfx_runner_screech" : def.id == "tank" ? "sfx_tank_roar" : def.id == "crawler" ? "sfx_crawler_hiss" : def.id == "bloater" ? "sfx_bloater_groan" : "sfx_walker_groan", 0.55f, 0.12f, pos);
                     }
-                    if (!pl.Dead && edge <= def.range && cooldownT <= 0) BeginWindUp(toP);
+                    if ((cop || !pl.Dead) && edge <= def.range && cooldownT <= 0) BeginWindUp(toP);
                     break;
                 case S.WindUp:
                     t -= dt;
@@ -380,6 +393,13 @@ namespace DeadZone
                 CameraRig.I.Shake(0.12f, 0.15f);
                 FX.I.Dust(rb.position + lockedDir * 1.4f);
             }
+            var cop = CopTarget(rb.position, pl);
+            if (cop)
+            {
+                Vector2 dc = cop.Pos - rb.position;
+                if (dc.magnitude - def.radius - Cop.Radius <= def.range + 0.25f && Vector2.Angle(lockedDir, dc) <= 70f) cop.Hit(def.damage, rb.position);
+                return;
+            }
             if (!pl || pl.Dead) return;
             Vector2 d = (Vector2)pl.transform.position - rb.position;
             float edge = d.magnitude - def.radius - Balance.PlayerRadius;
@@ -395,12 +415,14 @@ namespace DeadZone
             knockVel *= Mathf.Exp(-10f * dt);
             Vector2 desired = Vector2.zero;
             var pl = Player.I;
-            if (state == S.Chase && pl && !pl.Dead && flinchT <= 0)
+            var cop = state == S.Chase && pl ? CopTarget(rb.position, pl) : null;
+            if (state == S.Chase && pl && (cop || !pl.Dead) && flinchT <= 0)
             {
-                Vector2 pos = rb.position, pp = pl.transform.position;
+                Vector2 pos = rb.position, pp = cop ? cop.Pos : (Vector2)pl.transform.position;
                 float dist = Vector2.Distance(pos, pp);
                 Vector2 dir;
-                if (dist < Balance.DirectChaseRange && !Physics2D.Linecast(pos, pp, Layers.MoveMask)) dir = (pp - pos).normalized;
+                if (cop) dir = (pp - pos).normalized; // polisi di dekat: langsung, anti-macet di bawah menyamping melewati mobil
+                else if (dist < Balance.DirectChaseRange && !Physics2D.Linecast(pos, pp, Layers.MoveMask)) dir = (pp - pos).normalized;
                 else
                 {
                     dir = Level.I.flow.Dir(pos);
