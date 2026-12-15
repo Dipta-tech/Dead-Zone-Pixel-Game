@@ -12,6 +12,7 @@ public class HSpec : ZSpec
     public bool shortSleeve, beard, stache, hijab, peci, glasses;
     // wear tambahan: coat (jas dokter di atas baju bedah), scrubs (perawat). hat: 0 bawaan, 1 baret, 2 topi rimba, 3 penutup kepala bedah, 4 kupluk
     public bool novest, apron, tie, goggles, still; public int hat, band; // band: 1 perban kepala, 2 perban lengan, 4 perban dada. still = korban di tandu (kaki satu gambar saja)
+    public bool belts, bandana; // penembak M60: sabuk peluru menyilang di dada, ikat kepala (warna capC) dengan ujung berkibar
     public int[] capC = { 120, 170, 176 };
     public int[] top3 = { 60, 60, 66 }, belt = { 44, 32, 24 }, lip = { 168, 96, 84 }, sole = { 34, 32, 32 };
 }
@@ -133,6 +134,18 @@ public static partial class ZombieSDF
         m.Layer(9); for (int i = 0; i < 4; i++) Ring(m, up, 0.52 + i * 0.115, (i % 2 == 0 ? 0.03 : -0.02), 0.395 * f, 0.485 * f, 0.066, BAND, 0.0, 2);
         m.Cap(up(V(0.33, 0.92, 0.10)), up(V(0.10, 1.36, 0.34)), 0.085, 0.080, BAND, 0.02); m.Cap(up(V(0.10, 1.36, 0.34)), up(V(-0.32, 0.95, 0.22)), 0.080, 0.085, BAND, 0.02);
     }
+    // sabuk peluru M60 menyilang dari bahu ke pinggang seberang: pita penyambung + peluru kuningan berjajar. r = jari-jari permukaan dada
+    static void AmmoBelt(Model m, Func<V3, V3> up, bool back, double r, int side)
+    {
+        const int n = 19; double bx = back ? -1 : 1; m.Layer(9);
+        Func<double, V3> at = t => { double z = side * (0.34 - 0.74 * t), y = 1.27 - 1.06 * t + 0.03 * Math.Sin(t * 3.1416), e = z / 0.60; return V(bx * ((r - 0.10 * t * (1 - t)) * Math.Sqrt(Math.Max(0.12, 1 - e * e))), y, z); };
+        for (int i = 0; i < n; i++)
+        {
+            double t = (i + 0.5) / n; V3 a = at(t), d = at(t + 0.02) - at(t - 0.02); double q = Math.Sqrt(d.y * d.y + d.z * d.z); var w = V(0, -d.z / q, d.y / q); // lintang sabuk
+            m.Cap(up(at(t - 0.5 / n)), up(at(t + 0.5 / n)), 0.040, 0.040, LEATHER, 0.01);
+            var o = V(bx * 0.030, 0, 0); m.Cap(up(a + o + w * -0.075), up(a + o + w * 0.040), 0.026, 0.026, GOLD, 0.004); m.Cap(up(a + o + w * 0.040), up(a + o + w * 0.088), 0.019, 0.007, RED, 0.004); // selongsong & ujung peluru
+        }
+    }
     static double sgn(bool back) { return back ? -1 : 1; }
     static void HTorso(Model m, HSpec s, bool back, bool mirror) // mirror = tulisan dibalik, dipakai saat tokoh menghadap kiri (gambar dicerminkan)
     {
@@ -178,6 +191,12 @@ public static partial class ZombieSDF
         if (w == "army") // seragam loreng, rompi pelat + kantong magasin, sabuk, radio
         {
             cloth(1, TOP, 0.040, 0.02, 0); m.Layer(1); Ring(m, up, 1.45, 0.06, 0.165, 0.175, 0.048, TOP, 0.02, 2);
+            if (s.novest)
+            {   // tanpa rompi: kaus loreng, tali bahu, sabuk & kantong peluru besar
+                foreach (int q in new[] { 1, -1 }) { m.Layer(9); m.Cap(up(V(sgn(back) * 0.40, 0.14, q * 0.26)), up(V(sgn(back) * 0.33, 1.16, q * 0.24)), 0.030, 0.030, GEAR, 0.01, 0, 0, 1.3, zz); }
+                Ring(m, up, 0.10, 0, 0.385, 0.465, 0.052, LEATHER, 0.0, 2); m.Cap(up(V(0.20, 0.06, 0.44)), up(V(0.20, -0.10, 0.44)), 0.095, 0.085, VEST, 0.02); m.Cap(up(V(-0.14, 0.05, 0.47)), up(V(-0.14, -0.12, 0.47)), 0.095, 0.085, GEAR, 0.02);
+                if (s.belts) { AmmoBelt(m, up, back, 0.452, 1); AmmoBelt(m, up, back, 0.470, -1); } return;
+            }
             m.Layer(3); m.Cap(up(V(0.00, 0.50, 0)), up(V(0.02, 0.96, 0)), 0.452, 0.440, VEST, 0.06, 0, 0, 1.20, zz); foreach (int q in new[] { 1, -1 }) m.Cap(up(V(0.28, 1.08, q * 0.25)), up(V(-0.30, 1.14, q * 0.26)), 0.115, 0.115, VEST, 0.07, 0, 0, 1.4, zz);
             m.Cap(up(V(sgn(back) * 0.40, 0.56, 0)), up(V(sgn(back) * 0.40, 0.98, 0)), 0.13, 0.13, VEST, 0.04, 0, 0, 1.9, zz); m.Carve(up(V(0.30, 1.42, 0)), 0.22, 0.03, 8); m.Carve(Pel + V(0, 0.22 - 8, 0), 8, 0.015, 8); m.Layer(9);
             if (!back)
@@ -188,6 +207,7 @@ public static partial class ZombieSDF
             }
             else { m.Cap(up(V(-0.56, 0.48, 0)), up(V(-0.55, 0.96, 0)), 0.155, 0.140, GEAR, 0.05, 0, 0, 1.5, zz); m.Cap(up(V(-0.68, 0.42, -0.14)), up(V(-0.68, 0.42, 0.14)), 0.085, 0.085, GEAR, 0.03); } // ransel serbu
             Ring(m, up, 0.10, 0, 0.385, 0.485, 0.048, LEATHER, 0.0, 2); m.Cap(up(V(0.18, 0.05, 0.47)), up(V(0.18, -0.06, 0.47)), 0.080, 0.075, VEST, 0.02); m.Cap(up(V(-0.16, 0.04, 0.48)), up(V(-0.16, -0.10, 0.48)), 0.085, 0.075, GEAR, 0.02);
+            if (s.belts && !back) AmmoBelt(m, up, false, 0.600, 1);
             return;
         }
         if (w == "shirt" || w == "polo")
@@ -306,6 +326,12 @@ public static partial class ZombieSDF
             Hair(m, s, new ZPose(), hp, hz, new Random(s.seed * 31 + 7), HS); m.Layer(9); const int n = 18;
             for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++) { Func<double, V3> g = a => hp(V(-0.01 + 0.306 * Math.Cos(a), 0.150 + k * 0.050 + 0.022 * Math.Sin(a + k * 1.3), 0.264 * Math.Sin(a))); m.Cap(g(2 * Math.PI * i / n), g(2 * Math.PI * (i + 1) / n), 0.036 * HS, 0.036 * HS, BAND, 0.02); }
             m.Cap(hp(V(-0.28, 0.17, 0.05)), hp(V(-0.36, 0.02, 0.10)), 0.030, 0.018, BAND, 0.01); return;
+        }
+        if (s.bandana) // ikat kepala ala penembak senapan mesin: melilit dahi, simpul & dua ujung kain di belakang
+        {
+            Hair(m, s, new ZPose(), hp, hz, new Random(s.seed * 31 + 7), HS); m.Layer(9); const int n = 20;
+            for (int k = 0; k < 2; k++) for (int i = 0; i < n; i++) { Func<double, V3> g = a => hp(V(-0.01 + 0.300 * Math.Cos(a), 0.172 + k * 0.046 + 0.026 * Math.Cos(a), 0.258 * Math.Sin(a))); m.Cap(g(2 * Math.PI * i / n), g(2 * Math.PI * (i + 1) / n), 0.033 * HS, 0.033 * HS, CAPC, 0.02); }
+            m.Ball(hp(V(-0.315, 0.165, 0.05)), 0.050 * HS, CAPC, 0.02); m.Cap(hp(V(-0.32, 0.16, 0.06)), hp(V(-0.44, -0.04, 0.12)), 0.032, 0.022, CAPC, 0.01, 0, 0, 1.6, hz); m.Cap(hp(V(-0.32, 0.15, 0.03)), hp(V(-0.36, -0.12, 0.04)), 0.030, 0.020, CAPC, 0.01, 0, 0, 1.6, hz); return;
         }
         if (s.hat == 1) // baret miring ke satu sisi dengan lencana
         {
@@ -574,6 +600,11 @@ public static partial class ZombieSDF
         l.Add(new HSpec { name = "army_12", wear = "army", fem = true, pat = 3, skin = sb, topC = tn, pants = tn, bottom = "cargo", top3 = tn, vestC = I(112, 96, 66), gear = I(62, 54, 44), belt = I(88, 72, 50), shoe = I(108, 82, 54), hairC = bk, mask = true, lip = I(170, 84, 80) });
         l.Add(new HSpec { name = "army_13", wear = "army", pat = 3, skin = sa, topC = ur, pants = ur, bottom = "cargo", top3 = ur, vestC = I(44, 48, 54), gear = I(30, 32, 36), belt = I(38, 40, 44), shoe = I(32, 32, 34), hairC = I(126, 122, 118), hat = 1, capC = I(36, 44, 66), beard = true });
         l.Add(new HSpec { name = "army_14", wear = "army", pat = 3, skin = sc, topC = I(112, 104, 72), pants = I(84, 88, 58), bottom = "cargo", top3 = I(112, 104, 72), vestC = I(70, 76, 48), gear = I(46, 46, 38), belt = I(60, 56, 40), shoe = I(70, 54, 38), hairC = bk, hat = 4, capC = I(58, 62, 44), stache = true, glasses = true });
+        // 15-18: penembak M60 pagar listrik, sabuk peluru menyilang di dada
+        l.Add(new HSpec { name = "army_15", wear = "army", pat = 3, novest = true, belts = true, shortSleeve = true, bandana = true, capC = I(172, 30, 28), skin = I(176, 128, 96), topC = I(66, 72, 46), pants = gr, bottom = "cargo", top3 = gr, vestC = gv, gear = I(40, 40, 36), belt = I(58, 50, 36), shoe = I(44, 38, 32), hairC = bk, hair = "short", stache = true });
+        l.Add(new HSpec { name = "army_16", wear = "army", pat = 3, belts = true, skin = sa, topC = tn, pants = tn, bottom = "cargo", top3 = tn, vestC = I(110, 94, 64), gear = I(50, 46, 40), belt = I(84, 70, 48), shoe = I(102, 78, 52), hairC = bk, beard = true, goggles = true });
+        l.Add(new HSpec { name = "army_17", wear = "army", pat = 3, novest = true, belts = true, shortSleeve = true, hat = 2, skin = I(146, 100, 72), topC = gr, pants = gr, bottom = "cargo", top3 = gr, vestC = I(76, 80, 52), gear = I(44, 42, 36), belt = I(62, 54, 38), shoe = I(60, 46, 34), hairC = bk, beard = true });
+        l.Add(new HSpec { name = "army_18", wear = "army", pat = 3, belts = true, bandana = true, capC = I(34, 38, 34), skin = sc, topC = ur, pants = ur, bottom = "cargo", top3 = ur, vestC = I(46, 50, 54), gear = I(30, 32, 36), belt = I(40, 42, 44), shoe = I(34, 32, 32), hairC = I(58, 40, 28), hair = "short", stache = true });
         for (int i = 0; i < l.Count; i++) l[i].seed = 70 + i; return l;
     }
 }

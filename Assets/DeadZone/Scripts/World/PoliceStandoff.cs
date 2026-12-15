@@ -136,18 +136,22 @@ namespace DeadZone
         internal static void ResetStatics() { All.Clear(); hitBuf.Clear(); nextTalk = 0f; }
         public const float Radius = 0.32f;
 
-        static float Dmg(WeaponId w) => w == WeaponId.Shotgun ? 6f : w == WeaponId.Pistol ? 11f : w == WeaponId.Scar ? 10f : 8f;
-        static float Rate(WeaponId w) => w == WeaponId.Shotgun ? 0.9f : w == WeaponId.Pistol ? 2.2f : w == WeaponId.Scar ? 6.5f : 5.5f;
-        static float Range(WeaponId w) => w == WeaponId.Shotgun ? 8f : w == WeaponId.Pistol ? 12f : 15f;
+        static float Dmg(WeaponId w) => w == WeaponId.Shotgun ? 6f : w == WeaponId.Pistol ? 11f : w == WeaponId.M60 ? 13f : w == WeaponId.Scar ? 10f : 8f;
+        static float Rate(WeaponId w) => w == WeaponId.Shotgun ? 0.9f : w == WeaponId.Pistol ? 2.2f : w == WeaponId.M60 ? 10f : w == WeaponId.Scar ? 6.5f : 5.5f;
+        static float Range(WeaponId w) => w == WeaponId.Shotgun ? 8f : w == WeaponId.Pistol ? 12f : w == WeaponId.M60 ? 19f : 15f;
         static float Spread(WeaponId w) => w == WeaponId.Shotgun ? 22f : w == WeaponId.Pistol ? 4f : 4.5f;
         static int Pellets(WeaponId w) => w == WeaponId.Shotgun ? 6 : 1;
-        static int Mag(WeaponId w) => w == WeaponId.Shotgun ? 6 : w == WeaponId.Pistol ? 12 : 30;
-        static float Reload(WeaponId w) => w == WeaponId.Shotgun ? 2.6f : w == WeaponId.Pistol ? 1.4f : 2.2f;
+        static int Mag(WeaponId w) => w == WeaponId.Shotgun ? 6 : w == WeaponId.Pistol ? 12 : w == WeaponId.M60 ? 100 : 30;
+        static float Reload(WeaponId w) => w == WeaponId.Shotgun ? 2.6f : w == WeaponId.Pistol ? 1.4f : w == WeaponId.M60 ? 4.2f : 2.2f;
         const float Feet = -0.45f;
         static readonly List<RaycastHit2D> hitBuf = new List<RaycastHit2D>();
         static float nextTalk;
         static readonly string[] OfficerLines = { "POLISI: \"WARGA SIPIL AMAN BERSAMA KAMI.\"", "POLISI: \"BEBERAPA REKAN KAMI TERLUKA PARAH DI TENDA MEDIS.\"", "POLISI: \"REGUKU HABIS DI JALAN TOL... HATI-HATI.\"", "POLISI: \"TETAP DI BELAKANG GARIS, BIAR TENTARA YANG URUS DEPAN.\"" };
         static readonly string[] GuardLines = { "TENTARA: \"COMMANDER GAZZ ADA DI GERBANG DEPAN.\"", "TENTARA: \"JAGA WARGA SIPIL, KITA TAHAN GARIS INI!\"", "TENTARA: \"AMUNISI ADA DI DEPAN TRUK, AMBIL SECUKUPNYA.\"", "TENTARA: \"SELAMAT DATANG DI POS. TETAP WASPADA!\"" };
+
+        // penembak M60: menyapa, dan membagi sabuk peluru ke pemain yang membawa M60
+        static readonly string[] HeavyLines = { "PENEMBAK M60: \"GERBANG INI TIDAK AKAN JATUH SELAMA AKU DI SINI!\"", "PENEMBAK M60: \"JANGAN SENTUH PAGARNYA, LISTRIKNYA MENYALA!\"", "PENEMBAK M60: \"BIAR MEREKA DATANG. PELURUKU MASIH BANYAK!\"", "PENEMBAK M60: \"BAWA M60 JUGA? MENDEKATLAH, KUBAGI PELURU!\"" };
+        const int HeavyGift = 60; const float HeavyGiftEvery = 45f; float giftT;
 
         public Role role;
         public bool Alive => hp > 0f;
@@ -156,7 +160,7 @@ namespace DeadZone
         public float Power = 1f;  // pengali damage tembakan
         public float Floor;       // hp tidak turun di bawah ini (polisi bertahan sampai adegan tank)
         WeaponId gun;
-        int shots, line;
+        int shots, line, burst = 20; // burst = sisa peluru dalam satu berondongan M60
         float hp = 110f, cd, scanT, reloadT, aimedT, sway, waveV, greetT, pauseT;
         Vector2 aimDir = Vector2.right, aimPoint, post, patrolA, patrolB, watch = Vector2.right;
         bool patrol, toB = true, greeted;
@@ -220,6 +224,31 @@ namespace DeadZone
             if (len < 0.08f) { spot = goal; goal = -1; holdT = Random.Range(2.2f, 4.6f); lowT = !calm && Random.value < 0.65f ? holdT - 0.2f : 0f; return Vector2.zero; }
             transform.position = Pos + to / len * Mathf.Min(len, v * dt);
             return to / len * v;
+        }
+
+        // ---- terpukul mundur: selama zombie menumpuk di depannya, prajurit berjalan mundur ke titik berikutnya sambil terus menembak;
+        // setelah depannya bersih ia maju lagi satu titik demi satu titik sampai posnya. fallAt -1 = di garis depan (Skirmish)
+        Vector2[] fall; int fallAt = -1, fallTo = -1, crowd; float feelT, clearT, closest = 99f;
+        public void FallBack(params Vector2[] pts) { fall = pts; }
+        bool Falling => fall != null && (fallAt >= 0 || fallTo >= 0);
+        void Feel(float dt)
+        {
+            clearT += dt; feelT -= dt; if (feelT > 0f) return; feelT = Random.Range(0.14f, 0.22f);
+            crowd = 0; float m = 99f * 99f; Vector2 p = Pos;
+            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = (e.Pos - p).sqrMagnitude; if (d < 3.4f * 3.4f) crowd++; if (d < m) m = d; }
+            closest = Mathf.Sqrt(m); if (crowd >= 2 || closest < 1.6f || Siege.Opening && closest < 6f) clearT = 0f;
+            if (fallTo != fallAt) return;
+            if (clearT <= 0f && fallAt < fall.Length - 1 && (crowd >= 3 || closest < 1.5f || Siege.Opening && closest < 5f)) { fallTo = fallAt + 1; Siege.FellBack(); }
+            else if (fallAt >= 0 && closest > 3.5f && clearT > (Siege.Now == Siege.Beat.Counter ? 0.5f : 2.6f)) fallTo = fallAt - 1;
+        }
+        Vector2 FallStep(float dt)
+        {
+            if (fallTo == fallAt) return Vector2.zero;
+            if (rig.motion.Low > 0.3f) return Vector2.zero; // berdiri dulu dari jongkok
+            bool back = fallTo > fallAt; Vector2 to = (fallTo < 0 ? spots[0] : fall[fallTo]) - Pos; float len = to.magnitude;
+            if (len < 0.08f) { fallAt = fallTo; if (fallAt < 0) { spot = 0; goal = -1; holdT = Random.Range(1f, 2.5f); } return Vector2.zero; }
+            float v = back ? closest < 1.6f ? 2.6f : 2.1f : 1.9f; // mundur menghadap musuh; lebih cepat kalau sudah dijangkau cakar
+            transform.position = Pos + to / len * Mathf.Min(len, v * dt); return to / len * v;
         }
 
         // ---- adegan dramatis (PoliceLastStand.cs): gerak diatur adegan, kebal sampai gilirannya gugur
@@ -308,11 +337,16 @@ namespace DeadZone
             cd -= dt; reloadT -= dt;
             Vector2 vel = Vector2.zero;
             var pl = Player.I;
-            if (spots != null && greetT <= 0f) vel = SkirmishStep(dt);
+            bool heavy = gun == WeaponId.M60; giftT -= dt; rig.motion.brace = heavy && target && cd < 0.3f && reloadT <= 0f ? 1f : 0f;
+            if (heavy && giftT <= 0f && pl && !pl.Dead && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 1.7f * 1.7f && Game.I.run.Owns(WeaponId.M60) && !pl.Full(WeaponId.M60))
+            { giftT = HeavyGiftEvery; pl.AddSupply(WeaponId.M60, HeavyGift); AudioManager.I?.Play("sfx_reload_m60", 0.5f, 0.05f, Pos); HUD.I?.Toast("PENEMBAK M60: \"INI, SABUK PELURU UNTUKMU!\"", UIKit.Amber); }
+            if (fall != null) Feel(dt);
+            if (Falling) { goal = -1; greetT = 0f; vel = FallStep(dt); }
+            else if (spots != null && greetT <= 0f) vel = SkirmishStep(dt);
             runVel = vel; lowT -= dt;
             // lari menjauhi sasaran: senjata diturunkan & menghadap arah lari; selain itu menembak sambil berlari
-            bool sprint = target && vel.sqrMagnitude > 4f && Vector2.Dot(vel.normalized, ((Vector2)target.transform.position - Pos).normalized) < -0.25f;
-            rig.motion.kneel = vel == Vector2.zero && goal < 0 && waveV < 0.1f && (reloadT > 0.35f || target && lowT > 0f || !target && !patrol && greetT <= 0f && alertT <= 0f && role != Role.Police && Mathf.Repeat(sway + line * 7f, 24f) > 15f);
+            bool sprint = target && !Falling && vel.sqrMagnitude > 4f && Vector2.Dot(vel.normalized, ((Vector2)target.transform.position - Pos).normalized) < -0.25f;
+            rig.motion.kneel = vel == Vector2.zero && goal < 0 && !(Falling && closest < 4f) && waveV < 0.1f && (reloadT > 0.35f || target && lowT > 0f || !target && !patrol && greetT <= 0f && alertT <= 0f && role != Role.Police && Mathf.Repeat(sway + line * 7f, 24f) > 15f);
             if (sprint) { aimDir = vel.normalized; aimPoint = Pos + aimDir * 6f; aimedT = 0f; waveV = 0f; }
             else if (target)
             {
@@ -323,17 +357,21 @@ namespace DeadZone
                 if (cd <= 0f && reloadT <= 0f && aimedT > 0.2f && lined)
                 {
                     Fire(); cd = 1f / Rate(gun) * Random.Range(0.85f, 1.3f);
+                    if (gun == WeaponId.M60)
+                    {   // berondongan panjang lalu jeda sejenak; laras panas berasap
+                        if (--burst <= 0) { burst = Random.Range(14, 30); cd = Random.Range(0.35f, 0.75f); FX.I.Puff3(rig.Muzzle3, 0.6f, new Color(0.7f, 0.7f, 0.7f, 0.4f)); }
+                    }
                     if (++shots >= Mag(gun)) { shots = 0; reloadT = Reload(gun); AudioManager.I?.Play("sfx_reload_" + Balance.Weapons[(int)gun].key, 0.35f, 0.05f, Pos); }
                 }
             }
             else
             {
                 aimedT = 0f; sway += dt;
-                bool near = pl && !pl.Dead && role == Role.Guard && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 4.5f * 4.5f;
+                bool near = pl && !pl.Dead && (role == Role.Guard || heavy) && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 4.5f * 4.5f;
                 if (near && !greeted)
                 {   // menyapa pemain: menoleh, melambai, satu kalimat (bergiliran, tidak beruntun)
                     greeted = true; greetT = 1.6f;
-                    if (Time.time > nextTalk) { nextTalk = Time.time + 7f; HUD.I?.Toast(rig.look.text ? OfficerLines[line % OfficerLines.Length] : GuardLines[line % GuardLines.Length], UIKit.Amber); }
+                    if (Time.time > nextTalk) { nextTalk = Time.time + 7f; HUD.I?.Toast(heavy ? HeavyLines[line % HeavyLines.Length] : rig.look.text ? OfficerLines[line % OfficerLines.Length] : GuardLines[line % GuardLines.Length], UIKit.Amber); }
                 }
                 if (!near && pl && ((Vector2)pl.transform.position - Pos).sqrMagnitude > 9f * 9f) greeted = false;
                 if (greetT > 0f)
@@ -444,13 +482,17 @@ namespace DeadZone
                 hitBuf.Clear();
                 Physics2D.Raycast(tip, dir, filter, hitBuf, rg);
                 hitBuf.Sort((x, y) => x.distance.CompareTo(y.distance));
-                Vector2 end = tip + dir * rg;
+                Vector2 end = tip + dir * rg; IDamageable last = null; int through = 0;
                 foreach (var hit in hitBuf)
                 {
                     if (PoliceStandoff.I && PoliceStandoff.I.IsCar(hit.collider)) continue;
                     var dmg = hit.collider.GetComponentInParent<IDamageable>();
                     if (dmg is Player) continue;
-                    if (dmg is Enemy || dmg is Boss) { dmg.TakeDamage(new DamageInfo { amount = Dmg(gun) * Power, from = pos, dir = dir, knock = w.knock }); end = hit.point; break; }
+                    if (dmg is Enemy || dmg is Boss)
+                    {   // M60 menembus dua badan
+                        if (dmg == last) continue; last = dmg; dmg.TakeDamage(new DamageInfo { amount = (role == Role.Police ? Dmg(gun) : Siege.Ally(dmg as Enemy, Dmg(gun))) * Power, from = pos, dir = dir, knock = role == Role.Police ? w.knock : w.knock * Siege.Knock });
+                        if (++through < (gun == WeaponId.M60 ? 2 : 1)) continue; end = hit.point; break;
+                    }
                     if (hit.collider.isTrigger) continue;
                     end = hit.point; FX.I.Dust(hit.point - dir * 0.05f); break;
                 }

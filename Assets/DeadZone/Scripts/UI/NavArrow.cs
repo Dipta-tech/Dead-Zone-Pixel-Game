@@ -39,6 +39,7 @@ namespace DeadZone
 
         static string NameOf(Vector2 at, bool gate)
         {
+            if (Boss.I && Boss.I.Awake && !Boss.I.IsDead) return "BOSS ZOMBIE"; // sedang bertarung melawan boss
             if (!gate) return "TUJUAN";
             foreach (var d in Level.I.doors) if ((d.Center - at).sqrMagnitude < 0.5f) return !string.IsNullOrEmpty(d.mark) ? "GERBANG " + d.mark : "GERBANG";
             return "LEWAT SINI";
@@ -57,7 +58,7 @@ namespace DeadZone
                 if (show)
                 {
                     var size = hud.rect.size; float k = UIRoot.PanelPerHud; Vector2 q = new Vector2((vp.x - 0.5f) * size.x, (vp.y - 0.5f) * size.y), dir = behind ? -q : q; if (dir.sqrMagnitude < 0.01f) dir = Vector2.up;
-                    if ((at - lastTarget).sqrMagnitude > 4f || gate != lastGate) { lastTarget = at; lastGate = gate; popT = 0.5f; title.Text = NameOf(at, gate); } // tujuan baru: membesar sekejap
+                    if ((at - lastTarget).sqrMagnitude > 4f || gate != lastGate || title.Text != NameOf(at, gate)) { lastTarget = at; lastGate = gate; popT = 0.5f; title.Text = NameOf(at, gate); } // tujuan baru: membesar sekejap
                     bool fresh = !live || alpha <= 0.01f; live = true;
                     onGate = fresh ? (inside ? 1f : 0f) : Mathf.MoveTowards(onGate, inside ? 1f : 0f, dt * 3.2f); float g = onGate * onGate * (3f - 2f * onGate);
                     // di tepi layar; sudut kanan atas dikosongkan untuk minimap

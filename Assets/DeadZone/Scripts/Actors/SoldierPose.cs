@@ -18,7 +18,7 @@ namespace DeadZone
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // prajurit pos militer 3D HD: 0 & 2 loreng hijau, 1 & 3 loreng gurun (CampCrowd)
-        public static readonly SoldierLook[] Soldiers = Squad(15); // 4-14: perluasan pos (baret, topi rimba, prajurit wanita, loreng kota, awak tank, veteran, ...)
+        public static readonly SoldierLook[] Soldiers = Squad(19); // 15-18: penembak M60 pagar listrik; 4-14: perluasan pos (baret, topi rimba, prajurit wanita, loreng kota, awak tank, veteran, ...)
         static SoldierLook[] Squad(int n) { var a = new SoldierLook[n]; for (int i = 0; i < n; i++) a[i] = Human("army_" + i, true); return a; }
         // warga sipil pos militer: 14 orang berbeda, dirender dari model 3D (Tools/art/HumanSDF.cs)
         public static readonly SoldierLook[] Civilians = Civ(14);
@@ -90,6 +90,10 @@ namespace DeadZone
         // kedua tangan, memanggul karung, bertumpu di lutut saat duduk
         public enum Gesture { None, Warm, Bread, Bowl, Cup, Cold, Talk, Carry, Rest,
             Press, Treat, Clip, Pray, Stir, Pain, Limp, Grip } // pijat jantung, merawat luka, mencatat di papan, berdoa, mengaduk panci, menahan luka, terkulai, memegang senapan mesin
+        public float brace;          // 0..1 menahan hentakan senapan mesin: badan condong, lutut mengunci, bahu & kepala bergetar
+        public float glance;         // derajat tambahan arah kepala (menengok sasaran)
+        public bool gripOn;          // Gesture.Grip: telapak ditempel tepat di titik pegangan senapan (gn = tangan dekat, gf = tangan jauh, gripA = arah pegangan)
+        public float gripNX, gripNY, gripFX, gripFY, gripA;
         public bool atMouth;         // keluaran: makanan sedang di mulut
         public float Drop;           // keluaran: badan turun sejauh ini (unit)
 
@@ -129,12 +133,14 @@ namespace DeadZone
             if (unarmed) lean -= gesture == Gesture.Press ? 15f + 6f * PressQ : gesture == Gesture.Treat ? 13f : gesture == Gesture.Stir ? 8f : gesture == Gesture.Grip ? 4f : 0f;
             float hx = (k.hipX - k.foot) / k.ppu, hy = (k.h - k.hipY) / k.ppu;
             Drop = DropOf(k, low, sitting); hy -= Drop; if (sitting) { hx -= 0.02f * low; lean += gesture == Gesture.Warm ? -7f * low : -3f * low; } else if (k.faces) lean -= 4f * low; // duduk / jongkok: condong ke depan
+            if (brace > 0f) { lean += brace * (-4.5f + 0.7f * Sin(time * 71f)); hy -= 0.018f * brace; }
             if (rear) lean = lean * 0.35f + Cl(60f - aim, -28f, 26f) * -0.10f; // punggung tetap tegak
             torso.x = hx; torso.y = hy + bob; torso.a = lean; torso.s = 1;
             float nkx, nky; OnTorso(k, k.neckX, k.neckY, out nkx, out nky);
             head.x = nkx; head.y = nky; head.s = 1;
             head.a = lean * 0.35f + Cl(aim * L(0.12f, 0.30f, ready), -13, 17) - (1 - ready) * 4f + (1 - walk) * Sin(time * 0.7f) * 1.5f * (1 - ready) + hurt * 8f;
             if (rear) head.a = lean * 0.5f + Cl(aim - 70f, -35f, 18f) * 0.09f + walk * Sin(phase) * 0.8f; // dilihat dari belakang: kepala tidak mendongak ke samping
+            head.a += glance + brace * (-2.5f + 0.8f * Sin(time * 63f));
             if (reload >= 0) head.a -= 9f * Sm(0.02f, 0.15f, reload) * (1 - Sm(0.8f, 0.97f, reload)); // melirik magasin
 
             // ---- senjata
@@ -280,10 +286,11 @@ namespace DeadZone
                 case Gesture.Limp: // tak sadar: satu lengan terkulai di sisi badan
                     ax = nx - 0.03f; ay = ny - 0.46f; aa = -86f; bx = hipX + 0.16f; by = hipY + 0.14f; ba = 70f; break;
                 case Gesture.Grip: // dua tangan di pegangan sekop senapan mesin
+                    if (gripOn) { ax = gripNX; ay = gripNY; bx = gripFX; by = gripFY; aa = ba = gripA; break; }
                     ax = nx + 0.39f; ay = ny - 0.17f + 0.02f * kick; aa = 6f; bx = fx + 0.17f; by = fy - 0.14f + 0.02f * kick; ba = 6f; break;
                 default: ax = hipX + 0.24f; ay = hipY + 0.08f; aa = -10f; bx = hipX + 0.35f; by = hipY + 0.08f; ba = -10f; break;
             }
-            float e = gInit ? 1f - (float)Math.Exp(-14f * dt) : 1f; gInit = true; gnx += (ax - gnx) * e; gny += (ay - gny) * e; gfx += (bx - gfx) * e; gfy += (by - gfy) * e;
+            float e = gInit && !(gripOn && gesture == Gesture.Grip) ? 1f - (float)Math.Exp(-14f * dt) : 1f; gInit = true; gnx += (ax - gnx) * e; gny += (ay - gny) * e; gfx += (bx - gfx) * e; gfy += (by - gfy) * e;
             nearH.x = gnx; nearH.y = gny; nearH.a = aa; farH.x = gfx; farH.y = gfy; farH.a = ba;
             if (gesture == Gesture.Bread || gesture == Gesture.Bowl || gesture == Gesture.Cup) head.a -= atMouth ? 3f : 6f; // menunduk ke makanan
             else if (gesture == Gesture.Press || gesture == Gesture.Treat || gesture == Gesture.Clip || gesture == Gesture.Stir) head.a -= 9f; // menunduk ke pekerjaannya

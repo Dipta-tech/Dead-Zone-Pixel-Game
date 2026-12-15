@@ -69,56 +69,106 @@ namespace DeadZone
         }
     }
 
-    // Penembak yang berdiri tinggi (palka tank, lantai menara). Di tank: senapan serbu sendiri, berondongan pendek ke zombie
-    // terdekat. Di menara: kedua tangan memegang senapan mesin, mengikuti arah larasnya.
+    // Penembak yang berdiri tinggi (palka tank, lantai menara), memegang senapan mesin berat dengan kedua telapak menempel di
+    // pegangannya. Di tank: berdiri di dalam lubang palka, pinggang ke bawah tertutup bibir palka, memutar senapan di cincinnya,
+    // berondongan panjang ke zombie terdekat, dan menunduk saat meriam meledak. Di menara: melangkah mengitari dudukan senapan
+    // mengikuti larasnya. Keduanya mengganti sabuk peluru saat habis.
     public class HighGunner : MonoBehaviour
     {
-        SoldierRig rig; float h, yaw, scanT, cd, pauseT, reloadT, t; int burst = 6, shots; Enemy target; bool left;
+        SoldierRig rig; float h, yaw, yawV, scanT, cd, pauseT, beltT, aimedT, duckT, duck, recoil, fireT, hip, t; int burst = 12, shots; Enemy target; bool left, placed;
+        Vector2 posS, posV, velS;
         static readonly List<RaycastHit2D> hits = new List<RaycastHit2D>();
-        const float Range = 18f, Dmg = 11f;
+        const float Range = 26f, Dmg = 26f, Rate = 9.5f, BeltTime = 2.5f; const int Belt = 130;
+        public float Yaw => yaw;
 
-        public static HighGunner Create(Transform parent, SoldierLook look, WeaponId gun, float height, bool hatch, bool grip)
+        public static HighGunner Create(Transform parent, SoldierLook look, WeaponId gun, float height)
         {
             var go = new GameObject("HighGunner " + look.name); go.transform.SetParent(parent, false);
             var g = go.AddComponent<HighGunner>(); g.h = height; g.t = Random.value * 9f;
             g.rig = SoldierRig.Create(go.transform, look, gun); g.rig.SoftTurn = true; Cop.Fill(go.transform);
-            if (hatch) g.rig.HideLegs(); if (grip) { g.rig.HideGun(true); g.rig.motion.pose.gesture = SoldierPose.Gesture.Grip; }
+            g.hip = (look.h - look.hipY) / look.ppu; g.rig.HideGun(true); g.rig.motion.pose.gesture = SoldierPose.Gesture.Grip;
+            var glow = go.transform.Find("NpcGlow"); if (glow) { glow.localPosition = new Vector3(0f, -height * 1.48f, 0f); var l = glow.GetComponent<Light2D>(); l.pointLightOuterRadius = 1.2f; l.intensity = 0.5f; } // cahaya gambar tokoh diambil di titik tanah di balik badannya (Art.LitStand)
             return g;
         }
         static Vector2 Dir(float a) => new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
-        void Place(Vector2 p) { transform.position = new Vector3(p.x, p.y, -h); }
-        void Pose(float dt, bool aim, float reload = -1f)
-        {
-            var d = Dir(yaw); if (left ? d.x > 0.3f : d.x < -0.3f) left = !left; rig.Face(left); rig.motion.aiming = aim;
-            rig.talking = target && Mathf.Repeat(t, 4.6f) < 1.4f; rig.Tick(dt, (Vector2)transform.position + d * 7f, Vector2.zero, reload, 0f);
-        }
+        static float Sm(float a, float b, float v) { v = Mathf.Clamp01((v - a) / (b - a)); return v * v * (3f - 2f * v); }
+        void Place(Vector2 p, float height) { transform.position = new Vector3(p.x, p.y, -height); }
+        void Turn() { var d = Dir(yaw); if (left ? d.x > 0.3f : d.x < -0.3f) left = !left; rig.Face(left); } // histeresis: tidak bolak-balik saat laras lewat atas/bawah
+        // kepala: menatap sasaran sedikit ke bawah; tanpa sasaran menengok pelan ke sekeliling
+        void Look(bool busy, float dt) { float want = busy ? -3f : 5f * Mathf.Sin(t * 0.63f) + 2.5f * Mathf.Sin(t * 1.37f + 1f); var p = rig.motion.pose; p.glance = Mathf.Lerp(p.glance, want, 1f - Mathf.Exp(-5f * dt)); }
         public void Kick() { rig.motion.Shot(); }
-        // menara: berdiri di belakang senapan mesin
-        public void Follow(float dt, Vector2 p, float gunYaw) { t += dt; yaw = gunYaw; Place(p - Dir(yaw) * 0.60f); Pose(dt, true); }
 
-        // tank: membidik sendiri
-        public void Fight(float dt, Vector2 p, float rest)
+        // menara: gun = senapan mesin (pegangan di x -0,3, y +-0,11), belt01 = 0..1 sedang mengganti sabuk peluru, negatif = tidak
+        public void Follow(float dt, Vector2 p, float gunYaw, Transform gun, float handleH, bool busy, bool firing, float belt01)
         {
-            t += dt; Place(p); scanT -= dt; cd -= dt; pauseT -= dt; reloadT -= dt;
-            if (scanT <= 0f) { scanT = 0.18f; target = Nearest(p); }
-            if (target && !target.Active) target = null;
-            float want = target ? Mathf.Atan2(target.transform.position.y - p.y, target.transform.position.x - p.x) * Mathf.Rad2Deg : rest + 48f * Mathf.Sin(t * 0.4f);
-            yaw = Mathf.MoveTowardsAngle(yaw, want, (target ? 380f : 60f) * dt); Pose(dt, true, reloadT > 0f ? 1f - reloadT / 2.1f : -1f);
-            if (dt <= 0f || !target || cd > 0f || pauseT > 0f || reloadT > 0f || Mathf.Abs(Mathf.DeltaAngle(yaw, want)) > 7f) return;
-            Shoot(p); cd = 1f / 8f; if (--burst <= 0) { burst = Random.Range(4, 9); pauseT = Random.Range(0.25f, 0.6f); }
-            if (++shots >= 30) { shots = 0; reloadT = 2.1f; AudioManager.I?.Play("sfx_reload_rifle", 0.3f, 0.05f, p); }
+            t += dt; yaw = gunYaw; var want = p - Dir(yaw) * 0.62f;
+            if (!placed) { placed = true; posS = want; }
+            var prev = posS;
+            if (dt > 1e-5f) { posS = Vector2.SmoothDamp(posS, want, ref posV, 0.07f, 20f, dt); velS = Vector2.Lerp(velS, (posS - prev) / dt, 1f - Mathf.Exp(-10f * dt)); }
+            Place(posS, h); Turn(); Look(busy, dt);
+            Hands(gun, -0.30f, 0.11f, handleH, new Vector2(0.08f, 0.22f), belt01);
+            rig.motion.brace = firing ? 1f : 0f; rig.motion.aiming = true; rig.talking = belt01 >= 0f && belt01 < 0.5f || busy && Mathf.Repeat(t, 4.6f) < 1.4f;
+            rig.Tick(dt, posS + Dir(yaw) * 7f, velS.sqrMagnitude > 0.09f ? velS : Vector2.zero, -1f, 0f);
         }
-        static Enemy Nearest(Vector2 p)
+
+        // titik pegangan di dunia -> bidang gambar tokoh: telapak selalu menempel di senapan, ke mana pun larasnya.
+        // gx, gy = letak pegangan di senapan, box = kotak sabuk peluru
+        void Hands(Transform gun, float gx, float gy, float handleH, Vector2 box, float belt01)
         {
-            Enemy best = null; float bd = Range * Range;
-            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = ((Vector2)e.transform.position - p).sqrMagnitude; if (d >= bd || Physics2D.Linecast(p, e.transform.position, Layers.WallMask)) continue; best = e; bd = d; }
+            Vector2 H(float x, float y) { var q = gun.TransformPoint(new Vector3(x, y, 0f)); q.z = -handleH; return rig.WorldToPlane(q); }
+            float side = -Mathf.Clamp(Mathf.Cos(yaw * Mathf.Deg2Rad) * 3f, -1f, 1f) * gy; Vector2 n = H(gx, side), f = H(gx, -side), ax = H(gx + 0.65f, 0f) - H(gx, 0f);
+            if (belt01 >= 0f)
+            {   // satu tangan membuka tutup, menarik sabuk dari kotak tiga kali, lalu kembali ke pegangan
+                float w = Sm(0f, 0.14f, belt01) * (1f - Sm(0.84f, 1f, belt01)), pull = Mathf.Abs(Mathf.Sin(belt01 * Mathf.PI * 3f)); var at = Vector2.Lerp(H(box.x, box.y), H(box.x - 0.06f, box.y * 0.4f) + new Vector2(0f, 0.10f), pull);
+                if (side > 0f) n = Vector2.Lerp(n, at, w); else f = Vector2.Lerp(f, at, w);
+            }
+            var s = rig.motion.pose; s.gripOn = true; s.gripNX = n.x; s.gripNY = n.y; s.gripFX = f.x; s.gripFY = f.y; s.gripA = Mathf.Clamp(Mathf.Atan2(ax.y, Mathf.Max(0.02f, ax.x)) * Mathf.Rad2Deg, -65f, 65f);
+        }
+
+        // meriam tank meledak: kaget, menunduk di balik perisai palka, berhenti menembak sebentar
+        public void Blast() { duckT = 0.55f; pauseT = Mathf.Max(pauseT, 0.75f); rig.motion.Hurt(); }
+
+        // Badan tepat di dalam lubang palka. Gambar tokoh condong ke arah kamera, jadi yang dipaskan ke tengah lubang adalah
+        // pinggangnya (bukan telapak kakinya), sedikit di depan dasar lubang: pinggang ke bawah tertutup bibir depan palka & atap kubah
+        // lewat kedalaman, tidak lagi berdiri di balik kubah. down = menunduk (sepanjang badan).
+        void InHatch(Vector2 c, float down)
+        {
+            var up = View.Upright * Vector3.up; var fwd = View.Upright * Vector3.forward; float lean = 0.03f * Mathf.Sin(t * 1.7f) * (1f - rig.motion.brace);
+            transform.position = new Vector3(c.x + lean * 0.5f, c.y, -(h - 0.05f)) - up * (hip + down) - fwd * 0.12f;
+        }
+
+        // tank: membidik & menembak sendiri. p = tengah lubang palka, armed = Commander sudah bergabung (jangkauan & tembus peluru penuh)
+        public void Fight(float dt, Vector2 p, float rest, bool armed, Transform mount, Transform mg)
+        {
+            t += dt; scanT -= dt; cd -= dt; pauseT -= dt; beltT -= dt; duckT -= dt; fireT -= dt; duck = Mathf.Lerp(duck, duckT > 0f ? 1f : 0f, 1f - Mathf.Exp(-(duckT > 0f ? 16f : 5f) * dt)); recoil = Mathf.MoveTowards(recoil, 0f, dt * 1.1f);
+            if (!placed) { placed = true; yaw = rest; }
+            float range = armed ? Range : 17f;
+            if (scanT <= 0f) { scanT = 0.18f; var old = target; target = Nearest(p, range, target); if (target != old) aimedT = 0f; }
+            if (target && !target.Active) { target = null; aimedT = 0f; }
+            Vector2 tp = target ? (Vector2)target.transform.position : p; float want = target ? Mathf.Atan2(tp.y - p.y, tp.x - p.x) * Mathf.Rad2Deg : rest + 34f * Mathf.Sin(t * 0.33f) + 9f * Mathf.Sin(t * 0.91f);
+            if (dt > 1e-5f) yaw = Mathf.SmoothDampAngle(yaw, want, ref yawV, target ? 0.14f : 0.55f, target ? 210f : 40f, dt); // berat senapan terasa: mempercepat lalu melambat sebelum mengunci
+            aimedT += dt; bool belt = beltT > 0f, ready = target && !belt && duckT <= 0f && aimedT > 0.16f && Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 6f;
+            mount.rotation = Quaternion.Euler(0f, 0f, yaw + (fireT > 0f ? Random.Range(-0.5f, 0.5f) : 0f)); mg.localPosition = new Vector3(-recoil, 0f, 0f);
+            InHatch(p, 0.30f * duck); Turn(); Look(target, dt); Hands(mg, CampModel.MgGrip, 0.085f, CampModel.MgGripH, new Vector2(0.60f, 0.19f), belt ? 1f - beltT / BeltTime : -1f);
+            rig.motion.aiming = true; rig.motion.brace = Mathf.Max(fireT > 0f ? 1f : 0f, duck); rig.talking = duckT > 0f || target && Mathf.Repeat(t, 5.2f) < 1.3f || belt && beltT > BeltTime * 0.5f;
+            rig.Tick(dt, p + Dir(yaw) * 7f, Vector2.zero, -1f, 0f);
+            if (dt <= 0f || !ready || cd > 0f || pauseT > 0f) return;
+            Shoot(p, range, armed); cd = 1f / Rate; fireT = 0.16f; recoil = 0.045f; if (--burst <= 0) { burst = Random.Range(10, 20); pauseT = Random.Range(0.25f, 0.5f); }
+            if (++shots >= Belt) { shots = 0; beltT = BeltTime; AudioManager.I?.Play("sfx_reload_m60", 0.4f, 0.05f, p); }
+        }
+        // sasaran yang sedang ditembak dipertahankan kecuali ada yang jauh lebih dekat
+        static Enemy Nearest(Vector2 p, float range, Enemy keep)
+        {
+            Enemy best = null; float bd = range * range;
+            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = ((Vector2)e.transform.position - p).sqrMagnitude; if (d > range * range) continue; if (e == keep) d *= 0.45f; if (d >= bd || Physics2D.Linecast(p, e.transform.position, Layers.WallMask)) continue; best = e; bd = d; }
             return best;
         }
-        void Shoot(Vector2 p)
+        void Shoot(Vector2 p, float range, bool armed)
         {
-            var dir = Dir(yaw + Random.Range(-3f, 3f)); rig.motion.Raise(); rig.Shoot(); Vector2 end = Trace(p, dir, Range + 2f, Dmg, 1, hits); var m = rig.Muzzle3;
-            FX.I.Line3(m, new Vector3(end.x, end.y, -0.7f), new Color(1f, 0.82f, 0.5f), 1f / 16f, 0.05f); FX.I.LightFlash(p + dir, new Color(1f, 0.85f, 0.5f), 2.6f, 1.1f, 0.05f);
-            FX.I.DropShell(m - (Vector3)dir * 0.5f, new Vector2(-dir.y, dir.x) * Random.Range(0.8f, 1.5f), 1); AudioManager.I?.Play("sfx_rifle_fire", 0.36f, 0.08f, p);
+            var dir = Dir(yaw + Random.Range(-2.2f, 2.2f)); rig.motion.Shot(); Vector2 end = Trace(p, dir, range + 2f, armed ? Dmg : 13f, armed ? 2 : 1, hits), tip = p + Dir(yaw) * CampModel.MgMuzzle; var m = new Vector3(tip.x, tip.y, -CampModel.MgH);
+            FX.I.Line3(m, new Vector3(end.x, end.y, -0.7f), new Color(1f, 0.80f, 0.45f), 1.4f / 16f, 0.05f); FX.I.LightFlash(tip, new Color(1f, 0.82f, 0.5f), 3.4f, 1.4f, 0.05f);
+            FX.I.Anim("glow", tip, 0, 22f, Order.Fx + 1, Art.Additive, Random.Range(0.75f, 1.05f), new Color(1f, 0.74f, 0.36f, 0.95f)).transform.position = m; if (Random.value < 0.3f) FX.I.Puff3(m, 0.35f, new Color(0.72f, 0.72f, 0.72f, 0.3f)); // kilatan & asap di corong laras
+            var q = p + Dir(yaw) * 0.6f; FX.I.DropShell(new Vector3(q.x, q.y, -CampModel.MgH), new Vector2(dir.y, -dir.x) * Random.Range(0.9f, 1.6f), 1); AudioManager.I?.Play("sfx_m60_fire", 0.38f, 0.06f, tip, 0.95f);
         }
 
         // peluru dari ketinggian: lewat di atas pagar & barikade, tertahan tembok, menembus `pierce` zombie. Pemain & sekutu aman.
@@ -129,7 +179,7 @@ namespace DeadZone
             foreach (var h in buf)
             {
                 var d = h.collider.GetComponentInParent<IDamageable>(); if (d is Player) continue;
-                if (d is Enemy || d is Boss) { if (d == last) continue; last = d; d.TakeDamage(new DamageInfo { amount = dmg, from = p, dir = dir, knock = 0.35f }); if (++n >= pierce) return h.point; continue; }
+                if (d is Enemy || d is Boss) { if (d == last) continue; last = d; d.TakeDamage(new DamageInfo { amount = Siege.Ally(d as Enemy, dmg), from = p, dir = dir, knock = 0.35f * Siege.Knock }); if (++n >= pierce) return h.point; continue; }
                 if (h.collider.isTrigger) continue; FX.I.Dust(h.point - dir * 0.05f); return h.point;
             }
             return p + dir * range;

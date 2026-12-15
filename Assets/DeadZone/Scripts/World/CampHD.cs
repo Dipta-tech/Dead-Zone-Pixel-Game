@@ -70,7 +70,7 @@ namespace DeadZone
 
         // ------------------------------------------------------------ TANK TEMPUR. Badan menghadap +x, kubah berputar di TurretAt
         internal const float TankL = 6.3f, TankW = 3.3f, GunH = 1.50f, HatchH = 1.98f;
-        internal static readonly Vector2 TurretAt = new Vector2(0.10f, 0f), HatchAt = new Vector2(-0.42f, 0.44f), RoofGunAt = new Vector2(-0.30f, -0.50f);
+        internal static readonly Vector2 TurretAt = new Vector2(0.10f, 0f), HatchAt = new Vector2(-0.42f, 0.44f);
         internal static Mesh TankHull(int id) => Get("TankHull" + id, b =>
         {
             Color Gr = Camo0, GrD = Camo1; var rnd = new System.Random(5 + id); float R(float a, float e) => a + (e - a) * (float)rnd.NextDouble();
@@ -172,6 +172,37 @@ namespace DeadZone
             // senapan mesin sesumbu di samping laras, tulisan
             Tube(b, P(1.40f, -0.24f, GunH + 0.08f), P(1.74f, -0.24f, GunH + 0.08f), 0.026f, GunDark, 8);
             foreach (int s in new[] { -1, 1 }) CarModel.Text(b, id == 0 ? "GARUDA" : "BADAK", P(-1.03f, s * 1.165f, 1.50f), new Vector3(1f, s * 0.112f, 0f).normalized * -s, new Vector3(0, -s * 0.55f, -0.835f), 0.030f, G(224, 218, 196));
+        });
+
+        // senapan mesin berat tank di cincin palka. Titik nol = pusat lubang palka di tanah, menghadap +x. Cincin, tiang, dan perisai
+        // berputar bersama penembaknya; senapannya (TankMG) terpisah supaya bisa mundur saat menembak.
+        internal const float MgH = 2.27f, MgAt = 0.55f, MgMuzzle = 1.86f, MgGrip = 0.26f, MgGripH = 2.25f; // tinggi & letak poros, ujung laras, pegangan sekop
+        static Mesh HatchMount() => Get("HatchMount", b =>
+        {
+            for (int i = 0; i < 24; i++) { float a = i * Mathf.PI / 12f, e = a + Mathf.PI / 12f; Tube(b, P(Mathf.Cos(a) * 0.47f, Mathf.Sin(a) * 0.47f, 1.97f), P(Mathf.Cos(e) * 0.47f, Mathf.Sin(e) * 0.47f, 1.97f), 0.024f, Steel, 6); } // rel putar
+            CarModel.Box(b, P(0.50f, 0, 1.99f), new Vector3(0.17f, 0.26f, 0.07f), Camo1); Tube(b, P(0.52f, 0, 2.00f), P(MgAt, 0, 2.17f), 0.050f, Steel, 10); CarModel.Cyl(b, P(MgAt, 0, 2.13f), P(MgAt, 0, 2.17f), 0.075f, 0.075f, GunMetal, 12); // kereta & tiang
+            foreach (int s in new[] { -1, 1 })
+            {
+                CarModel.Box(b, P(MgAt, s * 0.092f, 2.20f), new Vector3(0.15f, 0.018f, 0.12f), Steel); Tube(b, P(0.47f, s * 0.12f, 1.99f), P(0.72f, s * 0.20f, 2.14f), 0.018f, Steel, 6);               // garpu & penopang perisai
+                b.m = Matrix4x4.TRS(P(0.76f, s * 0.25f, 2.28f), Quaternion.Euler(0, 0, s * -14f), Vector3.one); int t0 = b.t.Count; CarModel.Box(b, Vector3.zero, new Vector3(0.035f, 0.30f, 0.40f), Camo0); CarModel.Box(b, new Vector3(0.022f, 0, 0.17f), new Vector3(0.012f, 0.29f, 0.025f), Steel);
+                foreach (int k in new[] { -1, 1 }) foreach (int q in new[] { -1, 1 }) CarModel.Box(b, new Vector3(0.022f, k * 0.11f, q * 0.14f), new Vector3(0.014f, 0.028f, 0.028f), SteelL); b.m = Matrix4x4.identity; // perisai baja kiri-kanan laras, berbaut
+            }
+            CarModel.Box(b, P(0.10f, 0.535f, 2.00f), new Vector3(0.30f, 0.12f, 0.17f), Olive); CarModel.Box(b, P(0.10f, 0.535f, 2.09f), new Vector3(0.31f, 0.13f, 0.02f), Mul(Olive, 0.8f)); // kotak peluru cadangan di cincin
+        });
+        static Mesh TankMG() => Get("TankMG", b =>
+        {
+            const float h = MgH; Color gm = GunMetal, dk = GunDark, brass = G(188, 148, 62, 0.25f);
+            CarModel.Box(b, P(0.62f, 0, h), new Vector3(0.56f, 0.115f, 0.135f), gm); CarModel.Box(b, P(0.60f, 0, h + 0.078f), new Vector3(0.42f, 0.10f, 0.030f), dk); CarModel.Box(b, P(0.36f, 0, h), new Vector3(0.05f, 0.125f, 0.145f), dk); // badan, tutup atas, pelat belakang
+            foreach (int s in new[] { -1, 1 }) { Tube(b, P(0.335f, s * 0.045f, h - 0.055f), P(MgGrip, s * 0.085f, h - 0.055f), 0.011f, dk, 6); Tube(b, P(0.335f, s * 0.045f, h + 0.045f), P(MgGrip, s * 0.085f, h + 0.035f), 0.011f, dk, 6); CarModel.Cyl(b, P(MgGrip, s * 0.085f, h - 0.075f), P(MgGrip, s * 0.085f, h + 0.050f), 0.021f, 0.021f, G(52, 40, 30), 9); } // pegangan sekop berlapis kayu
+            CarModel.Box(b, P(0.315f, 0, h + 0.005f), new Vector3(0.03f, 0.045f, 0.03f), SteelL);                                                                       // tuas pemicu
+            Tube(b, P(0.52f, -0.06f, h + 0.02f), P(0.52f, -0.125f, h + 0.02f), 0.013f, Steel, 6); CarModel.Ball(b, P(0.52f, -0.135f, h + 0.02f), new Vector3(0.022f, 0.022f, 0.022f), dk, 0f, 7); // tuas kokang
+            CarModel.Cyl(b, P(0.90f, 0, h + 0.008f), P(1.30f, 0, h + 0.008f), 0.056f, 0.052f, gm, 14);                                                                   // selubung laras berlubang
+            for (int i = 0; i < 5; i++) for (int k = 0; k < 6; k++) { float a = k * Mathf.PI / 3f + (i % 2) * 0.5f; CarModel.Box(b, P(0.945f + i * 0.075f, Mathf.Cos(a) * 0.053f, h + 0.008f + Mathf.Sin(a) * 0.053f), new Vector3(0.036f, 0.020f, 0.020f), Black); }
+            CarModel.Cyl(b, P(1.30f, 0, h + 0.008f), P(1.74f, 0, h + 0.008f), 0.030f, 0.026f, dk, 12); CarModel.Cyl(b, P(1.74f, 0, h + 0.008f), P(MgMuzzle, 0, h + 0.008f), 0.038f, 0.050f, gm, 12, Black); // laras berat & corong peredam
+            Tube(b, P(1.00f, 0, h + 0.06f), P(1.12f, 0, h + 0.135f), 0.010f, Steel, 6); Tube(b, P(1.12f, 0, h + 0.135f), P(1.24f, 0, h + 0.06f), 0.010f, Steel, 6);     // gagang ganti laras
+            CarModel.Box(b, P(0.50f, 0, h + 0.115f), new Vector3(0.03f, 0.07f, 0.05f), dk); CarModel.Box(b, P(1.27f, 0, h + 0.085f), new Vector3(0.015f, 0.012f, 0.06f), dk); // pisir & pejera
+            CarModel.Box(b, P(0.66f, 0.185f, h - 0.055f), new Vector3(0.30f, 0.17f, 0.21f), Olive); CarModel.Box(b, P(0.66f, 0.272f, h - 0.055f), new Vector3(0.20f, 0.008f, 0.11f), G(206, 176, 58)); // kotak peluru di sisi kiri
+            for (int i = 0; i < 9; i++) { float t = i / 8f, y = Mathf.Lerp(0.19f, 0.045f, t), z = h + 0.055f + 0.055f * Mathf.Sin(t * Mathf.PI); CarModel.Box(b, P(0.645f, y, z), new Vector3(0.115f, 0.014f, 0.020f), brass); CarModel.Box(b, P(0.715f, y, z), new Vector3(0.03f, 0.010f, 0.014f), G(168, 92, 52, 0.2f)); } // sabuk peluru melengkung masuk ke senapan
         });
 
         // meriam utama: selubung panas bersegmen, pembuang asap, rem moncong berlubang. Dipisah supaya bisa mundur saat menembak

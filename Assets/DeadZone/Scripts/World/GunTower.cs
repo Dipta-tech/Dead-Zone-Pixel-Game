@@ -22,8 +22,10 @@ namespace DeadZone
         // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
         // terdorong ke dalam pos, collider mati, dan petak peta jalur zombie dibuka supaya gerombolan menerobos lewat sana
         static readonly List<Transform[]> lineParts = new List<Transform[]>();
-        static readonly int[] BreachOrder = { 1, 2, 4, 0, 5, 3, 6 }; // segmen di samping gerbang jebol duluan
+        static readonly int[] BreachOrder = { 1, 2, 3, 0, 4, 5 }; // segmen di samping gerbang jebol duluan
         static int breached;
+        // segmen garis depan nomor i (Lines) sudah roboh
+        internal static bool Breached(int i) { for (int k = 0; k < breached && k < BreachOrder.Length; k++) if (BreachOrder[k] == i) return true; return false; }
         public static bool Breach(Level lv)
         {
             while (breached < BreachOrder.Length)
@@ -31,7 +33,8 @@ namespace DeadZone
                 int i = BreachOrder[breached++];
                 if (i >= lineParts.Count || !lineParts[i][0]) continue;
                 var o = O(lv); var q = Lines[i];
-                Unlock(lv, o + (Vector2)q, 3.7f, 0.5f, q.z); Unlock(lv, o + new Vector2(q.x + 3.4f, q.y), 4.2f, 0.5f, 90f);
+                Unlock(lv, o + (Vector2)q, 3.7f, 0.5f, q.z); Unlock(lv, o + new Vector2(LineU + RazorU, q.y), 3.9f, 0.5f, 90f); Unlock(lv, o + new Vector2(LineU + FrontU, q.y), 3.3f, 0.4f, 90f);
+                LockFence((at, w, h, rot) => Relock(lv, o + at, w, h, rot)); // pagar listrik & sayap gerbang tetap utuh: zombie tetap hanya bisa masuk lewat tengah
                 foreach (var t in lineParts[i])
                 {
                     if (!t) continue;
@@ -42,6 +45,12 @@ namespace DeadZone
                 return true;
             }
             return false;
+        }
+        static void Relock(Level lv, Vector2 at, float w, float h, float rot)
+        {
+            for (int x = Mathf.FloorToInt(at.x - w * 0.5f - 0.8f); x <= at.x + w * 0.5f + 0.8f; x++)
+                for (int y = Mathf.FloorToInt(at.y - h * 0.5f - 0.8f); y <= at.y + h * 0.5f + 0.8f; y++)
+                    if (Mathf.Abs(x + 0.5f - at.x) <= w * 0.5f + 0.3f && Mathf.Abs(y + 0.5f - at.y) <= h * 0.5f + 0.3f && lv.At(x, y) == '.') { lv.grid[x, y] = 'c'; lv.flow?.SetBlocked(x, y, true); }
         }
         static void Unlock(Level lv, Vector2 at, float w, float h, float rot)
         {
@@ -83,7 +92,7 @@ namespace DeadZone
                 SearchLight.Create(root, head, LampH, i);
                 var beacon = Glow(root, "TowerBeacon", p + new Vector2(-0.9f, 0.9f), new Color(1f, 0.15f, 0.1f), 2.2f, 0.7f);
                 var gt = t.gameObject.AddComponent<GunTower>(); gt.gun = g; gt.beacon = beacon; gt.idleYaw = i == 0 ? -12f : i == 1 ? 6f : 16f;
-                gt.crew = HighGunner.Create(root, SoldierLook.Soldiers[new[] { 4, 5, 9 }[i]], WeaponId.Rifle, DeckH + 0.06f, false, true); gt.crew.Follow(0f, p, gt.idleYaw); // prajurit yang memegang senapan mesin menara
+                gt.crew = HighGunner.Create(root, SoldierLook.Soldiers[new[] { 4, 5, 9 }[i]], WeaponId.Rifle, DeckH + 0.06f); gt.crew.Follow(0f, p, gt.idleYaw, g, gt.muzzleH - 0.05f, false, false, -1f); // prajurit yang memegang senapan mesin menara
             }
             // turret di depan gerbang (di depan tanggul Commander): senapan mesin berat di atas tripod, karung pasir berbentuk U
             {
@@ -171,7 +180,8 @@ namespace DeadZone
         public Transform gun; public HighGunner crew; public Light2D beacon; public float idleYaw, muzzleH = 4.43f;
         const float Range = 25f, Rate = 9.5f, Dmg = 30f;
         public bool preRecruit; // turret gerbang: hanya menembak selama Commander memegangnya (sebelum direkrut); sesudahnya diam & tidak bergerak
-        bool armed; float yaw, recoil, scanT, cd, pauseT, sweep; int burst = 10; Enemy target;
+        const int BeltSize = 120; const float BeltTime = 2.6f; // peluru per sabuk, lama mengganti sabuk
+        bool armed; float yaw, yawV, recoil, scanT, cd, pauseT, sweep, beltT, fireT; int burst = 10, belt; Enemy target;
         readonly List<RaycastHit2D> hits = new List<RaycastHit2D>();
 
         Light2D beam;
@@ -196,14 +206,16 @@ namespace DeadZone
             if (target && !target.Active) target = null;
             float want = target ? Mathf.Atan2(target.transform.position.y - p.y, target.transform.position.x - p.x) * Mathf.Rad2Deg
                                 : idleYaw + Mathf.Sin((sweep += dt) * 0.45f) * 38f;
-            yaw = Mathf.MoveTowardsAngle(yaw, want, (target ? 150f : 22f) * dt);
+            beltT -= dt; fireT -= dt;
+            if (dt > 1e-5f) yaw = Mathf.SmoothDampAngle(yaw, want, ref yawV, target ? 0.13f : 0.5f, target ? 170f : 26f, dt); // berat senapan terasa: mempercepat & melambat halus
             recoil = Mathf.MoveTowards(recoil, 0f, dt * 1.4f);
-            gun.rotation = Quaternion.Euler(0, 0, yaw);
-            gun.position = (Vector3)(p - Dir(yaw) * recoil); if (crew) crew.Follow(dt, p, yaw);
+            gun.rotation = Quaternion.Euler(0, 0, yaw + (fireT > 0f ? Random.Range(-0.4f, 0.4f) : 0f));
+            gun.position = (Vector3)(p - Dir(yaw) * recoil); if (crew) crew.Follow(dt, p, yaw, gun, muzzleH - 0.05f, target, fireT > 0f, beltT > 0f ? 1f - beltT / BeltTime : -1f);
             cd -= dt; pauseT -= dt;
-            if (target && pauseT <= 0f && cd <= 0f && Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 5f)
+            if (target && pauseT <= 0f && cd <= 0f && beltT <= 0f && Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 5f)
             {
-                Fire(p); cd = 1f / Rate;
+                Fire(p); cd = 1f / Rate; fireT = 0.16f;
+                if (crew && ++belt >= BeltSize) { belt = 0; beltT = BeltTime; AudioManager.I.Play("sfx_reload_m60", 0.4f, 0.05f, p); }
                 if (--burst <= 0) { burst = Random.Range(8, 15); pauseT = Random.Range(0.3f, 0.65f); } // berondongan pendek, laras didinginkan
             }
         }
@@ -215,8 +227,8 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e || !e.Active) continue;
-                Vector2 q = e.transform.position; if (q.x < p.x - 2f) continue;
-                float d = (q - p).sqrMagnitude; if (d >= bd) continue;
+                Vector2 q = e.transform.position; if (q.x < p.x - 6f) continue; // termasuk yang sudah menerobos gerbang
+                float d = (q - p).sqrMagnitude; if (d > Range * Range) continue; if (e == target) d *= 0.5f; if (d >= bd) continue; // tidak gonta-ganti sasaran
                 if (Physics2D.Linecast(p, q, Layers.WallMask)) continue;
                 best = e; bd = d;
             }
@@ -238,7 +250,7 @@ namespace DeadZone
                 if (dmg is Enemy || dmg is Boss)
                 {
                     if (!done.Add(dmg)) continue;
-                    dmg.TakeDamage(new DamageInfo { amount = Dmg, from = p, dir = dir, knock = 0.6f });
+                    dmg.TakeDamage(new DamageInfo { amount = Siege.Ally(dmg as Enemy, Dmg), from = p, dir = dir, knock = 0.6f * Siege.Knock });
                     if (++pierced >= 2) { end = h.point; break; }
                     continue;
                 }

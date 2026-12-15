@@ -11,7 +11,7 @@ namespace DeadZone
         static void BuildCrowd(Level lv, Transform root, Vector2 o)
         {
             var crowd = new GameObject("CampCrowd").AddComponent<CampCrowd>(); crowd.transform.SetParent(root, false);
-            crowd.gate = o + new Vector2(45f, 12f);
+            crowd.gate = o + new Vector2(45f, 12f); Siege.ResetStatics();
             // ---- warga sipil: 4 duduk di batang kayu mengelilingi api unggun (menghangatkan tangan, makan sup, roti, minum),
             // 2 keluar-masuk tenda (satu mengangkut karung perbekalan), 2 mengobrol berdiri
             Vector2 F = o + ArmyFire;
@@ -37,19 +37,26 @@ namespace DeadZone
             // ---- prajurit: 2 di depan gerbang & 2 regu gerak cepat yang berlarian menembak antar titik lindung,
             // 4 penjaga di tengah pos
             var L = SoldierLook.Soldiers; Vector2 At(float u, float v) => Free(lv, o + new Vector2(u, v));
-            var g0 = Cop.Create(crowd.transform, At(45.0f, 10.0f), L[2], WeaponId.Rifle, Cop.Role.Gate, "GateSoldier 0"); g0.Watch(Vector2.right); g0.Skirmish(3.5f, At(45.0f, 10.0f), At(46.9f, 10.0f), At(42.2f, 10.2f), At(44.2f, 11.2f));
-            var g1 = Cop.Create(crowd.transform, At(45.0f, 14.0f), L[1], WeaponId.Scar, Cop.Role.Gate, "GateSoldier 1"); g1.Watch(Vector2.right); g1.Skirmish(3.5f, At(45.0f, 14.0f), At(46.9f, 14.0f), At(43.8f, 12.9f), At(45.4f, 12.8f));
-            var g2 = Cop.Create(crowd.transform, At(39.6f, 11.4f), L[0], WeaponId.Scar, Cop.Role.Gate, "Runner 0"); g2.Watch(Vector2.right); g2.Power = 0.55f; g2.Skirmish(3.9f, At(39.6f, 11.4f), At(44.0f, 12.0f), At(41.4f, 12.6f), At(46.2f, 11.6f));
-            var g3 = Cop.Create(crowd.transform, At(38.6f, 10.0f), L[3], WeaponId.Rifle, Cop.Role.Gate, "Runner 1"); g3.Watch(Vector2.right); g3.Power = 0.55f; g3.Skirmish(3.9f, At(38.6f, 10.0f), At(43.2f, 10.8f), At(40.8f, 10.2f), At(46.4f, 12.6f));
-            Cop.Create(crowd.transform, Vector2.zero, L[0], WeaponId.Rifle, Cop.Role.Guard, "Guard 0").Patrol(At(24.5f, 11.0f), At(34.5f, 11.0f));
+            var g0 = Cop.Create(crowd.transform, At(45.0f, 10.5f), L[2], WeaponId.Rifle, Cop.Role.Gate, "GateSoldier 0"); g0.Watch(Vector2.right); g0.Skirmish(3.5f, At(45.0f, 10.5f), At(46.9f, 10.0f), At(42.2f, 10.2f), At(44.2f, 11.2f));
+            var g1 = Cop.Create(crowd.transform, At(45.0f, 13.5f), L[1], WeaponId.Scar, Cop.Role.Gate, "GateSoldier 1"); g1.Watch(Vector2.right); g1.Skirmish(3.5f, At(45.0f, 13.5f), At(46.9f, 14.0f), At(43.8f, 12.9f), At(45.4f, 12.8f));
+            var g2 = Cop.Create(crowd.transform, At(41.9f, 13.6f), L[0], WeaponId.Scar, Cop.Role.Gate, "Runner 0"); g2.Watch(Vector2.right); g2.Power = 0.65f; g2.Skirmish(3.9f, At(41.9f, 13.6f), At(44.0f, 12.0f), At(42.6f, 12.9f), At(46.2f, 11.6f));
+            var g3 = Cop.Create(crowd.transform, At(42.0f, 10.9f), L[3], WeaponId.Rifle, Cop.Role.Gate, "Runner 1"); g3.Watch(Vector2.right); g3.Power = 0.65f; g3.Skirmish(3.9f, At(42.0f, 10.9f), At(43.4f, 10.6f), At(42.2f, 11.8f), At(46.4f, 12.8f));
+            // garis depan terpukul mundur langkah demi langkah ke sisi tank tengah saat diterobos, lalu merebut gerbang lagi
+            Vector2[] Way(params float[] q) { var w = new Vector2[q.Length / 2]; for (int i = 0; i < w.Length; i++) w[i] = o + new Vector2(q[i * 2], q[i * 2 + 1]); return w; }
+            g0.FallBack(Way(41.9f, 9.9f, 38.6f, 9.2f, 36.9f, 7.8f, 34.6f, 7.6f)); g1.FallBack(Way(42.0f, 14.0f, 38.9f, 13.4f, 36.0f, 12.5f, 33.6f, 12.5f));
+            g2.FallBack(Way(41.6f, 14.2f, 38.4f, 14.3f, 36.6f, 13.6f, 34.8f, 13.3f)); g3.FallBack(Way(41.6f, 10.0f, 38.2f, 9.9f, 37.2f, 8.5f, 35.8f, 7.3f));
+            // 4 penembak M60 RAMBO di belakang pagar besi: 2 di POS 01 (mengapit menara), 1 di tengah, 1 di kanan (utara)
+            Cop Heavy(int look, float u, float v, float u2, float v2, string n) { var h = Cop.Create(crowd.transform, At(u, v), L[look], WeaponId.M60, Cop.Role.Gate, n); h.Watch(Vector2.right); h.Skirmish(2.4f, At(u, v), At(u2, v2)); Put(root, "BeltBox", BeltBox(look), (Vector2)h.transform.position + new Vector2(-0.95f, 0.35f), 12f); return h; }
+            Heavy(15, 42.0f, 8.1f, 42.2f, 8.9f, "M60 Pos 1A"); Heavy(16, 42.0f, 3.2f, 42.0f, 2.2f, "M60 Pos 1B"); Heavy(17, 39.4f, 12.0f, 39.5f, 12.9f, "M60 Tengah").FallBack(Way(38.7f, 12.1f, 37.2f, 12.3f)); Heavy(18, 42.0f, 21.4f, 42.0f, 22.6f, "M60 Kanan");
+            Cop.Create(crowd.transform, Vector2.zero, L[0], WeaponId.Rifle, Cop.Role.Guard, "Guard 0").Patrol(At(26.8f, 6.7f), At(35.8f, 6.7f));
             Cop.Create(crowd.transform, Vector2.zero, L[3], WeaponId.Scar, Cop.Role.Guard, "Guard 1").Patrol(At(10.2f, 15.5f), At(10.2f, 7.2f));
             Cop.Create(crowd.transform, At(16.0f, 17.6f), L[1], WeaponId.Rifle, Cop.Role.Guard, "Guard 2").Watch(new Vector2(1f, -0.4f));
-            Cop.Create(crowd.transform, At(33.0f, 5.4f), L[2], WeaponId.Scar, Cop.Role.Guard, "Guard 3").Watch(new Vector2(1f, 0.3f));
+            Cop.Create(crowd.transform, At(31.0f, 4.6f), L[2], WeaponId.Scar, Cop.Role.Guard, "Guard 3").Watch(new Vector2(1f, 0.3f));
             // 6 prajurit tambahan: regu tembak sayap utara & selatan garis karung pasir, patroli barat, penjaga tank
-            var n0 = Cop.Create(crowd.transform, At(41.7f, 20.2f), L[7], WeaponId.Rifle, Cop.Role.Gate, "NorthLine 0"); n0.Watch(Vector2.right); n0.Power = 0.8f; n0.Skirmish(3.6f, At(41.7f, 20.2f), At(40.2f, 20.0f), At(41.9f, 21.3f));
-            var n1 = Cop.Create(crowd.transform, At(42.2f, 28.4f), L[10], WeaponId.Scar, Cop.Role.Gate, "NorthLine 1"); n1.Watch(Vector2.right); n1.Power = 0.8f; n1.Skirmish(3.6f, At(42.2f, 28.4f), At(42.2f, 30.6f), At(42.4f, 24.4f));
-            var n2 = Cop.Create(crowd.transform, At(42.3f, 4.9f), L[11], WeaponId.Rifle, Cop.Role.Gate, "SouthLine"); n2.Watch(Vector2.right); n2.Power = 0.8f; n2.Skirmish(3.6f, At(42.3f, 4.9f), At(42.2f, 7.6f), At(42.3f, 6.2f));
-            Cop.Create(crowd.transform, Vector2.zero, L[12], WeaponId.Rifle, Cop.Role.Guard, "Guard 4").Patrol(At(27.0f, 20.8f), At(26.6f, 26.6f)); // di belakang kedua tank
+            var n0 = Cop.Create(crowd.transform, At(41.8f, 24.2f), L[7], WeaponId.Rifle, Cop.Role.Gate, "NorthLine 0"); n0.Watch(Vector2.right); n0.Power = 0.8f; n0.Skirmish(3.6f, At(41.8f, 24.2f), At(40.2f, 23.8f), At(41.0f, 23.4f));
+            var n1 = Cop.Create(crowd.transform, At(42.2f, 28.4f), L[10], WeaponId.Scar, Cop.Role.Gate, "NorthLine 1"); n1.Watch(Vector2.right); n1.Power = 0.8f; n1.Skirmish(3.6f, At(42.2f, 28.4f), At(42.2f, 30.6f), At(42.0f, 32.4f));
+            var n2 = Cop.Create(crowd.transform, At(41.6f, 1.2f), L[11], WeaponId.Rifle, Cop.Role.Gate, "SouthLine"); n2.Watch(Vector2.right); n2.Power = 0.8f; n2.Skirmish(3.6f, At(41.6f, 1.2f), At(40.0f, 1.4f), At(40.2f, 3.0f));
+            Cop.Create(crowd.transform, Vector2.zero, L[12], WeaponId.Rifle, Cop.Role.Guard, "Guard 4").Patrol(At(27.0f, 20.8f), At(26.6f, 26.6f)); // di belakang tank utara
             Cop.Create(crowd.transform, Vector2.zero, L[13], WeaponId.Scar, Cop.Role.Guard, "Guard 5").Patrol(At(-2.4f, 12.6f), At(-2.4f, 26.0f)); // taman kendaraan
             Cop.Create(crowd.transform, At(-14.2f, 10.8f), L[14], WeaponId.Rifle, Cop.Role.Guard, "Guard 6").Watch(new Vector2(1f, -0.2f));
             // polisi yang selamat membantu mengamankan warga: di perkemahan selatan, api unggun utama, dan rumah sakit lapangan
@@ -62,6 +69,13 @@ namespace DeadZone
             { var ap = Free(lv, o + q); SiegeAlarm.Create(root, Put(root, "AlarmPost", AlarmPost(), ap)); }
             crowd.spawns = new[] { o + new Vector2(57f, 9f), o + new Vector2(58f, 12f), o + new Vector2(57f, 15f), o + new Vector2(61f, 11f), o + new Vector2(60f, 16.5f), o + new Vector2(60f, 7.5f), o + new Vector2(59f, 21.5f), o + new Vector2(61f, 25f), o + new Vector2(58.5f, 4.5f), o + new Vector2(64f, 18f) };
         }
+
+        // kotak sabuk peluru M60 terbuka dengan sabuk menjuntai, di belakang tiap penembak
+        static Mesh BeltBox(int k) => Get("BeltBox" + k, b =>
+        {
+            CarModel.Box(b, P(0, 0, 0.14f), new Vector3(0.46f, 0.26f, 0.28f), Olive); CarModel.Box(b, P(0, 0, 0.285f), new Vector3(0.40f, 0.20f, 0.01f), Black); CarModel.Box(b, P(0, 0.17f, 0.30f), new Vector3(0.46f, 0.03f, 0.26f), Mul(Olive, 0.85f));
+            for (int i = 0; i < 12; i++) { float t = i / 11f; CarModel.Box(b, P(-0.15f + t * 0.55f, -0.05f - t * 0.1f, 0.30f + 0.08f * Mathf.Sin(t * 3.1f) - 0.27f * t * t), new Vector3(0.026f, 0.13f, 0.026f), G(188, 148, 62, 0.2f)); }
+        });
 
         // titik bebas terdekat (petak lantai '.' tanpa benda) dari titik rancangan
         static Vector2 Free(Level lv, Vector2 p)
@@ -80,29 +94,69 @@ namespace DeadZone
         }
     }
 
-    // Zombie terus mendekat dari jalan tol ke gerbang pos sebelum serbuan kiamat: prajurit gerbang menembakinya.
+    // Sebelum Commander direkrut: begitu pemain berada di dalam pos, zombie menyerbu gerbang tanpa henti (selama apa pun ditunggu),
+    // dengan irama terobosan & serangan balik dari Siege. Saat pemain masih di jalan tol hanya beberapa ekor yang mendekat.
+    // Sesudah direkrut Level.TollRush yang mendatangkan zombie; di sini tinggal irama dan pembebasan zombie yang tersangkut.
     public class CampCrowd : MonoBehaviour
     {
         public Vector2 gate;
         public Vector2[] spawns;
-        float spawnT = 2f;
+        float spawnT = 2f, freeT;
 
         void Update()
         {
             var pl = Player.I; var lv = Level.I;
-            if (!pl || !lv || spawns == null || Game.I == null || Game.I.State != GameState.Playing || lv.Apocalypse) return;
-            if (((Vector2)pl.transform.position - gate).sqrMagnitude > 46f * 46f) return;
-            spawnT -= Time.deltaTime; if (spawnT > 0f) return;
-            spawnT = Random.Range(1.3f, 2.6f);
-            int n = 0; foreach (var e in Enemy.Alive) if (e.lured && e.Active && ((Vector2)e.transform.position - gate).sqrMagnitude < 22f * 22f) n++;
-            if (n >= 7) return;
-            for (int t = 0; t < 6; t++)
+            if (!pl || !lv || spawns == null || Game.I == null || Game.I.State != GameState.Playing) return;
+            Vector2 pp = pl.transform.position; if (!lv.massacre.Contains(pp) || pp.x > gate.x + 46f) { Siege.Rest(Time.deltaTime); return; }
+            float dt = Time.deltaTime; Siege.Step(dt);
+            freeT -= dt; if (freeT <= 0f) { freeT = 0.5f; Unstick(lv, pp); }
+            if (lv.Apocalypse) return;
+            spawnT -= dt; if (spawnT > 0f) return;
+            bool home = pp.x < gate.x + 7f, push = Siege.Now == Siege.Beat.Break; // pemain sudah di balik karung pasir depan
+            spawnT = home ? Random.Range(0.09f, 0.18f) : Random.Range(1.3f, 2.6f);
+            if (!home)
             {
-                var p = spawns[Random.Range(0, spawns.Length)] + Random.insideUnitCircle; var c = Level.Cell(p);
-                if (lv.At(c.x, c.y) != '.') continue;
-                var z = Enemy.Spawn(Random.value < 0.25f ? Balance.Runner : Balance.Walker, p, true);
-                if (z) z.lured = true;
+                int n = 0; foreach (var e in Enemy.Alive) if (e.lured && e.Active && ((Vector2)e.transform.position - gate).sqrMagnitude < 22f * 22f) n++;
+                if (n < 7) for (int t = 0; t < 6; t++) if (Put(lv, spawns[Random.Range(0, spawns.Length)] + Random.insideUnitCircle, Random.value < 0.25f ? Balance.Runner : Balance.Walker, true, out var z)) { z.lured = true; if (Random.value < 0.35f) z.Rush(); break; }
                 return;
+            }
+            int near = 0; foreach (var e in Enemy.Alive) if (e.Active && e.transform.position.x > gate.x - 18f && e.transform.position.x < gate.x + 34f) near++;
+            for (int k = push ? 3 : 2; k > 0 && near < Balance.SiegeAlive + (push ? 26 : 0) && Enemy.ActiveCount < Balance.SiegeCap; k--)
+            {
+                if (!Away(lv, pp, 13f, 30f, out var p)) return;
+                float r = Random.value; var d = r < 0.05f ? Balance.Tank : r < 0.12f ? Balance.Bloater : r < 0.22f ? Balance.Crawler : r < 0.62f ? Balance.Runner : Balance.Walker;
+                if (Put(lv, p, d, false, out var z)) { near++; z.Frenzy(push ? 1.55f : 1.35f); Level.Assault(z); z.Activate(false); }
+            }
+        }
+
+        static bool Put(Level lv, Vector2 p, EnemyDef d, bool emerge, out Enemy z)
+        {
+            z = null; var c = Level.Cell(p); if (lv.At(c.x, c.y) != '.') return false;
+            z = Enemy.Spawn(d, p, emerge); return z;
+        }
+
+        // petak bebas di jalan tol di depan gerbang (u0..u1 dari gerbang) yang berada di luar layar pemain
+        bool Away(Level lv, Vector2 pp, float u0, float u1, out Vector2 p)
+        {
+            for (int t = 0; t < 14; t++)
+            {
+                p = new Vector2(gate.x + Random.Range(u0, u1), Random.Range(lv.massacre.yMin + 1.2f, lv.massacre.yMax - 1.2f)); var c = Level.Cell(p);
+                if (lv.At(c.x, c.y) == '.' && Hidden(p, pp)) return true;
+            }
+            p = default; return false;
+        }
+        static bool Hidden(Vector2 p, Vector2 pp) => Mathf.Abs(p.x - pp.x) > 15f || Mathf.Abs(p.y - pp.y) > 11f;
+
+        // zombie yang tersangkut jauh di jalan tol memakan jatah jumlah zombie (dulu membuat serbuan tampak habis):
+        // dipindahkan ke depan gerbang selama keduanya di luar layar
+        void Unstick(Level lv, Vector2 pp)
+        {
+            int left = 6;
+            for (int i = 0; i < Enemy.Alive.Count && left > 0; i++)
+            {
+                var e = Enemy.Alive[i]; if (!e || !e.Active || !e.Stalled || !e.horde) continue;
+                if (e.Pos.x < gate.x + 13f || !lv.massacre.Contains(e.Pos) || !Hidden(e.Pos, pp) || !Away(lv, pp, 11f, 20f, out var p)) continue;
+                e.Warp(p); left--;
             }
         }
     }

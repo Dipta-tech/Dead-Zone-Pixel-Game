@@ -9,7 +9,7 @@ namespace DeadZone
     public class FX : MonoBehaviour
     {
         public static FX I;
-        internal static void ResetStatics() { I = null; beam = null; }
+        internal static void ResetStatics() { I = null; beam = null; solid = null; }
         Transform root;
 
         class OneShot { public SpriteRenderer sr; public SpriteAnim anim; public float life; public Vector3 vel; public float drag; }
@@ -74,19 +74,28 @@ namespace DeadZone
         public void Line(Vector2 a, Vector2 b, Color c, float width = 1f / 16f, float life = 0.06f) => Line3(a, b, c, width, life);
 
         // tracer di ruang 3D (z negatif = di atas tanah)
-        public void Line3(Vector3 a, Vector3 b, Color c, float width, float life)
+        public void Line3(Vector3 a, Vector3 b, Color c, float width, float life, bool flat = false) // flat: tebalnya rata (petir), bukan meruncing seperti peluru
         {
             Tracer t = tracerPool.Count > 0 ? tracerPool.Pop() : NewTracer();
             t.sr.gameObject.SetActive(true);
-            // sprite berkas (pangkal di kiri) direntangkan dari a ke b, sisi lebarnya menghadap kamera
+            t.sr.sprite = flat ? SolidBeam() : BeamSprite(); Stretch(t.sr.transform, a, b, width);
+            t.c = c; t.t = 0; t.life = life; t.sr.color = c;
+            tracers.Add(t);
+        }
+        // berkas cahaya tetap (kawat listrik pagar): pemanggil yang mengatur warnanya
+        public SpriteRenderer Beam(Transform parent, Vector3 a, Vector3 b, float width)
+        {
+            var sr = Art.MakeSprite("beam", parent, SolidBeam(), Order.Tracer, Art.Additive); Stretch(sr.transform, a, b, width); return sr;
+        }
+        // sprite berkas (pangkal di kiri) direntangkan dari a ke b, sisi lebarnya menghadap kamera
+        static void Stretch(Transform t, Vector3 a, Vector3 b, float width)
+        {
             var d = b - a; float len = Mathf.Max(0.01f, d.magnitude); d /= len;
             var f = CameraRig.I ? CameraRig.I.cam.transform.forward : Vector3.forward;
             var z = f - d * Vector3.Dot(f, d);
             z = z.sqrMagnitude > 1e-4f ? z.normalized : Vector3.Cross(d, Vector3.up).normalized;
-            t.sr.transform.SetPositionAndRotation(a, Quaternion.LookRotation(z, Vector3.Cross(z, d)));
-            t.sr.transform.localScale = new Vector3(len, width * 2f, 1f); // tinggi sprite 0,5 unit
-            t.c = c; t.t = 0; t.life = life; t.sr.color = c;
-            tracers.Add(t);
+            t.SetPositionAndRotation(a, Quaternion.LookRotation(z, Vector3.Cross(z, d)));
+            t.localScale = new Vector3(len, width * 2f, 1f); // tinggi sprite 0,5 unit
         }
 
         Tracer NewTracer()
@@ -95,7 +104,14 @@ namespace DeadZone
         }
 
         // Bukan LineRenderer: buffer garis yang dibuat ulang tiap tembakan dicurigai ikut memicu crash GPU Intel.
-        static Sprite beam;
+        static Sprite beam, solid;
+        // berkas rata dari ujung ke ujung, hanya pinggirnya memudar (sprite beam meruncing seperti peluru)
+        static Sprite SolidBeam()
+        {
+            if (solid) return solid; const int W = 64, H = 32; var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "SolidBeam" }; var px = new Color32[W * H];
+            for (int y = 0; y < H; y++) { float f = Mathf.Abs((y + 0.5f) / H * 2f - 1f), a = Mathf.Pow(1f - f, 1.8f); for (int x = 0; x < W; x++) px[x + y * W] = new Color(1f, 1f, 1f, a); }
+            tex.SetPixels32(px); tex.Apply(); solid = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), W, 0, SpriteMeshType.FullRect); return solid; // 1 x 0,5 unit
+        }
         static Sprite BeamSprite()
         {
             if (beam) return beam;

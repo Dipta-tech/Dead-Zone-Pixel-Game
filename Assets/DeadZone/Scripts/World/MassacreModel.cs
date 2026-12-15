@@ -13,21 +13,24 @@ namespace DeadZone
     // Posisi di bawah memakai (u, v) = jarak dari sudut barat daya ruangan, dalam sel.
     public static partial class CampModel
     {
-        const float LineU = 43.3f;                       // garis karung pasir; di baratnya pos militer
-        public const float SafeU = 47f;                  // zombie tidak disebar di barat garis ini
+        internal const float LineU = 43.3f;                       // garis karung pasir; di baratnya pos militer
+        public const float SafeU = 52f;                  // zombie tidak disebar di barat garis ini
         static readonly Color Army = G(80, 88, 54, 0.75f), ArmyD = G(54, 60, 38, 0.8f), Canvas = G(112, 106, 74), CanvasD = G(70, 66, 48), Tyre = G(30, 30, 32), Glassy = G(22, 32, 38, 0f), Lampy = G(232, 226, 200, 0.6f);
 
         static readonly Vector3[] Trucks = { new Vector3(9f, 19.8f, 4f), new Vector3(18.6f, 20.1f, 177f), new Vector3(11f, 3.5f, -5f),
             new Vector3(-9.8f, 15.0f, 3f), new Vector3(-10.0f, 18.8f, -2f), new Vector3(-9.6f, 22.6f, 4f), new Vector3(-3.6f, 31.2f, 182f), new Vector3(-10.6f, 31.0f, 176f) }; // taman kendaraan di barat; z = arah (derajat)
         static readonly int[] TruckKind = { 0, 1, 2, 1, 0, 3, 0, 1 }; // 3 = truk tangki bahan bakar
-        static readonly Vector3[] Police = { new Vector3(51.6f, 18.7f, 98f), new Vector3(52.6f, 5f, 74f), new Vector3(66.5f, 4.2f, 14f), new Vector3(69.4f, 19.2f, -28f), new Vector3(77f, 11.5f, 96f), new Vector3(57.4f, 27.6f, 24f), new Vector3(71f, 29.2f, 158f), new Vector3(82f, 25.4f, 100f) };
+        static readonly Vector3[] Police = { new Vector3(55.4f, 19.2f, 98f), new Vector3(55.8f, 5.4f, 74f), new Vector3(66.5f, 4.2f, 14f), new Vector3(69.4f, 19.2f, -28f), new Vector3(77f, 11.5f, 96f), new Vector3(57.4f, 27.6f, 24f), new Vector3(71f, 29.2f, 158f), new Vector3(82f, 25.4f, 100f) };
         static readonly Vector3 Heli = new Vector3(60f, 13.6f, 24f), HeliTail = new Vector3(55.2f, 10.4f, 62f);
-        static readonly Vector3[] ArmyTents = { new Vector3(27.8f, 31.0f, 0), new Vector3(33.2f, 31.1f, 1), new Vector3(38.6f, 31.0f, 0), new Vector3(3.6f, 7.6f, 2), new Vector3(26.4f, 3.0f, 0), new Vector3(40.7f, 3.0f, 2), new Vector3(-12.8f, 8.7f, 0), new Vector3(-7.4f, 8.9f, 2), new Vector3(-2.0f, 8.8f, 0) }; // z = jenis
+        static readonly Vector3[] ArmyTents = { new Vector3(27.8f, 31.0f, 0), new Vector3(33.2f, 31.1f, 1), new Vector3(38.6f, 31.0f, 0), new Vector3(3.6f, 7.6f, 2), new Vector3(26.4f, 3.0f, 0), new Vector3(21.9f, 2.3f, 2), new Vector3(-12.8f, 8.7f, 0), new Vector3(-7.4f, 8.9f, 2), new Vector3(-2.0f, 8.8f, 0) }; // z = jenis
         static readonly Vector3[] Stacks = { new Vector3(3.2f, 17.4f, 0), new Vector3(22f, 16.9f, 8f), new Vector3(25.6f, 9.4f, -6f), new Vector3(18.2f, 7f, 4f), new Vector3(8.2f, 10.2f, 90f), new Vector3(-13.6f, 26.6f, 90f), new Vector3(1.6f, 24.6f, 4f), new Vector3(23.6f, 24.6f, 88f) };
-        static readonly Vector3[] Pallets = { new Vector3(13.6f, 12.2f, 3f), new Vector3(34.6f, 16.6f, -4f), new Vector3(39.6f, 8.2f, 5f), new Vector3(38.4f, 24.6f, 92f), new Vector3(-4.6f, 21.4f, 3f), new Vector3(-4.8f, 17.6f, -4f) };
-        static readonly Vector3[] Lines = { new Vector3(LineU, 3.1f, 87f), new Vector3(LineU + 0.25f, 7.1f, 94f), new Vector3(LineU + 0.2f, 16.9f, 86f), new Vector3(LineU - 0.1f, 20.9f, 92f), new Vector3(LineU + 0.15f, 24.8f, 88f), new Vector3(LineU - 0.05f, 28.6f, 93f), new Vector3(LineU + 0.1f, 32.1f, 87f) };
+        static readonly Vector3[] Pallets = { new Vector3(13.6f, 12.2f, 3f), new Vector3(34.6f, 16.6f, -4f), new Vector3(38.4f, 24.6f, 92f), new Vector3(-4.6f, 21.4f, 3f), new Vector3(-4.8f, 17.6f, -4f) };
+        // Garis pertahanan dari timur (arah zombie) ke barat: karung pasir depan, kawat silet, karung pasir utama, lalu pagar besi
+        // beraliran listrik (ElectricFence.cs) yang menyatu dengan gedung di utara & selatan; satu-satunya jalan masuk gerbang tengah.
+        const float RazorU = 5.2f, FrontU = 7.2f;        // jarak kawat silet & karung pasir depan dari LineU
+        static readonly Vector3[] Lines = { new Vector3(LineU + 2.2f, 2.1f, 88f), new Vector3(LineU + 2.2f, 7.1f, 91f), new Vector3(LineU + 2.2f, 16.9f, 89f), new Vector3(LineU + 2.15f, 21.9f, 92f), new Vector3(LineU + 2.25f, 26.9f, 88f), new Vector3(LineU + 2.2f, 31.9f, 91f) };
         // karung pasir di dalam pos: sarang M60, lapis kedua, dan pelindung peti & kartu
-        static readonly Vector3[] Nests = { new Vector3(42.2f, 14.2f, 18f), new Vector3(38.2f, 13.9f, 96f), new Vector3(36.9f, 6.3f, 84f), new Vector3(29f, 12.6f, 4f), new Vector3(24.2f, 7f, 92f), new Vector3(7.2f, 12.6f, 88f), new Vector3(4.2f, 15.2f, 2f), new Vector3(4.4f, 10f, -3f), new Vector3(14.9f, 5f, 88f), new Vector3(38.9f, 21.2f, 94f), new Vector3(36.3f, 28.0f, 12f), new Vector3(24.4f, 28.0f, 90f) };
+        static readonly Vector3[] Nests = { new Vector3(40.5f, 12.0f, 92f), new Vector3(37.4f, 16.2f, 96f), new Vector3(37.6f, 4.0f, 84f), new Vector3(29f, 12.6f, 4f), new Vector3(24.2f, 7f, 92f), new Vector3(7.2f, 12.6f, 88f), new Vector3(4.2f, 15.2f, 2f), new Vector3(4.4f, 10f, -3f), new Vector3(14.9f, 5f, 88f), new Vector3(38.9f, 21.2f, 94f), new Vector3(36.3f, 28.0f, 12f), new Vector3(24.4f, 28.0f, 90f) };
         static readonly Vector2 ArmyFire = new Vector2(21f, 12.2f);
         static readonly Vector2 SouthFire = new Vector2(-7.2f, 4.0f); // api unggun perkemahan warga sipil
 
@@ -39,7 +42,7 @@ namespace DeadZone
         // Dipanggil sebelum properti kota disebar: kunci petak semua benda besar.
         public static bool PlanMassacre(Level lv)
         {
-            lv.massacre = default; var room = lv.RoomById("R9"); if (room == null || room.interior.width < 100f) return false;
+            ResetFence(); lv.massacre = default; var room = lv.RoomById("R9"); if (room == null || room.interior.width < 100f) return false;
             lv.massacre = room.interior; var o = O(lv);
             void Lock(Vector2 at, float w, float h, float rot)
             {
@@ -58,7 +61,8 @@ namespace DeadZone
             foreach (var t in ArmyTents) Lock(t, 3.3f, 2.5f, 0f);
             foreach (var t in Stacks) Lock(t, 1.9f, 0.9f, t.z);
             foreach (var t in Pallets) Lock(t, 2.2f, 1.2f, t.z);
-            foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(t.x + 3.4f, t.y), 4.2f, 0.5f, 90f); }
+            foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(LineU + RazorU, t.y), 3.9f, 0.5f, 90f); Lock(new Vector2(LineU + FrontU, t.y), 3.3f, 0.4f, 90f); }
+            LockFence((at, w, h, rot) => Lock(at, w, h, rot));
             foreach (var t in Nests) Lock(t, 2.3f, 0.4f, t.z);
             Lock(ArmyFire, 1.2f, 1.2f, 0f);
             Lock(SouthFire, 1.2f, 1.2f, 0f); foreach (var t in Tanks) Lock(t, TankL + 0.2f, TankW + 0.2f, t.z); LockHospital((at, w, h, rot) => Lock(at, w, h, rot));
@@ -83,7 +87,7 @@ namespace DeadZone
         public static void BuildMassacre(Level lv, Transform parent)
         {
             var root = new GameObject("MassacreZone").transform; root.SetParent(parent, false);
-            lineParts.Clear(); breached = 0;
+            lineParts.Clear(); breached = 0; ResetFence();
             var o = O(lv); var rnd = new System.Random(77); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             Vector2 At(float u, float v) => o + new Vector2(u, v);
 
@@ -104,11 +108,11 @@ namespace DeadZone
             Solid(Put(root, "Campfire", Campfire(), o + ArmyFire), new Vector2(1.2f, 1.0f), Layers.Fence); Fire.Create(root, o + ArmyFire, 0.62f, true, true, 0.10f);
             Solid(Put(root, "Campfire", Campfire(), o + SouthFire), new Vector2(1.2f, 1.0f), Layers.Fence); Fire.Create(root, o + SouthFire, 0.55f, true, true, 0.10f); Glow(root, "CampfireGlow", o + SouthFire, new Color(1f, 0.56f, 0.22f), 6.5f, 1.2f);
             foreach (var q in new[] { ArmyFire, SouthFire }) { Put(root, "Log", Log(), o + q + new Vector2(-1.8f, -0.2f), 74f); Put(root, "Log", Log(), o + q + new Vector2(1.8f, -0.3f), -70f); }
-            foreach (var q in new[] { new Vector3(41.2f, 18.9f, 0), new Vector3(40.6f, 18.5f, 1), new Vector3(5.6f, 15.4f, 1), new Vector3(15.8f, 16.9f, 0), new Vector3(28.4f, 9.1f, 1), new Vector3(-13.9f, 20.6f, 1), new Vector3(-13.4f, 20.1f, 1), new Vector3(-13.8f, 13.0f, 0), new Vector3(-0.4f, 28.4f, 1), new Vector3(24.8f, 22.6f, 0) }) Put(root, "Drum", Drum((int)q.z), At(q.x, q.y));
+            foreach (var q in new[] { new Vector3(38.3f, 19.0f, 0), new Vector3(38.9f, 18.7f, 1), new Vector3(5.6f, 15.4f, 1), new Vector3(15.8f, 16.9f, 0), new Vector3(28.2f, 10.6f, 1), new Vector3(-13.9f, 20.6f, 1), new Vector3(-13.2f, 19.95f, 1), new Vector3(-13.8f, 13.0f, 0), new Vector3(-0.4f, 28.4f, 1), new Vector3(24.8f, 22.6f, 0) }) Put(root, "Drum", Drum((int)q.z), At(q.x, q.y));
             Put(root, "GunCrate", GunCrate(), At(32.6f, 16.7f), -8f); // digeser ke belakang-kanan supaya tidak menutupi M60 (u 30,5, v 14,5)
             BuildArmory(root, o); // rak & peti senjata hiasan di sekitar M60 (ArmoryModel.cs)
-            Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(41.2f, 22.2f), 1f);
-            Put(root, "MilitarySign", Sign("AREA", "MILITER"), At(48.6f, 16.3f), -3f); // papan kayu di luar gerbang, seperti papan kamp survivor
+            Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(39.7f, 19.55f), 1f);
+            Put(root, "MilitarySign", Sign("AREA", "MILITER"), At(54.0f, 16.0f), -3f); // papan kayu di luar gerbang, seperti papan kamp survivor
             Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f); Glow(root, "PostGlow", At(21f, 12f), new Color(1f, 0.76f, 0.5f), 24f, 0.5f); Glow(root, "PostGlow", At(-6f, 16f), new Color(1f, 0.76f, 0.5f), 20f, 0.42f); Glow(root, "PostGlow", At(30f, 26f), new Color(0.86f, 0.88f, 1f), 18f, 0.4f);
             Glow(root, "KeyGlow", At(4.5f, 12.5f), new Color(0.35f, 0.6f, 1f), 3.2f, 0.9f);
             // komandan pos yang gugur di samping kartu akses LV 2: seolah kartunya terlepas dari tangan pemiliknya
@@ -139,22 +143,24 @@ namespace DeadZone
             // ---- garis pertahanan: karung pasir, gulungan kawat silet, lampu sorot
             for (int i = 0; i < Lines.Length; i++)
             {
-                var q = Lines[i]; var bags = Put(root, "Sandbags", Bags(7, 5), o + (Vector2)q, q.z); Solid(bags, new Vector2(3.9f, 0.5f), Layers.Fence);
-                var bbase = Put(root, "SandbagsBase", Bags(7, 3), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
-                var razor = Put(root, "RazorWire", Razor(4.2f, 5 + i), At(q.x + 3.4f, q.y), 90f); Solid(razor, new Vector2(4.2f, 0.5f), Layers.Fence);
-                lineParts.Add(new[] { bags, bbase, razor }); // bisa dijebol zombie saat serbuan kiamat (Breach, GunTower.cs)
+                var q = Lines[i]; var bags = Put(root, "Sandbags", Bags(7, 4), o + (Vector2)q, q.z); Solid(bags, new Vector2(3.8f, 0.5f), Layers.Fence);
+                var bbase = Put(root, "SandbagsBase", Bags(7, 2), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
+                var razor = Put(root, "RazorWire", Razor(3.9f, 5 + i), At(LineU + RazorU, q.y), 90f); Solid(razor, new Vector2(3.9f, 0.5f), Layers.Fence);
+                var front = Put(root, "SandbagsFront", Bags(6, 3), At(LineU + FrontU, q.y), 90f + (i % 2 == 0 ? 2f : -2f)); Solid(front, new Vector2(3.3f, 0.4f), Layers.Fence);
+                lineParts.Add(new[] { bags, bbase, razor, front }); // bisa dijebol zombie saat serbuan kiamat (Breach, GunTower.cs); pagar listrik di belakangnya tidak
             }
+            BuildFence(root, o); // pagar besi beraliran listrik (ElectricFence.cs)
             foreach (var q in Nests) Solid(Put(root, "Sandbags", Bags(4, 4), o + (Vector2)q, q.z), new Vector2(2.2f, 0.4f), Layers.Fence);
-            foreach (int s in new[] { -1, 1 }) Solid(Put(root, "Sandbags", Bags(4, 4), At(LineU + 1.5f, 12f + s * 3.1f), s * 24f), new Vector2(2.1f, 0.4f), Layers.Fence); // sayap gerbang
+            foreach (int s in new[] { -1, 1 }) Solid(Put(root, "Sandbags", Bags(4, 4), At(LineU + 1.45f, 12f + s * 2.82f), 0f), new Vector2(2.0f, 0.4f), Layers.Fence); // sayap gerbang: menutup lorong di antara pagar & karung pasir
             for (int i = 0; i < 2; i++)
             {
-                var p = At(42f, i == 0 ? 8.9f : 22.2f); var t = Put(root, "Floodlight", Floodlight(), p, i == 0 ? 6f : -14f);
+                var p = At(42.1f, i == 0 ? 9.9f : 18.9f); var t = Put(root, "Floodlight", Floodlight(), p, i == 0 ? 6f : -14f);
                 var l = LightKit.Make("FloodBeam", root, Light2D.LightType.Point); l.transform.position = p + new Vector2(0.6f, 0); l.transform.up = Quaternion.Euler(0, 0, i == 0 ? 6f : -14f) * Vector3.right;
                 l.color = new Color(0.86f, 0.93f, 1f); l.pointLightOuterRadius = 24f; l.pointLightInnerRadius = 2f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.55f; l.intensity = 0.8f; l.shadowsEnabled = true; l.shadowIntensity = 0.8f;
                 if (i == 1) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.8f; }
             }
 
-            BuildTanks(root, o);    // dua tank tempur di tengah pos (BattleTank.cs)
+            BuildTanks(root, o);    // dua tank tempur: satu di tengah jalan menghadap gerbang, satu di sisi utara (BattleTank.cs)
             BuildHospital(lv, root, o); // rumah sakit lapangan: ambulans, tandu, dokter & perawat (FieldHospital.cs)
             BuildTowers(root, o); // menara senapan mesin mengapit gerbang (GunTower.cs)
             BuildCrowd(lv, root, o); // warga sipil & prajurit pos (CampCrowd.cs)
@@ -203,7 +209,7 @@ namespace DeadZone
 
         // ------------------------------------------------------------ bangkai helikopter penyelamat
         static Material wreckMat;
-        internal static void ResetMassacre() { wreckMat = null; lineParts.Clear(); breached = 0; }
+        internal static void ResetMassacre() { ResetFence(); wreckMat = null; lineParts.Clear(); breached = 0; }
 
         // potong mesh helikopter: part 0 = badan, 1 = ekor. Penembak pintu dibuang, hidung ringsek, kulit penyok.
         static Mesh HeliPart(int part) => Get("HeliWreck" + part, b =>

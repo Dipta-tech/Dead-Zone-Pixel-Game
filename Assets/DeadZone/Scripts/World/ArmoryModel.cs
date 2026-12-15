@@ -9,7 +9,7 @@ namespace DeadZone
     public static partial class CampModel
     {
         // (u, v, arah), ukuran collider/petak terkunci, jenis
-        static readonly Vector3[] Armory = { new Vector3(28.2f, 16.1f, 2f), new Vector3(32.8f, 12.9f, 6f), new Vector3(35.1f, 13.4f, -4f), new Vector3(29.4f, 17.6f, -10f) };
+        static readonly Vector3[] Armory = { new Vector3(28.2f, 16.1f, 2f), new Vector3(33.1f, 14.1f, 6f), new Vector3(35.4f, 14.5f, -4f), new Vector3(29.4f, 17.6f, -10f) };
         static readonly Vector2[] ArmorySize = { new Vector2(2.1f, 0.7f), new Vector2(1.5f, 0.7f), new Vector2(1.7f, 1.0f), new Vector2(1.3f, 0.6f) };
 
         static void LockArmory(Level lv)

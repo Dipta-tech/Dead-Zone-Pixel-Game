@@ -90,7 +90,8 @@ namespace DeadZone
         static int count;
         public int legFrame;
         public bool sit, kneel;     // duduk / jongkok (survivor & hero: menekuk lutut)
-        float lowV, gestT;
+        public float brace;         // 0..1 menahan hentakan tembakan beruntun (dihaluskan di sini)
+        float lowV, gestT, braceV;
         public float Low => lowV;   // 0 berdiri .. 1 sudah duduk / jongkok
 
         public GunHold Hold => GunHold.All[(int)weapon];
@@ -115,6 +116,7 @@ namespace DeadZone
             readyV = Mathf.MoveTowards(readyV, aiming ? 1f : 0f, dt * (aiming ? 9f : 3.5f));
             lowV = Mathf.MoveTowards(lowV, sit || kneel ? 1f : 0f, dt * (sit ? 1.9f : 4.5f)); if (lowV <= 0f || sit) pose.sitting = sit; // turun / bangkit bertahap
             pose.low = Mathf.Ceil(lowV * 5f - 0.001f) / 5f; pose.dt = dt; gestT += dt; pose.gestT = gestT;
+            braceV = Mathf.MoveTowards(braceV, brace, dt * (brace > braceV ? 6f : 2.4f)); pose.brace = braceV;
             pose.aim = aimDeg; pose.ready = readyV * readyV * (3f - 2f * readyV); pose.move = move; pose.time = time + seed;
             pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave; pose.unarmed = unarmed;
             pose.Solve(look, Hold);
@@ -288,9 +290,10 @@ namespace DeadZone
         }
 
         // titik tanah g dilihat dari kamera, jatuh di mana pada bidang tentara (unit, menghadap kanan)
-        Vector2 GroundToPlane(Vector2 g)
+        Vector2 GroundToPlane(Vector2 g) => WorldToPlane(g);
+        // sama, untuk titik dunia mana pun (misal pegangan senapan mesin di menara)
+        public Vector2 WorldToPlane(Vector3 p)
         {
-            Vector3 p = g;
             var cam = CameraRig.I ? CameraRig.I.cam : null;
             if (View.On && cam && !cam.orthographic)
             {
