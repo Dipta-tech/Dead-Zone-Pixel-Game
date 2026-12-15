@@ -361,7 +361,7 @@ namespace DeadZone
                 }
             if (lv.standoff.width > 1f && x < lv.standoff.xMax && x + w > lv.standoff.xMin && y < lv.standoff.yMax && y + h > lv.standoff.yMin) return false; // barikade polisi
             if (lv.camp.width > 1f && x < lv.camp.xMax + 1 && x + w > lv.camp.xMin - 1 && y < lv.camp.yMax && y + h > lv.camp.yMin - 3) return false; // kamp survivor & jalan masuknya
-            if (lv.massacre.width > 1f && x < lv.massacre.xMin + 84f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
+            if (lv.massacre.width > 1f && x < CampModel.O(lv).x + 86f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
             if (lv.field.width > 1f && x < lv.field.xMax && x + w > lv.field.xMin && y < lv.field.yMax && y + h > lv.field.yMin) return false; // lapangan rumput helipad
             foreach (var s in special)
             {
@@ -491,7 +491,7 @@ namespace DeadZone
             foreach (var r in rooms)
             {
                 float area = r.interior.width * r.interior.height;
-                int count = Mathf.Clamp(Mathf.RoundToInt(area / 55f), 1, 14);
+                int count = Mathf.Clamp(Mathf.RoundToInt(area / 55f), 1, r.id == "R9" ? 18 : 14);
                 bool horiz = r.interior.width >= r.interior.height;
                 int placed = 0;
                 for (int t = 0; t < 200 && placed < count; t++)

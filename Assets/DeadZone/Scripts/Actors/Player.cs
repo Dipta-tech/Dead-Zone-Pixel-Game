@@ -142,6 +142,14 @@ namespace DeadZone
             invulnT -= dt; cooldown -= dt; switchT -= dt; grenadeCd -= dt; bufferT -= dt; lowerT += dt;
             bool blink = invulnT <= 0 || Mathf.Repeat(Time.time * 10f, 1f) > 0.35f; // kedip 10 Hz saat kebal
             rig.SetVisible(blink);
+            if (PoliceStandoff.Scene)
+            {   // adegan polisi: berdiri terpaku menghadap barikade, tidak bisa dikendalikan & kebal
+                moveInput = Vector2.zero; sprinting = false; bufferT = 0f;
+                if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) FinishReload(); }
+                aimPoint = PoliceStandoff.I.Center; var sd = aimPoint - GunPivot; if (sd.sqrMagnitude > 0.3f) aimDir = sd.normalized;
+                rig.Face(aimDir.x < 0); rig.motion.aiming = true; rig.Tick(dt, aimPoint, rb.linearVelocity, Reloading ? ReloadProgress : -1f, 0f);
+                UpdateTorch(dt); return;
+            }
 
             // bidik: dari bahu ke kursor, supaya garis tembakan tepat ke crosshair
             Vector2 pos = rb.position;
@@ -452,7 +460,7 @@ namespace DeadZone
         // ------------------------------------------------------- health & pickup
         public void TakeDamage(DamageInfo d)
         {
-            if (Dead || Evacuated || invulnT > 0) return;
+            if (Dead || Evacuated || invulnT > 0 || PoliceStandoff.Scene) return;
             float absorbed = Mathf.Min(armor, d.amount * 0.5f);
             armor -= absorbed;
             hp = Mathf.Max(0, hp - (d.amount - absorbed));

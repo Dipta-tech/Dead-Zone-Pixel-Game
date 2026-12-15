@@ -145,7 +145,8 @@ namespace DeadZone
         bool running; float turn = 1f;
         public bool SoftTurn;       // berbalik kiri-kanan lewat putaran singkat (NPC)
         SpriteRenderer itemN, itemF; // barang di tangan (makanan, karung)
-        bool visible = true, dead, noGun;
+        bool visible = true, dead, noGun, noLegs;
+        public bool shut;           // mata terpejam (tak sadar)
         float flashT, aimDeg, deadT;
 
         public static SoldierRig Create(Transform feet, SoldierLook look, WeaponId w)
@@ -165,9 +166,9 @@ namespace DeadZone
             r.torsoB = SoldierArt.Body(look, "torsob", look.hipX, look.hipY); r.headB = SoldierArt.Body(look, "headb", look.neckX, look.neckY);
             if (look.faces)
             {
-                r.runFr = SoldierArt.Legs(look, "run"); r.lowFr = SoldierArt.Legs(look, "low");
+                if (!look.still) { r.runFr = SoldierArt.Legs(look, "run"); r.lowFr = SoldierArt.Legs(look, "low"); }
                 r.headT = SoldierArt.Body(look, "headt", look.neckX, look.neckY); r.headK = SoldierArt.Body(look, "headk", look.neckX, look.neckY); r.blinkT = Random.Range(0.5f, 4f);
-                if (look == SoldierLook.Police) { r.torsoFM = SoldierArt.Body(look, "torsom", look.hipX, look.hipY); r.torsoBM = SoldierArt.Body(look, "torsobm", look.hipX, look.hipY); }
+                if (look.text) { r.torsoFM = SoldierArt.Body(look, "torsom", look.hipX, look.hipY); r.torsoBM = SoldierArt.Body(look, "torsobm", look.hipX, look.hipY); }
             }
             var u = SoldierArt.Limb(look, "upper", look.upper); var f = SoldierArt.Limb(look, "fore", look.fore);
             r.farU = r.Part("farUpper", u, 1); r.farF = r.Part("farFore", f, 6);
@@ -209,7 +210,9 @@ namespace DeadZone
             // Batang cahaya gambar memudar hanya saat membidik lurus ke atas/bawah layar (BeamSide dari arah bidik di tanah,
             // diisi Player): di sana sorot Light2D di tanah sudah tampak sebagai batang cahaya, batang gambar membuatnya dobel.
             // (Dulu memakai sudut senjata di bidang tokoh, yang di kamera miring hampir selalu menukik -> senter hilang.)
-            float side = BeamSide;
+            // Senjata diturunkan (lari, reload, melambai): laras menunduk padahal sorot di tanah tetap ke arah bidik, sehingga batang
+            // gambar tampak sebagai senter kedua. Makin jauh laras dari arah bidik, makin pudar batangnya.
+            float side = BeamSide * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(11f, 22f, Mathf.Abs(LampSway))));
             lampBeam.enabled = vis && reach > 0.2f && side > 0.01f;
             if (!vis) return;
             float s = 1f / Mathf.Max(0.1f, motion.Hold.scale);
@@ -223,6 +226,12 @@ namespace DeadZone
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
         // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
         public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; if (b3 != null) b3.SetGun(hide ? (WeaponId?)null : motion.weapon); } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
+        // berdiri di palka tank: hanya tampak dari pinggang ke atas
+        public void HideLegs() { noLegs = true; legs.enabled = false; }
+        // terbaring telentang di tandu, kepala ke kiri (atau kanan bila menghadap kiri); titik tengah badan = posisi rangka
+        public void Lie() { flip.localRotation = Quaternion.Euler(0f, 0f, Left ? -90f : 90f); flip.localPosition = new Vector3(Left ? -0.78f : 0.78f, 0.17f, 0f); turn = Left ? -1f : 1f; }
+        // ujung laras di ruang 3D (tokoh yang berdiri tinggi: menara, tank)
+        public Vector3 Muzzle3 => PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].muzzlePx));
         // barang di tangan dekat / jauh (null = kosong), ikut gerak telapak
         public void Hold(Sprite near, Sprite far)
         {
@@ -259,7 +268,7 @@ namespace DeadZone
         public void SetVisible(bool on)
         {
             if (on == visible) return;
-            visible = on; foreach (var r in all) r.enabled = on;
+            visible = on; foreach (var r in all) r.enabled = on; if (noLegs) legs.enabled = false;
             if (itemN) { itemN.enabled = on && itemN.sprite; itemF.enabled = on && itemF.sprite; }
             if (!on) lampLens.enabled = lampFlare.enabled = lampBeam.enabled = false;
         }
@@ -363,7 +372,7 @@ namespace DeadZone
             torso.sprite = Left && torsoFM ? (back ? torsoBM : torsoFM) : back ? torsoB : torsoF;
             // wajah: berkedip sesekali, bibir bergerak tak beraturan seperti orang bicara
             bool mouth = talkT > 0f && Mathf.Sin(talkT * 17f) + Mathf.Sin(talkT * 11.3f + 1f) > 0.1f;
-            head.sprite = back ? headB : blinkT < 0f && headK ? headK : mouth && headT ? headT : headF;
+            head.sprite = back ? headB : (shut || blinkT < 0f) && headK ? headK : mouth && headT ? headT : headF;
             mag.enabled = visible && p.magOn && !noGun; gun.enabled = visible && !noGun;
             // membidik ke atas (menjauhi kamera): senjata & lengan bawah berada di balik badan
             int o = p.behind ? -20 : 0;

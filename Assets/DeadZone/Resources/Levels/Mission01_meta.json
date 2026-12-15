@@ -4,13 +4,13 @@
  "theme": "facility",
  "briefing": "KOTA SUDAH JATUH KE TANGAN ZOMBIE. MASIH ADA SURVIVOR YANG TERTINGGAL DI DALAM.",
  "width": 104,
- "height": 68,
+ "height": 73,
  "rooms": [
   {
    "id": "R1",
    "name": "PERBATASAN KOTA",
    "x": 2,
-   "y": 50,
+   "y": 55,
    "w": 18,
    "h": 14
   },
@@ -18,7 +18,7 @@
    "id": "R2",
    "name": "PERSIMPANGAN",
    "x": 26,
-   "y": 48,
+   "y": 53,
    "w": 22,
    "h": 18
   },
@@ -26,7 +26,7 @@
    "id": "R3",
    "name": "GUDANG LOGISTIK",
    "x": 54,
-   "y": 22,
+   "y": 27,
    "w": 24,
    "h": 20
   },
@@ -34,7 +34,7 @@
    "id": "R4",
    "name": "JALAN UTAMA",
    "x": 54,
-   "y": 48,
+   "y": 53,
    "w": 24,
    "h": 18
   },
@@ -42,7 +42,7 @@
    "id": "R5",
    "name": "CORRIDOR C",
    "x": 26,
-   "y": 22,
+   "y": 27,
    "w": 22,
    "h": 20
   },
@@ -50,7 +50,7 @@
    "id": "R6",
    "name": "LANDASAN HELIKOPTER",
    "x": 2,
-   "y": 24,
+   "y": 29,
    "w": 18,
    "h": 16
   },
@@ -59,7 +59,7 @@
    "mark": "A",
    "name": "CORRIDOR A - GUDANG SENJATA",
    "x": 84,
-   "y": 48,
+   "y": 53,
    "w": 18,
    "h": 18
   },
@@ -68,17 +68,17 @@
    "mark": "B",
    "name": "CORRIDOR B - KAMP SURVIVOR",
    "x": 84,
-   "y": 22,
+   "y": 27,
    "w": 18,
    "h": 20
   },
   {
    "id": "R9",
    "name": "JALAN TOL",
-   "x": 18,
+   "x": 10,
    "y": 2,
-   "w": 60,
-   "h": 14
+   "w": 76,
+   "h": 19
   }
  ],
  "ambush": [

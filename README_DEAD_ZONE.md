@@ -701,3 +701,32 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
     menembak & mengisi peluru, kembali ke pos bila aman. Polisi memakai sistem yang sama dengan geseran pendek di balik mobil.
   - Survivor: bidikan & hadap dihaluskan, mulai/berhenti bertahap, kuda-kuda saat menembak diam, menengok sekitar saat santai,
     minta tolong bergiliran (tidak melambai terus).
+- **Senter tidak dobel saat lari**: batang cahaya di senjata memudar bila laras tidak searah bidikan (`SoldierRig.Lamp`), berlaku untuk
+  pemain, survivor, polisi & prajurit.
+- **Adegan dramatis polisi** (`World/PoliceLastStand.cs`): pemain <= 15 unit dari barikade JALAN UTAMA -> kamera pindah ke polisi,
+  garis sinematik + teks, gerak lambat. Polisi 1 dikeroyok, polisi 2 dihantam zombie besar, polisi 3 menahan gerombolan, polisi
+  ke-4 selamat. Pemain berhenti & kebal selama adegan; tahan SPASI = lewati (hasil akhirnya sama).
+
+## Pembaruan: pos militer besar, tank, rumah sakit lapangan, lampu sorot
+- **Peta**: ruangan `R9` (pos militer + jalan tol) diperluas 16 petak ke barat, 10 ke utara, dan 16 ke timur. `CampModel.O(lv)`
+  = titik nol posisi (u, v); u negatif = sayap barat baru (taman kendaraan & perkemahan warga).
+- **Menara jaga baja** (`CampHD.TowerMesh`, `GunTower.cs`): tiga menara, tiap menara dijaga prajurit yang memegang senapan mesin
+  (`HighGunner.Follow`). **Lampu sorot** (`SearchLight.cs`): menyapu jalan tol, lalu mengejar zombie satu per satu 1,5-3 detik;
+  tiap menara memilih zombie yang berbeda.
+- **Dua tank tempur** (`BattleTank.cs`, mesh di `CampHD.cs`, posisi di tabel `Tanks`): aktif saat Commander bergabung. Meriam utama
+  menembak gerombolan terpadat (tidak dalam 4-5 unit dari pemain, tidak melukai pemain & sekutu), senapan mesin di atap kubah, dan
+  prajurit di palka dengan senapan serbu (`HighGunner.Fight`). Prajurit palka sudah menembak sebelum serbuan.
+- **Rumah sakit lapangan** (`FieldHospital.cs`): tenda palang merah, 2 ambulans, 4 tandu, 5 korban (3 polisi, 2 warga), 2 dokter,
+  2 perawat. Pekerjaan tiap tenaga medis = daftar `Medic.Stop`; mereka menunduk bila zombie mendekat.
+- **Penghuni** (`CampCrowd.cs`): warga sipil 14, prajurit darat 14 + 5 awak menara/tank, 3 polisi penjaga. Wajah & baju baru di
+  `Tools/art/HumanSDF.cs` (army_4..14, police_2..3, doc, nurse, hurt, civ_8..13), dibuat dengan `make_humans.ps1`.
+- **Serbuan kiamat lebih besar** (`Balance.TollRush*`, `Level.TollRush`): pembuka 320 zombie dalam tiga gelombang, batas aktif 240
+  (25 detik pertama) lalu 200, gelombang tiap 10 detik, raksasa beraura merah (`Enemy.Giant`), kilat & guntur, raungan bersahutan,
+  detak jantung (`Level.Dread`), dan lampu alarm merah berputar (`SiegeAlarm`). Kalau berat, turunkan `TollRushOpeningCap` & `TollRushCap`.
+
+## Pembaruan: tampilan peta & panah navigasi
+- **Peta** (`UI/MapArt.cs`, `UI/MapUI.cs`): gedung bergaya relief (bibir atap, unit AC, tangki), bayangan & trotoar, warna khas tiap
+  area (`MapArt.Tint`), tanah loreng di pos militer, marka jalan tol. Rute kini garis emas dengan chevron mengalir ke tujuan,
+  gerbang berpendar dan diberi gembok bila terkunci. Menara, tank, dan tenda medis tampil setelah areanya dijelajahi.
+- **Panah navigasi** (`UI/NavArrow.cs`): panah emas berfaset dengan chevron mengalir dan plakat nama gerbang + jarak. Di luar layar
+  menempel di tepi (menghindari minimap); gerbang terlihat: meluncur ke atas gerbang dan menunjuk ke bawah.

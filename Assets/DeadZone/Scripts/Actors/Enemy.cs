@@ -197,14 +197,14 @@ namespace DeadZone
 
         void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
-            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false; lured = false; lureCop = null;
+            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false; lured = false; lureCop = null; scripted = false;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
             rb.linearVelocity = Vector2.zero;
             col.enabled = true;
             hurtbox.enabled = true;
-            hp = def.hp;
+            hp = def.hp; hurtbox.transform.localScale = Vector3.one; if (aura) aura.enabled = false;
             speed = def.speed * (1f + Random.Range(-Balance.SpeedVariance, Balance.SpeedVariance));
             knockVel = Vector2.zero; flinchT = 0; flashT = 0; cooldownT = 0; alertT = -1; sidestepT = 0; hurtAnimT = 0;
             flashSr.enabled = false;
@@ -213,7 +213,7 @@ namespace DeadZone
             faceDir = Random.insideUnitCircle.normalized;
             if (faceDir == Vector2.zero) faceDir = Vector2.right;
             visual.localRotation = Quaternion.identity;
-            visual.localScale = Vector3.one;
+            visual.localScale = Vector3.one; shadow.transform.localScale = new Vector3(def.radius * 1.5f, def.radius * 0.7f, 1f);
             sr.transform.localScale = Vector3.one; if (bb) { bb.roll = 0f; bb.lay = 0f; }
             visual.localPosition = new Vector3(0, feetY, 0);
             var pool = Skins(def.id);
@@ -262,10 +262,14 @@ namespace DeadZone
 
         // kalap: lebih cepat dari biasanya (serbuan jalan tol setelah Commander Gazz ikut)
         public void Frenzy(float mul) { speed *= mul; }
+        // raksasa serbuan kiamat: badan jauh lebih besar, darah berlipat (Level.RoadHorde)
+        public void Giant() { hp *= 2.4f; visual.localScale = Vector3.one * Random.Range(1.4f, 1.6f); shadow.transform.localScale = new Vector3(def.radius * 2.3f, def.radius * 1.1f, 1f); speed *= 0.92f; hurtbox.transform.localScale = Vector3.one * 1.35f;
+            if (!aura) { aura = LightKit.Make("GiantAura", transform, UnityEngine.Rendering.Universal.Light2D.LightType.Point); aura.color = new Color(1f, 0.12f, 0.06f); aura.pointLightOuterRadius = 3.2f; aura.falloffIntensity = 0.65f; aura.intensity = 0.85f; } aura.enabled = true; }
+        UnityEngine.Rendering.Universal.Light2D aura; // cahaya merah di sekeliling raksasa
 
         public void Activate(bool propagate)
         {
-            if (state != S.Dormant) return;
+            if (state != S.Dormant || scripted && PoliceStandoff.Scene) return;
             state = S.Chase; feeding = false;
             alertT = -1;
             if (def.id == "crawler") AudioManager.I.Play("sfx_crawler_hiss", 0.9f, 0.1f, transform.position);
@@ -285,11 +289,20 @@ namespace DeadZone
         // Baku tembak polisi (PoliceStandoff): zombie yang didatangkan adegan itu memburu polisi terdekat selama pemain tidak dekat.
         public bool lured;
         public Cop lureCop; // sasaran paksa (zombie besar adegan polisi): diburu walau pemain dekat
+        public bool scripted; // pemeran adegan polisi (PoliceLastStand): hanya memburu polisi & sulit dibunuh selama adegan
+        public Vector2 Pos => transform.position;
+        // berhenti memburu dan memakan jasad di titik at; bangkit lagi lewat Activate
+        public void Eat(Vector2 at)
+        {
+            if (state == S.Dead) return;
+            if (tele) tele.Stop();
+            state = S.Dormant; home = transform.position; wandering = false; wanderT = 60f; alertT = -1; checkT = 0.5f; sr.color = Color.white; exitDir = Vector2.zero; exitWait = 0f; rb.simulated = true; shadow.enabled = true; Feed(at);
+        }
         Cop CopTarget(Vector2 pos, Player pl)
         {
             if (!lured) return null;
             if (lureCop && lureCop.Alive) return lureCop;
-            if (pl && !pl.Dead && ((Vector2)pl.transform.position - pos).sqrMagnitude < 6f * 6f) return null;
+            if (!PoliceStandoff.Scene && pl && !pl.Dead && ((Vector2)pl.transform.position - pos).sqrMagnitude < 6f * 6f) return null;
             return Cop.Nearest(pos, 24f);
         }
 
@@ -410,7 +423,7 @@ namespace DeadZone
         void FixedUpdate()
         {
             if (state == S.Dead) return;
-            if (Game.I.State != GameState.Playing) { rb.linearVelocity = Vector2.zero; return; }
+            if (Game.I.State != GameState.Playing || PoliceStandoff.Scene && !lured) { rb.linearVelocity = Vector2.zero; return; } // adegan polisi: zombie lain menunggu
             float dt = Time.fixedDeltaTime;
             knockVel *= Mathf.Exp(-10f * dt);
             Vector2 desired = Vector2.zero;
@@ -484,9 +497,10 @@ namespace DeadZone
         public void TakeDamage(DamageInfo d)
         {
             if (state == S.Dead) return;
+            bool tough = scripted && PoliceStandoff.Scene; if (tough) { d.amount *= 0.06f; d.knock = 0f; }
             hp -= d.amount;
             if (!d.rapid || flashT <= 0f && Random.value < 0.15f) { flashT = 0.06f; Hit3D(); }
-            if (def.flinch && !d.explosion) flinchT = 0.08f;
+            if (def.flinch && !d.explosion && !tough) flinchT = 0.08f;
             if (def.flinch && state == S.Chase && d.amount >= 8f) hurtAnimT = 0.2f;
             if (d.knock > 0) knockVel += d.dir.normalized * d.knock * def.knockMul * 10f;
             Vector2 p = transform.position;
@@ -513,7 +527,7 @@ namespace DeadZone
 
         void Die(Vector2 dir, bool reward = true)
         {
-            state = S.Dead;
+            state = S.Dead; if (aura) aura.enabled = false;
             Alive.Remove(this);
             if (tele) tele.Stop();
             col.enabled = false;
@@ -741,7 +755,7 @@ namespace DeadZone
             if (!this || !gameObject.activeSelf) return;
             corpsed = true;
             if (Corpse3DNow()) { sr.transform.localScale = Vector3.one; bb.roll = 0f; bb.lay = 0f; Pool(); return; }
-            var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? tiltS : 0f, Order.Corpse, 1f, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
+            var corpse = FX.I.Decal(sr.sprite, visual.position, skin ? tiltS : 0f, Order.Corpse, visual.localScale.x, skin ? new Color(0.72f, 0.7f, 0.7f) : (Color?)null);
             sr.transform.localScale = Vector3.one; bb.roll = 0f; bb.lay = 0f;
             corpse.flipX = sr.flipX;
             Pool();

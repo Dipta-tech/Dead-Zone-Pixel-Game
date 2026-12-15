@@ -8,11 +8,11 @@ namespace DeadZone
 {
     // Menara senapan mesin di pos militer Commander (zona pembantaian), mengapit gerbang karung pasir.
     // Menara kayu 4 kaki dengan tangga, lantai papan, dinding karung pasir, atap seng, dan senapan mesin berat
-    // berpelindung baja yang berputar membidik. Diam (menyapu pelan dengan lampu sorot) sampai Commander bergabung,
+    // berpelindung baja yang dipegang seorang prajurit, plus lampu sorot yang mengejar zombie. Senapannya diam sampai Commander bergabung,
     // lalu menembaki zombie yang menyerbu dari jalan tol dengan berondongan pendek (GunTower.Arm dari Level.Repopulate).
     public static partial class CampModel
     {
-        static readonly Vector2[] Towers = { new Vector2(40.6f, 5.9f), new Vector2(40.4f, 16.4f) }; // (u, v) seperti benda lain
+        static readonly Vector2[] Towers = { new Vector2(40.6f, 5.9f), new Vector2(40.4f, 16.4f), new Vector2(40.6f, 26.4f) }; // (u, v) seperti benda lain
         // Commander Gazz berjaga di tengah gerbang, sedikit maju ke arah jalan tol
         // Commander Gazz memegang turret MG di depan gerbang: berdiri tepat di belakang pegangan senapan, di dalam karung pasir U
         public static Vector2 GatePost(Level lv) => O(lv) + Turret + new Vector2(-0.62f, 0f);
@@ -22,7 +22,7 @@ namespace DeadZone
         // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
         // terdorong ke dalam pos, collider mati, dan petak peta jalur zombie dibuka supaya gerombolan menerobos lewat sana
         static readonly List<Transform[]> lineParts = new List<Transform[]>();
-        static readonly int[] BreachOrder = { 1, 2, 0, 3 }; // segmen di samping gerbang jebol duluan
+        static readonly int[] BreachOrder = { 1, 2, 4, 0, 5, 3, 6 }; // segmen di samping gerbang jebol duluan
         static int breached;
         public static bool Breach(Level lv)
         {
@@ -73,15 +73,17 @@ namespace DeadZone
             for (int i = 0; i < Towers.Length; i++)
             {
                 var p = o + Towers[i];
-                var t = Put(root, "GunTower", TowerMesh(), p); Solid(t, new Vector2(2.3f, 2.3f), Layers.Fence);
+                var t = Put(root, "GunTower", TowerMesh(i), p); Solid(t, new Vector2(2.3f, 2.3f), Layers.Fence);
                 var g = new GameObject("Gun").transform; g.SetParent(t, false);
                 CarModel.Part(g, "model", TowerGun(), CarModel.Mat, Order.Wall + 2);
                 CarModel.Part(g, "shadow", TowerGun(), CarModel.ShadowMat, Order.Blood + 1);
-                // lampu sorot yang ikut arah laras
-                var l = LightKit.Make("TowerBeam", g, Light2D.LightType.Point); l.transform.localPosition = new Vector3(0.6f, 0f, 0f); l.transform.localRotation = Quaternion.Euler(0, 0, -90f);
-                l.color = new Color(0.9f, 0.95f, 1f); l.pointLightOuterRadius = 17f; l.pointLightInnerRadius = 1.5f; l.pointLightOuterAngle = 34f; l.pointLightInnerAngle = 14f; l.falloffIntensity = 0.55f; l.intensity = 0.75f; l.shadowsEnabled = true; l.shadowIntensity = 0.7f;
+                // lampu sorot sendiri di sudut lantai: mengejar zombie satu per satu (SearchLight.cs)
+                var head = new GameObject("SearchHead").transform; head.SetParent(t, false); head.localPosition = new Vector3(0.78f, -0.78f, 0f);
+                CarModel.Part(head, "model", SearchHead(), CarModel.Mat, Order.Wall + 2); CarModel.Part(head, "shadow", SearchHead(), CarModel.ShadowMat, Order.Blood + 1);
+                SearchLight.Create(root, head, LampH, i);
                 var beacon = Glow(root, "TowerBeacon", p + new Vector2(-0.9f, 0.9f), new Color(1f, 0.15f, 0.1f), 2.2f, 0.7f);
-                var gt = t.gameObject.AddComponent<GunTower>(); gt.gun = g; gt.beacon = beacon; gt.idleYaw = i == 0 ? -12f : 12f;
+                var gt = t.gameObject.AddComponent<GunTower>(); gt.gun = g; gt.beacon = beacon; gt.idleYaw = i == 0 ? -12f : i == 1 ? 6f : 16f;
+                gt.crew = HighGunner.Create(root, SoldierLook.Soldiers[new[] { 4, 5, 9 }[i]], WeaponId.Rifle, DeckH + 0.06f, false, true); gt.crew.Follow(0f, p, gt.idleYaw); // prajurit yang memegang senapan mesin menara
             }
             // turret di depan gerbang (di depan tanggul Commander): senapan mesin berat di atas tripod, karung pasir berbentuk U
             {
@@ -116,45 +118,6 @@ namespace DeadZone
             for (int i = 0; i < 9; i++) CarModel.Box(b, P(-0.2f + (float)rnd.NextDouble() * 0.7f, -0.5f + (float)rnd.NextDouble(), 0.02f), i % 2 == 0 ? new Vector3(0.07f, 0.03f, 0.03f) : new Vector3(0.03f, 0.07f, 0.03f), G(176, 140, 64, 0.2f));
         });
         static Mesh GateGun() => GunMesh("GateGun", GateGunH - 0.3f, GateGunH);
-
-        static Mesh TowerMesh() => Get("GunTower", b =>
-        {
-            Color Plank = G(104, 76, 50), PlankD = G(70, 52, 36);
-            // kaki: sedikit melebar ke bawah, palang silang tiap sisi, cincin tengah
-            var c = new[] { new Vector2(1, 1), new Vector2(-1, 1), new Vector2(-1, -1), new Vector2(1, -1) };
-            for (int i = 0; i < 4; i++)
-            {
-                Vector2 a = c[i], n = c[(i + 1) % 4];
-                Tube(b, P(a.x * 1.08f, a.y * 1.08f, 0f), P(a.x * 0.9f, a.y * 0.9f, DeckH), 0.1f, Plank, 8);
-                CarModel.Box(b, P(a.x * 1.08f, a.y * 1.08f, 0.1f), new Vector3(0.36f, 0.36f, 0.2f), G(120, 116, 108)); // alas beton
-                Tube(b, P(a.x * 1.06f, a.y * 1.06f, 0.3f), P(n.x * 0.93f, n.y * 0.93f, DeckH - 0.25f), 0.05f, PlankD, 6);
-                Tube(b, P(n.x * 1.06f, n.y * 1.06f, 0.3f), P(a.x * 0.93f, a.y * 0.93f, DeckH - 0.25f), 0.05f, PlankD, 6);
-                Tube(b, P(a.x * 1.0f, a.y * 1.0f, 1.55f), P(n.x * 1.0f, n.y * 1.0f, 1.55f), 0.05f, PlankD, 6);
-            }
-            // lantai papan
-            for (int i = 0; i < 9; i++) CarModel.Box(b, P(-1.08f + i * 0.27f, 0, DeckH + 0.05f), new Vector3(0.25f, 2.3f, 0.1f), i % 3 == 1 ? PlankD : Plank);
-            CarModel.Box(b, P(0, 0, DeckH - 0.06f), new Vector3(2.2f, 2.2f, 0.12f), PlankD);
-            // dinding karung pasir setinggi pinggang (sisi barat terbuka untuk tangga)
-            var rnd = new System.Random(5);
-            for (int s = 0; s < 3; s++)
-                for (int r = 0; r < 3; r++)
-                    for (int k = 0; k < 5; k++)
-                    {
-                        float t = -0.92f + k * 0.46f + (r % 2) * 0.2f; if (t > 1f) continue; float z = DeckH + 0.2f + r * 0.24f, j = (float)rnd.NextDouble() * 0.04f;
-                        Vector3 at = s == 0 ? P(1.02f, t, z) : s == 1 ? P(t, 1.02f, z) : P(t, -1.02f, z);
-                        var size = s == 0 ? new Vector3(0.3f, 0.44f + j, 0.24f) : new Vector3(0.44f + j, 0.3f, 0.24f);
-                        CarModel.Box(b, at, size, Mul(Sack, 0.88f + j * 3f), 0f, 0.82f);
-                    }
-            // tiang atap & atap seng bergelombang yang sedikit miring
-            foreach (var a in c) Tube(b, P(a.x * 0.95f, a.y * 0.95f, DeckH), P(a.x * 0.95f, a.y * 0.95f, DeckH + 2.35f), 0.06f, PlankD, 6);
-            Sheet(b, (u, v) => P(Mathf.Lerp(-1.35f, 1.35f, u), Mathf.Lerp(-1.35f, 1.35f, v), DeckH + 2.45f - 0.22f * u + 0.035f * Mathf.Sin(v * 44f)), 10, 26, Galv, 61, 0.5f);
-            // tangga di sisi barat
-            foreach (int s in new[] { -1, 1 }) Tube(b, P(-1.55f, s * 0.28f, 0f), P(-1.02f, s * 0.28f, DeckH + 0.6f), 0.04f, PlankD, 6);
-            for (int i = 1; i < 11; i++) { float k = i / 11f; Tube(b, P(Mathf.Lerp(-1.55f, -1.02f, k * 1.16f), -0.28f, k * (DeckH + 0.6f)), P(Mathf.Lerp(-1.55f, -1.02f, k * 1.16f), 0.28f, k * (DeckH + 0.6f)), 0.03f, Plank, 5); }
-            // papan tanda & kotak amunisi di lantai
-            CarModel.Box(b, P(-0.5f, -0.6f, DeckH + 0.2f), new Vector3(0.4f, 0.22f, 0.2f), Crate); CarModel.Box(b, P(-0.5f, -0.3f, DeckH + 0.2f), new Vector3(0.4f, 0.22f, 0.2f), Crate);
-            CarModel.Text(b, "MG 05", P(0, -1.2f, DeckH + 0.55f), Vector3.right, Vector3.back, 0.03f, White);
-        });
 
         // senapan mesin berat di atas tiang putar; menghadap +x, titik putar di tengah menara
         static Mesh TowerGun() => GunMesh("TowerGun", DeckH + 0.1f, DeckH + 1.22f);
@@ -200,12 +163,12 @@ namespace DeadZone
         public static readonly List<GunTower> All = new List<GunTower>();
         public static void ResetStatics() { All.Clear(); Manned = null; }
         // Commander bergabung: semua menara mulai menembak
-        public static void Arm() { foreach (var t in All) if (t && !t.preRecruit) t.armed = true; }
+        public static void Arm() { foreach (var t in All) if (t && !t.preRecruit) t.armed = true; BattleTank.Arm(); }
         // turret gerbang yang dipegang Commander (null bila tidak ada)
         public static GunTower Manned;
         public float Yaw => yaw; public bool HasTarget => target;
 
-        public Transform gun; public Light2D beacon; public float idleYaw, muzzleH = 4.43f;
+        public Transform gun; public HighGunner crew; public Light2D beacon; public float idleYaw, muzzleH = 4.43f;
         const float Range = 25f, Rate = 9.5f, Dmg = 30f;
         public bool preRecruit; // turret gerbang: hanya menembak selama Commander memegangnya (sebelum direkrut); sesudahnya diam & tidak bergerak
         bool armed; float yaw, recoil, scanT, cd, pauseT, sweep; int burst = 10; Enemy target;
@@ -236,7 +199,7 @@ namespace DeadZone
             yaw = Mathf.MoveTowardsAngle(yaw, want, (target ? 150f : 22f) * dt);
             recoil = Mathf.MoveTowards(recoil, 0f, dt * 1.4f);
             gun.rotation = Quaternion.Euler(0, 0, yaw);
-            gun.position = (Vector3)(p - Dir(yaw) * recoil);
+            gun.position = (Vector3)(p - Dir(yaw) * recoil); if (crew) crew.Follow(dt, p, yaw);
             cd -= dt; pauseT -= dt;
             if (target && pauseT <= 0f && cd <= 0f && Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 5f)
             {
@@ -288,7 +251,7 @@ namespace DeadZone
             var side = new Vector2(-dir.y, dir.x);
             FX.I.DropShell(new Vector3(p.x, p.y, -muzzleH + 0.05f), side * Random.Range(1.2f, 2f) - dir * 0.4f, 1);
             AudioManager.I.Play("sfx_m60_fire", 0.38f, 0.06f, tip, 0.9f);
-            recoil = 0.06f;
+            recoil = 0.06f; if (crew) crew.Kick();
         }
     }
 }

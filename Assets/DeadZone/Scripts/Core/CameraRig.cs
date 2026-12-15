@@ -148,7 +148,7 @@ namespace DeadZone
             if (!target) { Place(basePos); return; }
             Vector2 tp = (Vector2)target.position + bias;
             Vector2 look = Vector2.zero;
-            if (Game.I && Game.I.State == GameState.Playing)
+            if (Game.I && Game.I.State == GameState.Playing && !PoliceStandoff.Scene)
             {
                 look = (MouseWorld() - tp) * 0.25f;
                 look = Vector2.ClampMagnitude(look, View.On ? 3f : 2.5f);

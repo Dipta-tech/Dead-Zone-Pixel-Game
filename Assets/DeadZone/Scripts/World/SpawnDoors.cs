@@ -45,7 +45,7 @@ namespace DeadZone
 
         static bool Usable(Level lv, Exit e)
         {
-            if (lv.camp.Contains(e.Step) || (lv.massacre.Contains(e.Step) && e.at.x < lv.massacre.xMin + CampModel.SafeU + 1f)) return false;
+            if (lv.camp.Contains(e.Step) || (lv.massacre.Contains(e.Step) && e.at.x < CampModel.O(lv).x + CampModel.SafeU + 1f)) return false;
             for (int k = 0; k < 2; k++)
             {
                 var c = Level.Cell(e.at + e.dir * (k + 0.5f)); if (lv.At(c.x, c.y) != '.') return false;

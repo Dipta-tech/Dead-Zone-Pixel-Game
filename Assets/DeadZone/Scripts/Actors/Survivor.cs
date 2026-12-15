@@ -288,6 +288,7 @@ namespace DeadZone
             var pl = Player.I; bool near = following && pl && !pl.Dead && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 9f * 9f;
             torchK = Mathf.MoveTowards(torchK, near ? 0.55f : 1f, dt * 2.5f);
             torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = true;
+            rig.BeamSide = Mathf.Clamp01((Mathf.Abs(Mathf.Cos(aimAng * Mathf.Deg2Rad)) - 0.2f) / 0.3f);
             rig.Lamp(0.75f, Mathf.Min(1.6f, torchOut * 0.3f));
         }
 

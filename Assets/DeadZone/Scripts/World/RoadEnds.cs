@@ -95,20 +95,21 @@ namespace DeadZone
                 if (gap) { var g = Art.MakeSprite("Collapse", root, gap, Order.Extraction); g.transform.position = At(6.84f, H * 0.5f); g.transform.localScale = new Vector3(0.82f, H / 24f, 1f); g.flipX = s > 0; }
 
                 // ---- bibir patahan: pelat yang menggantung di kedua sisi lubang
-                for (int i = 0; i < 7; i++)
+                int slabs = Mathf.RoundToInt(H / 3.4f), jn = Mathf.RoundToInt(H / 2.4f), mid = jn / 2; // jalan melebar: jumlah pelat & pembatas ikut
+                for (int i = 0; i < slabs; i++)
                 {
-                    Tip(Put(root, "RoadSlab", Slab(i % 4), At(R(2.2f, 2.9f), 1.7f + i * (H - 3.2f) / 6f), into + R(-9f, 9f)), R(14f, 30f));
-                    Tip(Put(root, "RoadSlab", Slab((i + 2) % 4), At(R(10.6f, 11.3f), 1.9f + i * (H - 3.6f) / 6f), into + 180f + R(-9f, 9f)), R(10f, 26f));
+                    Tip(Put(root, "RoadSlab", Slab(i % 4), At(R(2.2f, 2.9f), 1.7f + i * (H - 3.2f) / (slabs - 1f)), into + R(-9f, 9f)), R(14f, 30f));
+                    Tip(Put(root, "RoadSlab", Slab((i + 2) % 4), At(R(10.6f, 11.3f), 1.9f + i * (H - 3.6f) / (slabs - 1f)), into + 180f + R(-9f, 9f)), R(10f, 26f));
                 }
                 // ---- barisan pembatas beton; satu sudah bergeser, satu roboh ke arah lubang, satu diganti palang
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < jn; i++)
                 {
-                    float v = 1.25f + i * (H - 2.5f) / 9f;
-                    if (i == 5) { Put(root, "Barricade", Barricade(), At(0.75f, v), 90f + s * 12f); continue; }
+                    float v = 1.25f + i * (H - 2.5f) / (jn - 1f);
+                    if (i == mid) { Put(root, "Barricade", Barricade(), At(0.75f, v), 90f + s * 12f); continue; }
                     var t = Put(root, "Jersey", Jersey(i % 3), At(i == 7 ? 1.7f : i == 2 ? 1.7f : 1f + R(-0.1f, 0.1f), v), 90f + (i == 2 ? 24f : R(-4f, 4f)));
                     if (i == 7) { var m = t.Find("model"); m.localRotation = Quaternion.Euler(80f, 0f, 0f); m.localPosition = new Vector3(0f, 0f, -0.28f); }
                 }
-                foreach (float v in new[] { 4.4f, 8.8f, 14.9f, 19.2f })
+                foreach (float v in new[] { 4.4f, 8.8f, 14.9f, 19.2f, 25.1f, 29.6f }) if (v < H - 2f)
                 {
                     var t = Put(root, "Cone", Cone(), At(R(-0.5f, -0.1f), v + R(-0.5f, 0.5f)), R(0, 90));
                     if (v == 14.9f) { var m = t.Find("model"); m.localRotation = Quaternion.Euler(82f, 0, 0); m.localPosition = new Vector3(0, 0, -0.13f); } // terguling
@@ -116,7 +117,7 @@ namespace DeadZone
                 Put(root, "RoadSign", BrokenSign(), At(-2.1f, H - 1.1f), s * 2f);
 
                 // ---- lampu peringatan kuning berkedip di atas pembatas & palang
-                foreach (float v in new[] { 1.25f, 1.25f + 5f * (H - 2.5f) / 9f, H - 1.25f })
+                foreach (float v in new[] { 1.25f, 1.25f + mid * (H - 2.5f) / (jn - 1f), H - 1.25f })
                 {
                     var p = At(1f, v); var bulb = Art.MakeSprite("WarnBulb", root, Art.SoftGlow, Order.Overhead, Art.Additive); bulb.transform.position = new Vector3(p.x, p.y, -1.1f); bulb.transform.rotation = View.Upright;
                     bulb.transform.localScale = Vector3.one * 0.55f; bulb.color = new Color(1f, 0.66f, 0.15f);

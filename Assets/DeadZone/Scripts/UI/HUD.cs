@@ -14,7 +14,7 @@ namespace DeadZone
         UIKit.Bar hp, ar, boss, reload;
         PixelText hpText, objective, credits, kills, weaponName, ammo, grenades, banner, hint, roomText, prompt, bossName, reloadLabel;
         Image weaponIcon, cardR, cardB, vignette, crossImg;
-        RectTransform crosshair, arrow, bossRoot;
+        RectTransform crosshair, bossRoot; NavArrow arrow;
         Image crossReloadBg, crossReloadFill;
         readonly List<(PixelText t, float life)> toasts = new List<(PixelText, float)>();
         // tanda bahaya penyergapan: segitiga merah berlogo tengkorak + tulisan WARNING, berdenyut bersama tepi layar
@@ -188,9 +188,7 @@ namespace DeadZone
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
 
-            arrow = (RectTransform)UIKit.Img(rt, Art.Frame("arrow", 0), 0, 0, 8, 8).transform;
-            arrow.pivot = new Vector2(0.5f, 0.5f);
-            arrow.anchorMin = arrow.anchorMax = new Vector2(0.5f, 0.5f);
+            arrow = NavArrow.Create(rt);
 
             crosshair = UIKit.Rect(rt, "Crosshair", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16, 16));
             crossImg = crosshair.gameObject.AddComponent<Image>();
@@ -345,7 +343,7 @@ namespace DeadZone
                 objective.Text = ms.ObjectiveText;
                 objFlashT -= dt;
                 UpdateObjectives(ms);
-                var way = ms.Waypoint(out bool gate); UpdateArrow(way, gate, playing);
+                var way = ms.Waypoint(out bool gate); arrow.Tick(way, gate, playing && !MapUI.Open);
             }
 
             int cr = g.run.credits;
@@ -684,34 +682,6 @@ namespace DeadZone
             var sp = cam.WorldToScreenPoint(world);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, sp, null, out var lp);
             return lp;
-        }
-
-        void UpdateArrow(Vector2? target, bool gate, bool playing)
-        {
-            if (!target.HasValue || !playing) { arrow.gameObject.SetActive(false); return; }
-            var cam = CameraRig.I.cam;
-            Vector3 vp = cam.WorldToViewportPoint(target.Value);
-            bool behind = vp.z < 0; // kamera 3D: target jauh di belakang bidang kamera -> koordinat terbalik
-            bool inside = !behind && vp.x > 0.03f && vp.x < 0.97f && vp.y > 0.05f && vp.y < 0.95f;
-            arrow.gameObject.SetActive(!inside || gate);
-            var size = rt.rect.size;
-            if (inside)
-            {
-                if (!gate) return;
-                // gerbangnya sudah terlihat: panah melayang di atasnya, menunjuk ke bawah
-                arrow.localPosition = new Vector3(Mathf.Round((vp.x - 0.5f) * size.x), Mathf.Round(Mathf.Min((vp.y - 0.5f) * size.y + 20f, size.y / 2f - 34f) + 3f * Mathf.Sin(Time.unscaledTime * 6f)), 0);
-                arrow.localRotation = Quaternion.Euler(0, 0, -90f); arrow.localScale = Vector3.one * UIRoot.PanelPerHud * 1.5f;
-                return;
-            }
-            Vector2 dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
-            if (behind) dir = -dir;
-            dir = new Vector2(dir.x * size.x, dir.y * size.y);
-            float halfW = size.x / 2f - 24f, halfH = size.y / 2f - 34f;
-            float k = Mathf.Min(halfW / Mathf.Max(0.001f, Mathf.Abs(dir.x)), halfH / Mathf.Max(0.001f, Mathf.Abs(dir.y)));
-            var p = dir * k;
-            arrow.localPosition = new Vector3(Mathf.Round(p.x), Mathf.Round(p.y), 0);
-            arrow.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
-            arrow.localScale = Vector3.one * UIRoot.PanelPerHud * (1f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f));
         }
     }
 }

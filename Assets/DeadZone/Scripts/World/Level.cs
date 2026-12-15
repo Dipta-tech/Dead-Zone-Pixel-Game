@@ -396,7 +396,7 @@ namespace DeadZone
         // selatan, 3 dekat api unggun), 3 armor, dan 2 peti tambahan yang bisa dihancurkan. Petak terhalang dilewati.
         void CampStock(Transform ents)
         {
-            Vector2 o = massacre.min;
+            Vector2 o = CampModel.O(this);
             bool Free(Vector2 uv) { var c = Cell(o + uv); return !IsSolidChar(At(c.x, c.y)); }
             void Put(PickupKind k, float u, float v) { if (Free(new Vector2(u, v))) Pickup.Create(ents, o + new Vector2(u, v), k, 0, false); }
             // peluru M60 (RAMBO) isi 100 per ambil; hanya bisa diambil setelah M60 dimiliki
@@ -530,8 +530,10 @@ namespace DeadZone
             // hampir semuanya runner yang sangat kalap: langsung berlari menyerbu pos Commander. Dua gelombang beruntun (depan
             // gerbang lalu sedikit lebih jauh) dengan batas zombie aktif sementara lebih tinggi (TollRushOpeningCap) selama 25 dtk
             openingUntil = Time.time + 25f;
-            StartCoroutine(RoadHorde(Balance.TollRushOpening * 3 / 5, 50f, 64f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
-            StartCoroutine(Later(2.2f, RoadHorde(Balance.TollRushOpening * 2 / 5, 55f, 74f, 12f, 0.9f, Balance.TollRushOpeningFrenzy, 15)));
+            StartCoroutine(RoadHorde(Balance.TollRushOpening / 2, 50f, 68f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
+            StartCoroutine(Later(2.2f, RoadHorde(Balance.TollRushOpening * 3 / 10, 55f, 80f, 12f, 0.9f, Balance.TollRushOpeningFrenzy, 13)));
+            StartCoroutine(Later(5.5f, RoadHorde(Balance.TollRushOpening / 5, 60f, 88f, 14f, 0.7f, Balance.TollRushOpeningFrenzy, 8))); // gelombang ketiga: para raksasa
+            StartCoroutine(Dread());
             // yang masih tidur di jalan tol ikut bangun dan menyerbu
             foreach (var e in Enemy.Alive.ToArray()) if (!e.Active && Enemy.ActiveCount < Balance.TollRushCap && massacre.Contains(e.transform.position) && ((Vector2)(e.transform.position - player.transform.position)).sqrMagnitude < 45f * 45f) e.Activate(false);
             // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
@@ -550,7 +552,7 @@ namespace DeadZone
                 {
                     nextWave = Time.time + Balance.TollRushWaveEvery; burst = Balance.TollRushWave;
                     AudioManager.I.Play("sfx_tank_roar", 1f, 0.08f); AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f); CameraRig.I?.Shake(0.16f, 0.6f);
-                    StartCoroutine(RoadHorde(Balance.TollRushHorde + Mathf.RoundToInt(10 * heat), 58f, 999f, 16f));
+                    StartCoroutine(RoadHorde(Balance.TollRushHorde + Mathf.RoundToInt(30 * heat), 58f, 100f, 16f, 0.62f, Balance.TollRushFrenzy, 8));
                 }
                 if (Time.time >= nextBreach)
                 {
@@ -576,13 +578,33 @@ namespace DeadZone
             } finally { Apocalypse = false; }
         }
 
+        // suasana mencekam selama serbuan: kilat menyambar di atas jalan tol (dua kedipan), raungan bersahutan dari kejauhan, detak jantung
+        System.Collections.IEnumerator Dread()
+        {
+            float t0 = Time.time, bolt = t0 + 1.4f, howl = t0 + 3f, beat = t0 + 4f; var cold = new Color(0.72f, 0.82f, 1f);
+            yield return null;
+            while (player && !player.Dead && (Apocalypse || Time.time < t0 + 1f))
+            {
+                Vector2 p = player.transform.position;
+                if (Time.time >= bolt)
+                {
+                    bolt = Time.time + UnityEngine.Random.Range(6f, 13f); var at = p + new Vector2(UnityEngine.Random.Range(4f, 16f), UnityEngine.Random.Range(-4f, 8f));
+                    FX.I.LightFlash(at, cold, 42f, 0.95f, 0.09f); yield return new WaitForSeconds(0.13f); FX.I.LightFlash(at, cold, 48f, 1.25f, 0.28f);
+                    yield return new WaitForSeconds(0.35f); AudioManager.I.Play("sfx_explosion_2", 0.35f, 0.05f, null, 0.45f); CameraRig.I?.Shake(0.05f, 0.5f); // gemuruh guntur
+                }
+                if (Time.time >= howl) { howl = Time.time + UnityEngine.Random.Range(3.5f, 7f); AudioManager.I.Play(UnityEngine.Random.value < 0.3f ? "sfx_boss_roar" : UnityEngine.Random.value < 0.5f ? "sfx_tank_roar" : "sfx_runner_screech", 0.5f, 0.15f, p + new Vector2(UnityEngine.Random.Range(9f, 15f), UnityEngine.Random.Range(-8f, 8f)), 0.85f); }
+                if (Time.time >= beat) { beat = Time.time + 1.25f; AudioManager.I.Play("sfx_heartbeat_low", 0.35f, 0f); }
+                yield return null;
+            }
+        }
+
         // gerombolan membanjir dari jalan tol di timur gerbang (u0..u1 dari tepi barat zona, minimal `away` dari pemain),
         // langsung kalap menyerbu ke barat masuk camp
         float openingUntil;
         System.Collections.IEnumerator Later(float s, System.Collections.IEnumerator next) { yield return new WaitForSeconds(s); if (player && !player.Dead) yield return next; }
         System.Collections.IEnumerator RoadHorde(int count, float u0, float u1, float away, float runners = 0.6f, float frenzy = Balance.TollRushFrenzy, int tankEvery = 9)
         {
-            float xMin = massacre.xMin + u0, xMax = Mathf.Min(massacre.xMin + u1, massacre.xMax - 1.5f);
+            float ox = CampModel.O(this).x, xMin = ox + u0, xMax = Mathf.Min(ox + u1, massacre.xMax - 1.5f);
             if (xMax <= xMin) yield break;
             for (int i = 0, tries = 0; i < count && tries < count * 6 && player && !player.Dead; tries++)
             {
@@ -591,9 +613,9 @@ namespace DeadZone
                 var cell = Cell(c);
                 if (IsSolidChar(At(cell.x, cell.y)) || Vector2.Distance(c, player.transform.position) < away) continue;
                 float r = UnityEngine.Random.value;
-                var d = i % tankEvery == 4 ? Balance.Tank : r < runners ? Balance.Runner : r < runners + 0.08f ? Balance.Crawler : Balance.Walker;
+                var d = i % tankEvery == 4 ? Balance.Tank : i % 19 == 11 ? Balance.Bloater : r < runners ? Balance.Runner : r < runners + 0.06f ? Balance.Crawler : Balance.Walker;
                 var z = Enemy.Spawn(d, Center(cell.x, cell.y), false);
-                if (z) { z.Frenzy(frenzy); z.Activate(false); }
+                if (z) { z.Frenzy(frenzy); if (d == Balance.Tank ? i % 3 == 1 : i % 37 == 20) z.Giant(); z.Activate(false); }
                 i++;
                 if (i % 10 == 0) yield return null; // dicicil supaya tidak tersendat
             }
@@ -617,7 +639,7 @@ namespace DeadZone
                     if (grid[x, y] != '.') continue;
                     var c = Center(x, y);
                     var r = RoomAt(c);
-                    if (r == null || r == bossR || camp.Contains(c) || (massacre.Contains(c) && c.x < massacre.xMin + CampModel.SafeU + 4f) || Vector2.Distance(c, start) < 16f || Vector2.Distance(c, from) < minDist) continue;
+                    if (r == null || r == bossR || camp.Contains(c) || (massacre.Contains(c) && c.x < CampModel.O(this).x + CampModel.SafeU + 4f) || Vector2.Distance(c, start) < 16f || Vector2.Distance(c, from) < minDist) continue;
                     cells.Add(c);
                 }
             return cells;

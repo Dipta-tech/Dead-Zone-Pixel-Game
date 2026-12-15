@@ -7,6 +7,8 @@ namespace DeadZone
     {
         public string name;
         public bool faces; // manusia 3D HD: punya _headt (bicara), _headk (berkedip), _run, _low & tangan hand_<name>_*
+        public bool text;  // rompi bertulisan (POLISI): punya _torsom/_torsobm supaya tulisan tidak terbalik saat hadap kiri
+        public bool still; // korban di tandu: kaki hanya satu gambar
         public bool armed; // tangan bersarung: genggam pelatuk & penyangga
         public float w, h, foot, ppu;                                   // ppu = piksel figur per unit
         public float nearX, nearY, farX, farY, hipX, hipY, neckX, neckY; // sendi
@@ -16,11 +18,18 @@ namespace DeadZone
         static SoldierLook Green(string n) { return new SoldierLook { name = n, w = 104, h = 236, foot = 53, ppu = 155, nearX = 16, nearY = 55, farX = 81, farY = 55, hipX = 50, hipY = 114, neckX = 48, neckY = 42, upper = 28.3f, fore = 26f, armK = 1.14f }; }
         public static readonly SoldierLook Hero = new SoldierLook { name = "hero", w = 103, h = 201, foot = 46, ppu = 133, nearX = 18, nearY = 53, farX = 74, farY = 56, hipX = 47, hipY = 106, neckX = 49, neckY = 41, upper = 26.7f, fore = 24.5f, armK = 1.06f };
         // prajurit pos militer 3D HD: 0 & 2 loreng hijau, 1 & 3 loreng gurun (CampCrowd)
-        public static readonly SoldierLook[] Soldiers = { Human("army_0", true), Human("army_1", true), Human("army_2", true), Human("army_3", true) };
-        // warga sipil pos militer: 8 orang berbeda, dirender dari model 3D (Tools/art/HumanSDF.cs)
-        public static readonly SoldierLook[] Civilians = Civ(8);
+        public static readonly SoldierLook[] Soldiers = Squad(15); // 4-14: perluasan pos (baret, topi rimba, prajurit wanita, loreng kota, awak tank, veteran, ...)
+        static SoldierLook[] Squad(int n) { var a = new SoldierLook[n]; for (int i = 0; i < n; i++) a[i] = Human("army_" + i, true); return a; }
+        // warga sipil pos militer: 14 orang berbeda, dirender dari model 3D (Tools/art/HumanSDF.cs)
+        public static readonly SoldierLook[] Civilians = Civ(14);
         static SoldierLook[] Civ(int n) { var a = new SoldierLook[n]; for (int i = 0; i < n; i++) a[i] = Human("civ_" + i); return a; }
-        public static readonly SoldierLook Police = Human("police", true); // seragam biru & rompi
+        public static readonly SoldierLook Police = Officer("police"); // seragam biru & rompi
+        public static readonly SoldierLook[] Officers = { Police, Officer("police_2"), Officer("police_3") };
+        static SoldierLook Officer(string n) { var k = Human(n, true); k.text = true; return k; }
+        // pos medis: 0-1 dokter, 2-3 perawat; korban luka berperban: 0-1 polisi, 2-3 warga (terbaring), 4 polisi (duduk)
+        public static readonly SoldierLook[] Medics = { Human("doc_0"), Human("doc_1"), Human("nurse_0"), Human("nurse_1") };
+        public static readonly SoldierLook[] Wounded = { Hurt("hurt_0", true), Hurt("hurt_1", true), Hurt("hurt_2", true), Hurt("hurt_3", true), Hurt("hurt_4", false) };
+        static SoldierLook Hurt(string n, bool still) { var k = Human(n); k.still = still; k.text = n == "hurt_0" || n == "hurt_1" || n == "hurt_4"; return k; }
         // manusia 3D HD (Tools/art/make_humans.ps1): punya tangan sendiri, kepala berkedip & bicara
         static SoldierLook Human(string n, bool gun = false) { return new SoldierLook { name = n, armed = gun, w = 112, h = 208, foot = 56, ppu = 133, nearX = 39.3f, nearY = 63.6f, farX = 75.5f, farY = 58f, hipX = 56.1f, hipY = 107.3f, neckX = 58.8f, neckY = 45.8f, upper = 32f, fore = 28f, armK = 1f, faces = true }; }
         // cutscene pembuka: pemain berkemeja putih, dasi & celana hitam (Tools/art/make_cutscene.ps1 -only rig)
@@ -79,7 +88,8 @@ namespace DeadZone
 
         // kegiatan tangan: hangat di api, makan roti, makan dari mangkuk, minum, memeluk badan kedinginan, bicara dengan
         // kedua tangan, memanggul karung, bertumpu di lutut saat duduk
-        public enum Gesture { None, Warm, Bread, Bowl, Cup, Cold, Talk, Carry, Rest }
+        public enum Gesture { None, Warm, Bread, Bowl, Cup, Cold, Talk, Carry, Rest,
+            Press, Treat, Clip, Pray, Stir, Pain, Limp, Grip } // pijat jantung, merawat luka, mencatat di papan, berdoa, mengaduk panci, menahan luka, terkulai, memegang senapan mesin
         public bool atMouth;         // keluaran: makanan sedang di mulut
         public float Drop;           // keluaran: badan turun sejauh ini (unit)
 
@@ -116,6 +126,7 @@ namespace DeadZone
             float bob = walk * (0.016f + 0.012f * run) * Cos(2 * phase) + (1 - walk) * 0.006f * Sin(time * 2.1f);
             float lean = -up * 5f - 2f - run * 7f - walk * 1.5f + walk * Sin(phase) * 1.3f + kick * g.rise * 0.35f + hurt * 7f + (1 - walk) * Sin(time * 2.1f - 0.6f) * 0.5f;
             if (wave > 0) lean += Sin(time * 5f) * 2f * wave;
+            if (unarmed) lean -= gesture == Gesture.Press ? 15f + 6f * PressQ : gesture == Gesture.Treat ? 13f : gesture == Gesture.Stir ? 8f : gesture == Gesture.Grip ? 4f : 0f;
             float hx = (k.hipX - k.foot) / k.ppu, hy = (k.h - k.hipY) / k.ppu;
             Drop = DropOf(k, low, sitting); hy -= Drop; if (sitting) { hx -= 0.02f * low; lean += gesture == Gesture.Warm ? -7f * low : -3f * low; } else if (k.faces) lean -= 4f * low; // duduk / jongkok: condong ke depan
             if (rear) lean = lean * 0.35f + Cl(60f - aim, -28f, 26f) * -0.10f; // punggung tetap tegak
@@ -231,6 +242,7 @@ namespace DeadZone
         // seberapa jauh badan turun; tokoh tanpa gambar kaki jongkok (hero & survivor) hanya menekuk lutut sedikit
         public static float DropOf(SoldierLook k, float low, bool sit) { float q = low * low * (3 - 2 * low); return k.faces ? q * (sit ? 0.302f : 0.316f) : q * 0.13f; }
 
+        float PressQ { get { float q = Sin(gestT * 11.5f); return q > 0f ? q : 0f; } } // ~110 tekanan per menit
         float gnx, gny, gfx, gfy; bool gInit;
         static float Pulse(float t, float period, float up, float hold) // 0 -> 1 -> tahan -> 0 tiap period detik
         { float u = t % period; return Sm(0f, up, u) * (1f - Sm(up + hold, up * 2f + hold, u)); }
@@ -253,11 +265,29 @@ namespace DeadZone
                     ax = nx + 0.25f + 0.05f * Sin(t * 2.3f); ay = ny - 0.22f + 0.08f * Sin(t * 3.1f); aa = 25f + 18f * Sin(t * 2.7f); bx = fx + 0.17f + 0.06f * Sin(t * 1.9f + 1f); by = fy - 0.17f + 0.09f * Sin(t * 2.6f + 2f); ba = 30f + 18f * Sin(t * 2.1f); break;
                 case Gesture.Carry:
                     ax = nx + 0.28f; ay = ny - 0.25f; aa = 12f; bx = fx + 0.11f; by = fy - 0.23f; ba = 12f; break;
+                case Gesture.Press: // kedua telapak bertumpuk menekan dada
+                    { float q = PressQ; ax = nx + 0.30f; ay = ny - 0.36f - 0.06f * q; bx = ax + 0.02f; by = ay + 0.02f; aa = ba = -62f; break; }
+                case Gesture.Treat: // tangan dekat bekerja kecil-kecil (menyuntik, melilit perban), tangan jauh menahan
+                    ax = nx + 0.33f + 0.035f * Sin(t * 3.3f); ay = ny - 0.31f + 0.025f * Cos(t * 3.3f) + 0.01f * Sin(t * 7.1f); aa = -28f + 16f * Sin(t * 3.3f); bx = fx + 0.22f + 0.012f * Sin(t * 1.1f); by = fy - 0.35f; ba = -30f; break;
+                case Gesture.Clip: // papan catatan di tangan jauh, tangan dekat menulis lalu sesekali berhenti membaca
+                    { float w = Sm(-0.3f, 0.1f, Sin(t * 0.8f)); bx = fx + 0.15f; by = fy - 0.24f; ba = 14f; ax = L(hipX + 0.18f, bx - 0.02f + 0.03f * Sin(t * 2.1f), w); ay = L(hipY + 0.10f, by + 0.07f + 0.008f * Sin(t * 23f), w); aa = L(-20f, 32f, w); break; }
+                case Gesture.Pray: // kedua telapak menengadah di depan dada
+                    ax = nx + 0.28f; ay = ny - 0.13f + 0.008f * Sin(t * 1.3f); aa = 42f; bx = fx + 0.17f; by = fy - 0.09f + 0.008f * Sin(t * 1.3f); ba = 46f; break;
+                case Gesture.Stir: // sendok sayur berputar di panci
+                    ax = nx + 0.36f + 0.055f * Cos(t * 2.6f); ay = ny - 0.21f + 0.03f * Sin(t * 2.6f); aa = -8f + 7f * Cos(t * 2.6f); bx = hipX + 0.10f; by = hipY + 0.07f; ba = -35f; break;
+                case Gesture.Pain: // memegangi luka di perut & dada, napas berat
+                    { float q = 0.012f * Sin(t * 3.4f); ax = hipX + 0.17f; ay = hipY + 0.17f + q; aa = 62f; bx = fx + 0.03f; by = fy - 0.21f + q; ba = 118f; break; }
+                case Gesture.Limp: // tak sadar: satu lengan terkulai di sisi badan
+                    ax = nx - 0.03f; ay = ny - 0.46f; aa = -86f; bx = hipX + 0.16f; by = hipY + 0.14f; ba = 70f; break;
+                case Gesture.Grip: // dua tangan di pegangan sekop senapan mesin
+                    ax = nx + 0.39f; ay = ny - 0.17f + 0.02f * kick; aa = 6f; bx = fx + 0.17f; by = fy - 0.14f + 0.02f * kick; ba = 6f; break;
                 default: ax = hipX + 0.24f; ay = hipY + 0.08f; aa = -10f; bx = hipX + 0.35f; by = hipY + 0.08f; ba = -10f; break;
             }
             float e = gInit ? 1f - (float)Math.Exp(-14f * dt) : 1f; gInit = true; gnx += (ax - gnx) * e; gny += (ay - gny) * e; gfx += (bx - gfx) * e; gfy += (by - gfy) * e;
             nearH.x = gnx; nearH.y = gny; nearH.a = aa; farH.x = gfx; farH.y = gfy; farH.a = ba;
             if (gesture == Gesture.Bread || gesture == Gesture.Bowl || gesture == Gesture.Cup) head.a -= atMouth ? 3f : 6f; // menunduk ke makanan
+            else if (gesture == Gesture.Press || gesture == Gesture.Treat || gesture == Gesture.Clip || gesture == Gesture.Stir) head.a -= 9f; // menunduk ke pekerjaannya
+            else if (gesture == Gesture.Pray) head.a -= 5f; else if (gesture == Gesture.Pain) head.a += 5f * Sin(t * 0.9f);
         }
 
         void RunArms(SoldierLook k, float nSx, float nSy, float fSx, float fSy, float walk, float run)
