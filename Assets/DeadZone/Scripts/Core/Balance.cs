@@ -108,6 +108,8 @@ namespace DeadZone
         public const int HordeBase = 52, HordePerMission = 6;   // zombie tambahan yang berkeliaran di jalan kota (makin jauh dari titik awal makin ramai)
         public const int ReturnHorde = 60;  // setelah Commander Gazz ikut: zombie baru di jalan yang sudah dilewati
         public const int TollRushBurst = 160, TollRushAlive = 190, TollRushWave = 150, TollRushHorde = 110, TollRushOpening = 400, TollRushCap = 240, TollRushOpeningCap = 290; // serbuan kiamat (Level.TollRush)
+        public const float HoldCamp = 40f, AlarmLoud = 1f, AlarmLow = 0.28f; // hitung mundur "PERTAHANKAN CAMP" (dtk) & keras alarm darurat selama / sesudahnya
+        public const int HoldCap = 340, HoldHorde = 170; public const float HoldFrenzy = 1.85f, HoldWaveEvery = 4.5f; // serbuan selama hitung mundur itu: batas zombie aktif, isi & jarak gelombang
         public const int SiegeAlive = 66, SiegeCap = 140; // serbuan ke pos sebelum Commander direkrut: zombie di sekitar gerbang & batas seluruh peta (CampCrowd)
         public const int CampM60Ammo = 100; // peluru M60 per kotak di pos militer (Level.CampStock)
         public const float TollRushOpeningFrenzy = 1.95f, TollRushFrenzy = 1.65f, TollRushWaveEvery = 8f, TollRushBreachEvery = 13f; // serbuan dari jalan tol saat Commander Gazz ikut (Level.TollRush)

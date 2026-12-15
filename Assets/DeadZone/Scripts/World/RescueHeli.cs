@@ -38,7 +38,7 @@ namespace DeadZone
     {
         class Gun
         {
-            public Transform t; public int side; public float len, cd, burst, pause, flash; public Vector3 dir; public Enemy target;
+            public Transform t; public int side; public float len, cd, rate = Balance.HeliGunRate, burst, pause, flash; public Vector3 dir; public Enemy target;
             public SpriteRenderer fl;
         }
 
@@ -63,11 +63,14 @@ namespace DeadZone
         BoxCollider2D block;
         static readonly List<Enemy> hits = new List<Enemy>();
 
-        public static RescueHeli Create(Transform parent)
+        bool gunship;                                // helikopter serbu bantuan udara (AirStrike), bukan helikopter penyelamat
+        public System.Func<Vector2, bool> Zone;      // bila diisi, hanya zombie di daerah ini yang ditembak
+
+        public static RescueHeli Create(Transform parent, bool gunship = false)
         {
-            var go = new GameObject("RescueHeli");
+            var go = new GameObject(gunship ? "Gunship" : "RescueHeli");
             go.transform.SetParent(parent, false);
-            var h = go.AddComponent<RescueHeli>(); Now = h;
+            var h = go.AddComponent<RescueHeli>(); h.gunship = gunship; if (!gunship) Now = h;
             h.mat = new Material(Resources.Load<Shader>("Shaders/DZHeli")) { name = "Heli" };
             h.mat.SetTexture("_SideTex", Resources.Load<Texture2D>("Art/v3/heli/heli_side"));
             h.mat.SetTexture("_TopTex", Resources.Load<Texture2D>("Art/v3/heli/heli_top"));
@@ -75,23 +78,35 @@ namespace DeadZone
 
             h.groundT = Node("ground", go.transform, Vector3.zero);
             h.model = Node("model", go.transform, Vector3.zero);
-            h.Mesh3D(h.model, "body", HeliModel.Body(), true);
-            h.rotorT = Node("rotor", h.model, HeliModel.RotorPos);
-            h.Mesh3D(h.rotorT, "blades", HeliModel.Rotor(), true);
-            h.tailT = Node("tailRotor", h.model, HeliModel.TailPos);
+            h.Mesh3D(h.model, "body", gunship ? HeliModel.Gunship() : HeliModel.Body(), true);
+            h.rotorT = Node("rotor", h.model, gunship ? HeliModel.GunRotorPos : HeliModel.RotorPos);
+            h.Mesh3D(h.rotorT, "blades", gunship ? HeliModel.GunshipRotor() : HeliModel.Rotor(), true);
+            h.tailT = Node("tailRotor", h.model, gunship ? HeliModel.GunTailPos : HeliModel.TailPos);
             h.Mesh3D(h.tailT, "blades", HeliModel.TailRotor(), false);
             Plain(h.rotorT, "disc", HeliModel.Disc(), Art.Unlit, Order.Overhead + 10);
             h.beamT = Node("beam", go.transform, Vector3.zero);
             Plain(h.beamT, "cone", HeliModel.Beam(), Art.Additive, Order.Overhead + 8);
 
-            h.AddGun(0, HeliModel.ChinPos, HeliModel.ChinGun(), HeliModel.ChinLen);
-            h.AddGun(-1, HeliModel.DoorGunPos(-1), HeliModel.DoorGun(), HeliModel.GunLen);
-            h.AddGun(1, HeliModel.DoorGunPos(1), HeliModel.DoorGun(), HeliModel.GunLen);
+            if (gunship)
+            {
+                h.AddGun(0, HeliModel.GunChinPos, HeliModel.ChinGun(), HeliModel.ChinLen);
+                foreach (int s in new[] { -1, 1 }) { h.AddGun(0, HeliModel.WingGunPos(s), HeliModel.WingGun(), HeliModel.ChinLen); h.guns[h.guns.Count - 1].rate = 9f; }
+                h.navR = h.Bulb(new Vector3(-0.25f, 1.98f, -1.4f), new Color(1f, 0.2f, 0.12f), 0.22f);
+                h.navG = h.Bulb(new Vector3(-0.25f, -1.98f, -1.4f), new Color(0.25f, 1f, 0.35f), 0.22f);
+                h.strobe = h.Bulb(new Vector3(-5.6f, 0f, -3.3f), new Color(1f, 0.3f, 0.2f), 0.4f);
+                h.lamp = h.Bulb(new Vector3(2.5f, 0f, -0.5f), new Color(0.85f, 0.93f, 1f), 0.42f);
+            }
+            else
+            {
+                h.AddGun(0, HeliModel.ChinPos, HeliModel.ChinGun(), HeliModel.ChinLen);
+                h.AddGun(-1, HeliModel.DoorGunPos(-1), HeliModel.DoorGun(), HeliModel.GunLen);
+                h.AddGun(1, HeliModel.DoorGunPos(1), HeliModel.DoorGun(), HeliModel.GunLen);
 
-            h.navR = h.Bulb(new Vector3(-0.95f, 1.75f, -1.5f), new Color(1f, 0.2f, 0.12f), 0.22f);
-            h.navG = h.Bulb(new Vector3(-0.95f, -1.75f, -1.5f), new Color(0.25f, 1f, 0.35f), 0.22f);
-            h.strobe = h.Bulb(new Vector3(-5.3f, 0f, -3.12f), Color.white, 0.4f);
-            h.lamp = h.Bulb(new Vector3(2.36f, 0f, -0.54f), new Color(0.85f, 0.93f, 1f), 0.42f);
+                h.navR = h.Bulb(new Vector3(-0.95f, 1.75f, -1.5f), new Color(1f, 0.2f, 0.12f), 0.22f);
+                h.navG = h.Bulb(new Vector3(-0.95f, -1.75f, -1.5f), new Color(0.25f, 1f, 0.35f), 0.22f);
+                h.strobe = h.Bulb(new Vector3(-5.3f, 0f, -3.12f), Color.white, 0.4f);
+                h.lamp = h.Bulb(new Vector3(2.36f, 0f, -0.54f), new Color(0.85f, 0.93f, 1f), 0.42f);
+            }
 
             h.cabin = LightKit.Make("HeliCabin", h.groundT, Light2D.LightType.Point);
             h.cabin.color = new Color(1f, 0.82f, 0.6f); h.cabin.pointLightOuterRadius = 5.5f; h.cabin.falloffIntensity = 0.6f;
@@ -274,9 +289,9 @@ namespace DeadZone
                 if (!e || !e.Active) continue;
                 Vector2 p = e.transform.position;
                 float d = Vector2.Distance(p, ground);
-                if (d > 16f || d < 0.5f || !InArc(g, Chest(e))) continue;
+                if (d > (Zone != null ? 24f : 16f) || d < 0.5f || Zone != null && !Zone(p) || !InArc(g, Chest(e))) continue;
                 bool taken = false; foreach (var o in guns) if (o != g && o.target == e) taken = true;
-                float s = Vector2.Distance(p, guard) + d * 0.35f + (taken ? 6f : 0f) + Random.value * 1.5f; // lindungi pemain dulu
+                float s = (Zone != null ? 0f : Vector2.Distance(p, guard)) + d * 0.35f + (taken ? 6f : 0f) + Random.value * 1.5f; // lindungi pemain dulu
                 if (s < best) { best = s; g.target = e; }
             }
         }
@@ -296,7 +311,7 @@ namespace DeadZone
             if (g.burst <= 0f) { g.pause = Random.Range(0.25f, 0.5f); return false; }
             g.cd -= dt;
             int n = 0;
-            while (g.cd <= 0f && n++ < 3) { g.cd += 1f / Balance.HeliGunRate; Shot(g); }
+            while (g.cd <= 0f && n++ < 3) { g.cd += 1f / g.rate; Shot(g); }
             return true;
         }
 
@@ -340,6 +355,7 @@ namespace DeadZone
         void Damage(Enemy e, float amount, Vector2 dir, float knock, bool boom)
         {
             if (!e || !Enemy.Alive.Contains(e)) return;
+            if (Zone != null) e.byAlly = true;
             e.TakeDamage(new DamageInfo { amount = amount, from = ground, dir = dir, knock = knock, explosion = boom, rapid = !boom });
             if (!Enemy.Alive.Contains(e)) Kills++;
         }
@@ -348,9 +364,9 @@ namespace DeadZone
         {
             salvoT -= dt;
             if (salvoLeft <= 0 || salvoT > 0f) return;
-            salvoLeft--; salvoT = 0.13f; podSide = -podSide;
-            var from = model.TransformPoint(HeliModel.PodPos(podSide));
-            HeliRocket.Launch(transform.parent, this, from, RocketTarget(), mat);
+            salvoLeft--; salvoT = gunship ? 0.2f : 0.13f; podSide = -podSide;
+            var from = model.TransformPoint(gunship ? HeliModel.MissilePos(podSide) : HeliModel.PodPos(podSide));
+            HeliRocket.Launch(transform.parent, this, from, RocketTarget(), mat, gunship);
             flashPos = from; flashPow = 1.4f;
             CameraRig.I?.Shake(0.05f, 0.12f);
             gunSrc.PlayOneShot(HeliAudio.Rocket(), 1f);
@@ -360,6 +376,7 @@ namespace DeadZone
         // kerumunan terpadat yang tidak terlalu dekat dengan pemain
         Vector2 RocketTarget()
         {
+            if (Zone != null) return StrikeTarget();
             bool gone = Player.I && Player.I.Evacuated;
             Vector2 pl = Player.I ? (Vector2)Player.I.transform.position : ground;
             float safe = gone ? 2.5f : Balance.HeliRocketRadius + 1.4f;
@@ -379,19 +396,36 @@ namespace DeadZone
             return pl + Random.insideUnitCircle.normalized * Random.Range(6f, 8.5f);
         }
 
+        // helikopter serbu: kerumunan terpadat di daerah sasaran yang ada di depan hidung; kalau kosong, jalan di depannya
+        Vector2 StrikeTarget()
+        {
+            Vector2 fwd = new Vector2(Mathf.Cos(yaw * Mathf.Deg2Rad), Mathf.Sin(yaw * Mathf.Deg2Rad)), best = Vector2.zero; float bs = -1f;
+            for (int i = 0; i < 16 && Enemy.Alive.Count > 0; i++)
+            {
+                var e = Enemy.Alive[Random.Range(0, Enemy.Alive.Count)]; if (!e || !e.Active) continue;
+                Vector2 p = e.transform.position, to = p - ground; float d = to.magnitude;
+                if (d < 4f || d > 24f || !Zone(p) || Vector2.Dot(to, fwd) < d * 0.5f) continue;
+                float s = Random.value * 3f; foreach (var z in Enemy.Alive) if (z && ((Vector2)z.transform.position - p).sqrMagnitude < 6f) s += 1f;
+                if (s > bs) { bs = s; best = p; }
+            }
+            if (bs >= 0f) return best + Random.insideUnitCircle * 0.9f;
+            for (int i = 0; i < 8; i++) { best = ground + fwd * Random.Range(7f, 14f) + Random.insideUnitCircle * 3f; if (Zone(best)) break; }
+            return best;
+        }
+
         public void RocketHit(Vector2 p)
         {
             FX.I.ExplosionFx(p);
             AudioManager.I.Play(Random.value < 0.5f ? "sfx_explosion_1" : "sfx_explosion_2", 0.9f, 0.08f);
             CameraRig.I?.Shake(0.2f, 0.25f);
-            float R = Balance.HeliRocketRadius;
+            float R = Balance.HeliRocketRadius * (gunship ? 1.3f : 1f);
             hits.Clear();
             foreach (var e in Enemy.Alive) if (e && ((Vector2)e.transform.position - p).sqrMagnitude < R * R) hits.Add(e);
             foreach (var e in hits.ToArray())
             {
                 if (!e) continue;
                 var d = (Vector2)e.transform.position - p;
-                Damage(e, Balance.HeliRocketDamage * Mathf.Lerp(1f, 0.4f, d.magnitude / R), d.sqrMagnitude > 0.001f ? d.normalized : Vector2.up, 1.1f, true);
+                Damage(e, Balance.HeliRocketDamage * (gunship ? 1.5f : 1f) * Mathf.Lerp(1f, 0.4f, d.magnitude / R), d.sqrMagnitude > 0.001f ? d.normalized : Vector2.up, 1.1f, true);
             }
         }
 
@@ -441,22 +475,22 @@ namespace DeadZone
     {
         RescueHeli heli;
         Vector3 from, to, bend;
-        float t, dur, puffT;
+        float t, dur, puffT; bool missile;
         SpriteRenderer fire;
 
-        public static void Launch(Transform parent, RescueHeli h, Vector3 from, Vector2 target, Material mat)
+        public static void Launch(Transform parent, RescueHeli h, Vector3 from, Vector2 target, Material mat, bool missile = false)
         {
             var go = new GameObject("HeliRocket");
             go.transform.SetParent(parent, false);
             go.transform.position = from;
             var r = go.AddComponent<HeliRocket>();
             r.heli = h; r.from = from; r.to = target;
-            r.dur = Mathf.Clamp(Vector3.Distance(from, target) / 22f, 0.22f, 0.6f);
+            r.missile = missile; r.dur = missile ? Mathf.Clamp(Vector3.Distance(from, target) / 19f, 0.35f, 1.1f) : Mathf.Clamp(Vector3.Distance(from, target) / 22f, 0.22f, 0.6f);
             r.bend = new Vector3(Random.Range(-0.8f, 0.8f), Random.Range(-0.8f, 0.8f), -Random.Range(0.2f, 0.9f));
-            go.AddComponent<MeshFilter>().sharedMesh = HeliModel.Rocket();
+            go.AddComponent<MeshFilter>().sharedMesh = missile ? HeliModel.Missile() : HeliModel.Rocket();
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.sortingOrder = Order.Fx;
             r.fire = Art.MakeSprite("fire", go.transform, Art.Frame("glow", 0), Order.Overhead + 9, Art.Additive);
-            r.fire.color = new Color(1f, 0.62f, 0.2f, 1f); r.fire.transform.localPosition = new Vector3(-0.32f, 0, 0);
+            r.fire.color = new Color(1f, 0.62f, 0.2f, 1f); r.fire.transform.localPosition = new Vector3(missile ? -0.68f : -0.32f, 0, 0);
             r.Step(0f);
         }
 
@@ -470,9 +504,9 @@ namespace DeadZone
             transform.position = p;
             if (d.sqrMagnitude > 0.1f) transform.rotation = Quaternion.FromToRotation(Vector3.right, d);
             fire.transform.rotation = View.Upright;
-            fire.transform.localScale = Vector3.one * Random.Range(0.4f, 0.65f);
+            fire.transform.localScale = Vector3.one * Random.Range(0.4f, 0.65f) * (missile ? 1.7f : 1f);
             puffT -= dt;
-            if (puffT <= 0f) { puffT = 0.014f; FX.I.Puff3(p - d * 0.4f, Random.Range(0.5f, 0.9f), new Color(0.78f, 0.76f, 0.74f, 0.5f)); }
+            if (puffT <= 0f) { puffT = 0.014f; FX.I.Puff3(p - d * (missile ? 0.8f : 0.4f), Random.Range(0.5f, 0.9f) * (missile ? 1.6f : 1f), new Color(0.78f, 0.76f, 0.74f, 0.5f)); }
             if (k < 1f) return;
             if (heli) heli.RocketHit(to);
             Destroy(gameObject);

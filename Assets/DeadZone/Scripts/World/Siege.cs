@@ -23,8 +23,12 @@ namespace DeadZone
         // Commander bergabung: langsung terobosan besar
         public static void Open() { Now = Beat.Break; Opening = true; beatT = 24f; power = 0.10f; }
 
+        static bool Hold => Level.I && Level.I.HoldLeft >= 0f; // hitung mundur "PERTAHANKAN CAMP": terobosan beruntun hampir tanpa jeda
+        // helikopter serbu datang: tentara menyerang balik & merebut gerbang sementara jalan tol dihujani rudal
+        public static void AirSupport() { Now = Beat.Counter; Opening = false; beatT = AirStrike.Show + 3f; overrun = 0; seen = false; }
+
         static bool Armed => Level.I && Level.I.Apocalypse;
-        static int Goal => Opening ? 46 : Armed ? 30 : 15;  // zombie di dalam pos saat terobosan
+        static int Goal => Opening || Hold ? 54 : Armed ? 30 : 15;  // zombie di dalam pos saat terobosan
 
         // bagian gerombolan yang menerobos gerbang tengah (Raid) dan yang menabrak pagar listrik (Rush)
         public static float RaidShare => Now == Beat.Break ? 0.80f : Armed ? 0.62f : 0.50f;
@@ -53,15 +57,15 @@ namespace DeadZone
                 scanT = 0.15f; int n = 0; foreach (var e in Enemy.Alive) if (e && e.Active && CampModel.InsideGate(e.Pos)) n++;
                 Inside = n; overrun = n >= Goal ? overrun + 1 : 0;
             }
-            float want = Now == Beat.Counter ? 1.7f : Now == Beat.Break ? Mathf.Lerp(Opening ? 0.08f : 0.14f, 0.75f, Inside / (Goal * 1.25f)) : Mathf.Lerp(Armed ? 0.42f : 0.55f, 1.25f, Inside / 9f);
+            float want = Now == Beat.Counter ? 1.7f : Now == Beat.Break ? Mathf.Lerp(Opening || Hold ? 0.08f : 0.14f, 0.75f, Inside / (Goal * 1.25f)) : Mathf.Lerp(Armed ? 0.42f : 0.55f, 1.25f, Inside / 9f);
             power = Mathf.MoveTowards(power, want, dt * (want > power ? 0.8f : 1.6f));
             beatT -= dt;
             if (Now == Beat.Break && (beatT <= 0f || overrun >= 40 && (!Opening || beatT < 11f))) // ~6 dtk penuh sesak: saatnya membalas
             {
-                Now = Beat.Counter; Opening = false; beatT = Armed ? 7f : 6f; overrun = 0;
-                if (seen) Say("SERANG BALIK! REBUT GERBANG ITU LAGI!", UIKit.Green, 5f); seen = false;
+                Now = Beat.Counter; Opening = false; beatT = Hold ? 2.2f : Armed ? 7f : 6f; overrun = 0;
+                if (seen && !Hold) Say("SERANG BALIK! REBUT GERBANG ITU LAGI!", UIKit.Green, 5f); seen = false;
             }
-            else if (Now == Beat.Counter && beatT <= 0f) { Now = Beat.Press; beatT = Armed ? Random.Range(6f, 9f) : Random.Range(11f, 16f); }
+            else if (Now == Beat.Counter && beatT <= 0f) { Now = Beat.Press; beatT = Hold ? 1.2f : Armed ? Random.Range(6f, 9f) : Random.Range(11f, 16f); }
             else if (Now == Beat.Press && beatT <= 0f)
             {
                 Now = Beat.Break; beatT = Armed ? 17f : 15f; overrun = 0;

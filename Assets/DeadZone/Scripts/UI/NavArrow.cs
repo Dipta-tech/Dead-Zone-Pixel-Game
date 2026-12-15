@@ -37,9 +37,11 @@ namespace DeadZone
             var t = UIKit.Text(transform, "", 0, 0, 160, 8, c, 1, TextAnchor.UpperCenter); var r = t.rectTransform; r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0.5f); r.localScale = new Vector3(TextK, TextK, 1f); return t;
         }
 
+        static bool Card => Mission.I && Mission.I.CardCall; // sesudah bantuan udara: menuntun ke kartu akses LV 2 & tetap melayang di atasnya saat terlihat
         static string NameOf(Vector2 at, bool gate)
         {
             if (Boss.I && Boss.I.Awake && !Boss.I.IsDead) return "BOSS ZOMBIE"; // sedang bertarung melawan boss
+            if (Card) return "AMBIL KARTU AKSES LV 2";
             if (!gate) return "TUJUAN";
             foreach (var d in Level.I.doors) if ((d.Center - at).sqrMagnitude < 0.5f) return !string.IsNullOrEmpty(d.mark) ? "GERBANG " + d.mark : "GERBANG";
             return "LEWAT SINI";
@@ -54,7 +56,7 @@ namespace DeadZone
                 bool behind = vp.z < 0f; // kamera 3D: target jauh di belakang bidang kamera -> koordinat terbalik
                 float m = onGate > 0.5f ? 0.02f : 0.05f; // histeresis: tidak bolak-balik di ambang tepi layar
                 bool inside = !behind && vp.x > m && vp.x < 1f - m && vp.y > m + 0.02f && vp.y < 0.98f - m;
-                show = !inside || gate;
+                show = !inside || gate || Card;
                 if (show)
                 {
                     var size = hud.rect.size; float k = UIRoot.PanelPerHud; Vector2 q = new Vector2((vp.x - 0.5f) * size.x, (vp.y - 0.5f) * size.y), dir = behind ? -q : q; if (dir.sqrMagnitude < 0.01f) dir = Vector2.up;

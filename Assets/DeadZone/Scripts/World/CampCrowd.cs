@@ -109,7 +109,7 @@ namespace DeadZone
             if (!pl || !lv || spawns == null || Game.I == null || Game.I.State != GameState.Playing) return;
             Vector2 pp = pl.transform.position; if (!lv.massacre.Contains(pp) || pp.x > gate.x + 46f) { Siege.Rest(Time.deltaTime); return; }
             float dt = Time.deltaTime; Siege.Step(dt);
-            freeT -= dt; if (freeT <= 0f) { freeT = 0.5f; Unstick(lv, pp); }
+            freeT -= dt; if (freeT <= 0f) { freeT = 0.5f; if (!AirStrike.On) Unstick(lv, pp); } // kamera bantuan udara memperlihatkan seluruh jalan tol: jangan ada yang berpindah
             if (lv.Apocalypse) return;
             spawnT -= dt; if (spawnT > 0f) return;
             bool home = pp.x < gate.x + 7f, push = Siege.Now == Siege.Beat.Break; // pemain sudah di balik karung pasir depan
@@ -161,13 +161,14 @@ namespace DeadZone
         }
     }
 
-    // Tiang alarm pos: mati sampai serbuan kiamat (Level.Apocalypse), lalu dua sorot merah berputar menyapu tanah dan sirene meraung.
+    // Tiang alarm pos: mati sampai serbuan kiamat (Level.Apocalypse), lalu dua sorot merah berputar menyapu tanah.
+    // Suaranya alarm kebakaran yang diputar AudioManager (Level.AlarmLevel).
     public class SiegeAlarm : MonoBehaviour
     {
-        UnityEngine.Rendering.Universal.Light2D a, b; SpriteRenderer bulb; float spin, sirenT, on;
+        UnityEngine.Rendering.Universal.Light2D a, b; SpriteRenderer bulb; float spin, on;
         public static void Create(Transform root, Transform post)
         {
-            var s = post.gameObject.AddComponent<SiegeAlarm>(); s.spin = Random.value * 360f; s.sirenT = Random.Range(0f, 6f);
+            var s = post.gameObject.AddComponent<SiegeAlarm>(); s.spin = Random.value * 360f;
             UnityEngine.Rendering.Universal.Light2D L()
             {
                 var l = LightKit.Make("AlarmBeam", post, UnityEngine.Rendering.Universal.Light2D.LightType.Point); l.color = new Color(1f, 0.10f, 0.06f); l.pointLightOuterRadius = 11f; l.pointLightInnerRadius = 0.8f;
@@ -180,8 +181,6 @@ namespace DeadZone
             bool live = Level.I && Level.I.Apocalypse; on = Mathf.MoveTowards(on, live ? 1f : 0f, Time.deltaTime * 2f); a.enabled = b.enabled = bulb.enabled = on > 0f; if (on <= 0f) return;
             spin += Time.deltaTime * 250f; a.transform.rotation = Quaternion.Euler(0f, 0f, spin); b.transform.rotation = Quaternion.Euler(0f, 0f, spin + 180f); a.intensity = b.intensity = 1.25f * on;
             float k = 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(spin * Mathf.Deg2Rad)); bulb.transform.rotation = View.Upright; bulb.transform.localScale = Vector3.one * (0.8f + 0.9f * k); bulb.color = new Color(1f, 0.16f, 0.1f, on * k);
-            if (!live || Game.I == null || Game.I.State != GameState.Playing) return;
-            sirenT -= Time.deltaTime; if (sirenT <= 0f) { sirenT = Random.Range(13f, 19f); AudioManager.I?.Play("sfx_ambush_alarm", 0.4f, 0.03f, transform.position, 0.85f); }
         }
     }
 

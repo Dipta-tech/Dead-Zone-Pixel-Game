@@ -28,6 +28,7 @@ namespace DeadZone
         ObjectiveJson[] Objs => level.data.objectives;
         public ObjectiveJson Current => objIndex < Objs.Length ? Objs[objIndex] : null;
         public string objectiveOverride; // diisi selama evakuasi helikopter (hitung mundur)
+        public bool CardCall => level && level.HoldDone && Current != null && Current.type == "key" && Current.param == "blue"; // camp sudah dipertahankan, kartu LV 2 belum diambil
         public string ObjectiveText => !string.IsNullOrEmpty(objectiveOverride) ? objectiveOverride : Current != null ? Current.text : "";
 
         public void Init(int n, Level lv)

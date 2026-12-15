@@ -58,6 +58,7 @@ namespace DeadZone
         }
 
         // ------------------------------------------------------------ susunan
+        public static float MiniBottom => 23f + MiniSize * UIRoot.PanelPerHud + 10f; // tepi bawah minimap + petunjuk [M], diukur dari atas layar (satuan HUD)
         void Build(RectTransform rt)
         {
             // ---- minimap: kanan atas, di bawah credit/kill

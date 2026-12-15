@@ -21,7 +21,7 @@ namespace DeadZone
         RectTransform warnRoot; Image warnIcon, warnL, warnR; PixelText warnText; float warnT;
         // peringatan kiamat (Commander direkrut): layar merah berkedip, tengkorak zombie menghantam layar, WARNING raksasa glitch
         RectTransform doomRoot; Image doomFlash, doomSkull, doomGhost, doomBarL, doomBarR; PixelText doomText, doomText2, doomSub; float doomT;
-        const float DoomTime = 4.6f; static readonly Vector2 SkullAt = new Vector2(100, -52), WarnAt = new Vector2(100, -104);
+        public const float DoomTime = 4.6f; static readonly Vector2 SkullAt = new Vector2(100, -52), WarnAt = new Vector2(100, -104);
         const float WarnTime = 2.8f;
         float hurtT, bannerT, hintT, roomT, ammoFlashT, objFlashT;
         int shownCredits, shownKills;
@@ -183,7 +183,7 @@ namespace DeadZone
             doomBarR.rectTransform.pivot = new Vector2(0f, 0.5f); doomBarR.rectTransform.anchoredPosition = new Vector2(172, -116);
             doomRoot.gameObject.SetActive(false);
             BuildToll();
-            radioRoot = UIKit.Rect(rt, "RadioChat", new Vector2(0f, 0.46f), new Vector2(4f, 0f), new Vector2(RadioW, 140f), new Vector2(0f, 0.5f));
+            radioRoot = UIKit.Rect(rt, "RadioChat", new Vector2(1f, 1f), Vector2.zero, new Vector2(RadioW, 140f), new Vector2(1f, 1f)); // sisi kanan, tepat di bawah minimap
 
             prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
@@ -318,6 +318,7 @@ namespace DeadZone
                 float va = hurtT > 0 ? 0.45f : 0f;
                 if (low) va = Mathf.Max(va, 0.18f + 0.12f * Mathf.Sin(Time.unscaledTime * 6f));
                 if (doomT > 0f && !quiet) va = Mathf.Max(va, Mathf.Clamp01(doomT / 0.6f) * (0.45f + 0.25f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin((DoomTime - doomT) * 7.5f)), 6f)));
+                if (Level.I && Level.I.HoldLeft >= 0f && Level.I.Apocalypse && doomT <= 0f && !quiet) va = Mathf.Max(va, 0.16f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.8f), 2f)); // tepi layar berdenyut merah mengikuti klakson alarm
                 if (warnT > 0f && !quiet) va = Mathf.Max(va, 0.28f * Mathf.Clamp01(warnT / 0.5f) * (0.55f + 0.45f * Mathf.Cos((WarnTime - warnT) * 9f)));
                 vignette.color = new Color(0.9f, 0.1f, 0.1f, va);
 
@@ -343,7 +344,8 @@ namespace DeadZone
                 objective.Text = ms.ObjectiveText;
                 objFlashT -= dt;
                 UpdateObjectives(ms);
-                var way = ms.Waypoint(out bool gate); arrow.Tick(way, gate, playing && !MapUI.Open);
+                var way = ms.Waypoint(out bool gate); if (Level.I && Level.I.NavHidden) way = null; // sedang mempertahankan camp: tanpa panah
+                arrow.Tick(way, gate, playing && !MapUI.Open);
             }
 
             int cr = g.run.credits;
@@ -362,14 +364,16 @@ namespace DeadZone
             bossRoot.gameObject.SetActive(showBoss);
             if (showBoss) boss.Set(bs.hp / bs.MaxHP, dt);
 
-            bool evac = EvacTime >= 0f && playing;
+            // panel hitung mundur: helikopter, atau "PERTAHANKAN CAMP" selama alarm darurat pos berbunyi (Level.HoldCamp)
+            var lvl = Level.I; bool heli = EvacTime >= 0f, hold = !heli && lvl && lvl.HoldLeft >= 0f && lvl.Apocalypse, evac = (heli || hold) && playing;
             evacRoot.gameObject.SetActive(evac);
             if (evac)
             {
-                int sec = Mathf.CeilToInt(EvacTime);
+                int sec = Mathf.CeilToInt(heli ? EvacTime : lvl.HoldLeft);
                 evacTimer.Text = (sec / 60) + ":" + (sec % 60).ToString("00");
                 evacTimer.color = sec <= 10 && Mathf.Repeat(Time.unscaledTime * 2f, 1f) < 0.5f ? UIKit.Red : UIKit.White;
-                evacLabel.Text = sec > 0 ? "HELIKOPTER TIBA DALAM" : "HELIKOPTER MENDARAT!";
+                evacLabel.color = hold ? Color.Lerp(UIKit.Amber, UIKit.Red, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.8f)) : UIKit.Amber;
+                evacLabel.Text = hold ? "PERTAHANKAN CAMP" : sec > 0 ? "HELIKOPTER TIBA DALAM" : "HELIKOPTER MENDARAT!";
             }
 
             for (int i = pops.Count - 1; i >= 0; i--)
@@ -500,7 +504,7 @@ namespace DeadZone
             var m = new RadioMsg { msg = msg };
             m.root = UIKit.Rect(radioRoot, "RadioMsg", new Vector2(0f, 1f), Vector2.zero, new Vector2(RadioW, 24f), new Vector2(0f, 1f));
             m.bg = UIKit.Fill(m.root, 0, 0, RadioW, 24f, new Color(0.02f, 0.04f, 0.03f, 0.72f));
-            m.bar = UIKit.Fill(m.root, 0, 0, 2f, 24f, c);
+            m.bar = UIKit.Fill(m.root, RadioW - 2f, 0, 2f, 24f, c); // garis warna di tepi luar (kanan)
             m.led = UIKit.Fill(m.root, 6f, 3f, 4f, 4f, UIKit.Red);
             m.who = UIKit.Text(m.root, who + " >>", 13f, 2f, RadioW - 16f, 8f, c);
             m.text = UIKit.Text(m.root, "", 6f, 12f, RadioW - 10f, 8f, UIKit.White, 1, TextAnchor.UpperLeft, true);
@@ -532,8 +536,8 @@ namespace DeadZone
                 m.text.color = new Color(0.9f, 0.95f, 0.9f, fade * (m.age < 0.25f ? 0.6f : 1f));
                 m.led.color = new Color(1f, 0.15f, 0.1f, fade * (typing ? (Mathf.Repeat(m.age * 6f, 1f) < 0.5f ? 1f : 0.2f) : 0.2f));
             }
-            // tumpukan dipusatkan secara vertikal pada titik jangkarnya
-            radioRoot.sizeDelta = new Vector2(RadioW, Mathf.Max(1f, y));
+            // di bawah minimap & tulisan [M] PETA; pesan baru menumpuk ke bawah
+            radioRoot.sizeDelta = new Vector2(RadioW, Mathf.Max(1f, y)); radioRoot.anchoredPosition = new Vector2(-3f, -(MapUI.MiniBottom + 6f));
         }
 
         void UpdateDoom(float dt, bool quiet)
@@ -646,6 +650,7 @@ namespace DeadZone
             {
                 // objektif aktif: masuk dengan geser + memudar masuk, kedip sebentar
                 string txt = objs[cur].text;
+                if (ms.CardCall) txt = "AMBIL KARTU AKSES LV 2";
                 if (!string.IsNullOrEmpty(ms.objectiveOverride)) txt = ms.objectiveOverride;
                 float k = Mathf.Clamp01(objNewT / 0.35f);
                 bool flash = objNewT < 1.4f || objFlashT > 0;

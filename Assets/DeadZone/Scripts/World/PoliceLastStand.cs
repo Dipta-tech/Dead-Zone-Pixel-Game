@@ -52,12 +52,15 @@ namespace DeadZone
             {
                 Vector2 to = A ? Vector2.Lerp(B.Pos, A.Pos, 0.55f) : B.Pos;
                 Say("POLISI: \"TIDAAAK! LEPASKAN DIA!\"", 2f); B.RunTo(to, 3.4f);
-                var dir = ((A ? A.Pos : center) - B.Pos).normalized; if (dir == Vector2.zero) dir = Vector2.up;
-                var tank = Cast(Balance.Tank, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + 20f, 5f, B, 2.1f); tankZ = tank;
-                Look(camAt, to + dir * 0.8f, 0.7f, 0.74f); yield return Hold(0.6f);
+                // zombie besar datang berjalan kaki dari ujung jalan, di luar layar: kamera mundur menunjukkannya mendekat, lalu merapat saat ia menyerang
+                var tank = tankZ = WalkIn(Balance.Tank, to, B, 3f); yield return Hold(0.5f);
+                var dir = ((tank ? tank.Pos : center + Vector2.right * 5f) - to).normalized; if (dir == Vector2.zero) dir = Vector2.right;
+                Look(camAt, to + dir * 4.6f, 1.0f, 0.98f);
                 AudioManager.I?.Play("sfx_tank_roar", 1f, 0.03f, to); CameraRig.I?.Shake(0.16f, 0.5f);
-                Say("POLISI: \"ZOMBIE BESAR! MUNDUR!\"", 1.8f);
-                yield return Until(() => !tank || !tank.Active || (tank.Pos - B.Pos).magnitude < 2.35f, 3.2f);
+                Say("POLISI: \"ZOMBIE BESAR! MUNDUR!\"", 2.4f);
+                yield return Until(() => Stomp(tank) || (tank.Pos - B.Pos).magnitude < 6f, 4.5f);
+                Look(camAt, to + dir * 0.8f, 0.9f, 0.74f); if (tank) B.RunTo(B.Pos - (tank.Pos - B.Pos).normalized * 0.7f, 1.1f); // mundur selangkah sambil menembak
+                yield return Until(() => Stomp(tank) || (tank.Pos - B.Pos).magnitude < 2.35f, 4f);
                 yield return Hold(0.65f); // ayunan lengan zombie besar
                 Vector2 hit = tank ? (B.Pos - tank.Pos).normalized : -dir; if (hit == Vector2.zero) hit = -dir;
                 Slow(0.55f); AudioManager.I?.Play("sfx_tank_slam", 1f, 0.03f, B.Pos); CameraRig.I?.Shake(0.3f, 0.45f);
@@ -115,6 +118,30 @@ namespace DeadZone
                 e.lured = e.scripted = true; e.lureCop = prey; e.Frenzy(rush); rushOf[e] = rush; cast.Add(e); return e;
             }
             return null;
+        }
+        // pemeran yang berjalan masuk dari ujung jalan (tidak muncul dari aspal); pace = laju langkah (unit/dtk)
+        static readonly Vector2[] FarEnd = { new Vector2(33.6f, 19.6f), new Vector2(34.4f, 20f), new Vector2(20.6f, 30.8f), new Vector2(21f, 29.8f), new Vector2(20.2f, 31.2f), new Vector2(37f, 19.8f), new Vector2(33.4f, 22f) }; // timur lewat sela mobil & tong, atau utara
+        Enemy WalkIn(EnemyDef def, Vector2 to, Cop prey, float pace)
+        {
+            Vector2 o = center - new Vector2(21.5f, 17.5f);
+            int solid = Layers.MoveMask | (1 << Layers.Prop);
+            for (int pass = 0; pass < 2; pass++) // utamakan titik yang jalurnya ke polisi bebas dari mobil
+                foreach (var q in FarEnd)
+                {
+                    var p = o + q; var c = Level.Cell(p); if (Level.I.At(c.x, c.y) != '.' || Physics2D.OverlapCircle(p, def.radius + 0.1f, solid)) continue;
+                    if (pass == 0 && Physics2D.CircleCast(p, def.radius, (to - p).normalized, (to - p).magnitude, solid)) continue;
+                    var e = Enemy.Spawn(def, p, false); if (!e) return null;
+                    e.lured = true; e.lureCop = prey; e.Activate(false); e.scripted = true; float rush = pace / def.speed; e.Frenzy(rush); rushOf[e] = rush; cast.Add(e); return e;
+                }
+            return Cast(def, 15f, 7f, prey, 2.1f);
+        }
+        // langkah berat selama ia mendekat: tanah bergetar makin kuat. true = ia sudah tidak ada
+        float stompT;
+        bool Stomp(Enemy e)
+        {
+            if (!e || !e.Active) return true;
+            stompT -= Time.deltaTime; if (stompT > 0f) return false; stompT = 0.52f;
+            CameraRig.I?.Shake(0.07f, 0.2f); AudioManager.I?.Play("sfx_tank_slam", 0.3f, 0.08f, null, 0.7f); FX.I?.Dust(e.Pos + Random.insideUnitCircle * 0.3f); return false;
         }
         int Near(Vector2 p, float r) { int n = 0; foreach (var e in cast) if (e && e.Active && (e.Pos - p).magnitude - e.def.radius < r - 0.4f) n++; return n; }
         Vector2 Closest(Vector2 p) { float b = 1e9f; Vector2 at = p + Vector2.up; foreach (var e in cast) if (e && e.Active) { float d = (e.Pos - p).sqrMagnitude; if (d < b) { b = d; at = e.Pos; } } return at; }

@@ -532,6 +532,7 @@ namespace DeadZone
             // hampir semuanya runner yang sangat kalap: langsung berlari menyerbu pos Commander. Dua gelombang beruntun (depan
             // gerbang lalu sedikit lebih jauh) dengan batas zombie aktif sementara lebih tinggi (TollRushOpeningCap) selama 25 dtk
             openingUntil = Time.time + 25f;
+            StartCoroutine(HoldCamp());
             StartCoroutine(RoadHorde(7, 55f, 60f, 7f, 0f, Balance.TollRushOpeningFrenzy * 1.25f, 1)); // para pendobrak: raksasa paling depan membuka jalan
             StartCoroutine(RoadHorde(Balance.TollRushOpening / 2, 54f, 70f, 9f, 0.85f, Balance.TollRushOpeningFrenzy, 15));
             StartCoroutine(Later(2.2f, RoadHorde(Balance.TollRushOpening * 3 / 10, 57f, 82f, 12f, 0.9f, Balance.TollRushOpeningFrenzy, 13)));
@@ -546,7 +547,7 @@ namespace DeadZone
             // gerombolan selalu menerobos lewat gerbang tengah, sebagian langsung ke arah tank (Enemy.Raid).
             int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery, nextBreach = t0 + 1.3f; int broke = 0;
             StartCoroutine(Later(8f, RoadHorde(Balance.TollRushHorde, 60f, 88f, 20f))); // banjir susulan dari ujung timur
-            StartCoroutine(Later(3.2f, Say("MEREKA MENJEBOL GERBANG! SEMUANYA MUNDUR KE TANK!"))); StartCoroutine(Later(13f, Say("TAHAN DI TANK! JANGAN BIARKAN MEREKA MASUK LEBIH DALAM!")));
+            StartCoroutine(Later(17f, Say("MEREKA MENJEBOL GERBANG! SEMUANYA MUNDUR KE TANK!"))); StartCoroutine(Later(30f, Say("TAHAN DI TANK! JANGAN BIARKAN MEREKA MASUK LEBIH DALAM!")));
             Apocalypse = true; // selama serbuan: zombie tidak menjatuhkan barang & pesan "xx KILL!" tidak muncul (lebih ringan)
             try {
             while (player && !player.Dead) // TIDAK ADA HABISNYA. Pemain pergi dari jalan tol = jeda, kembali = serbuan lanjut lagi
@@ -554,12 +555,13 @@ namespace DeadZone
                 if (!massacre.Contains(player.transform.position)) { Apocalypse = false; nextWave = Time.time + 2f; yield return new WaitForSeconds(0.4f); continue; }
                 if (!Apocalypse) { Apocalypse = true; StartCoroutine(Dread()); }
                 float heat = Mathf.Clamp01((Time.time - t0) / 90f); // makin lama makin ganas
-                int cap = Mathf.RoundToInt(Mathf.Lerp(Balance.TollRushAlive, Balance.TollRushCap - 4, heat));
+                int cap = Mathf.RoundToInt(Mathf.Lerp(Balance.TollRushAlive, Balance.TollRushCap - 4, heat)); if (Holding) cap = Balance.HoldCap - 8;
                 if (Time.time >= nextWave) // diukur dengan jam game (bukan dikurangi deltaTime per putaran: putaran ini menunggu ~0,1 dtk)
                 {
-                    nextWave = Time.time + Balance.TollRushWaveEvery; burst = Balance.TollRushWave;
+                    nextWave = Time.time + (Holding ? Balance.HoldWaveEvery : Balance.TollRushWaveEvery); burst = Balance.TollRushWave;
                     AudioManager.I.Play("sfx_tank_roar", 1f, 0.08f); AudioManager.I.Play("sfx_runner_screech", 0.8f, 0.1f); CameraRig.I?.Shake(0.16f, 0.6f);
-                    if (hordes < 3) StartCoroutine(RoadHorde(Balance.TollRushHorde + Mathf.RoundToInt(30 * heat), 58f, 84f, 16f, 0.62f, Balance.TollRushFrenzy, 8));
+                    if (Holding) { if (hordes < 5) StartCoroutine(RoadHorde(Balance.HoldHorde, 56f, 80f, 15f, 0.74f, Balance.HoldFrenzy, 6)); } // menunggu bantuan udara: jauh lebih brutal
+                    else if (hordes < 3) StartCoroutine(RoadHorde(Balance.TollRushHorde + Mathf.RoundToInt(30 * heat), 58f, 84f, 16f, 0.62f, Balance.TollRushFrenzy, 8));
                 }
                 if (Time.time >= nextBreach)
                 {
@@ -567,23 +569,64 @@ namespace DeadZone
                     if (CampModel.Breach(this))
                     {
                         // tanpa WARNING kedua: peringatan kiamat (HUD.Doom) sudah tampil di awal serbuan
-                        HUD.I?.Toast("KAWAT SILET JEBOL! TAHAN GERBANG TENGAH!", UIKit.Red);
+                        HUD.I?.Toast("JERUJI BESI JEBOL! TAHAN GERBANG TENGAH!", UIKit.Red);
                         AudioManager.I.Play("sfx_boss_charge_impact", 0.9f, 0.05f); AudioManager.I.Play("sfx_tank_slam", 0.9f, 0.08f); AudioManager.I.Play("sfx_tank_roar", 0.8f, 0.1f);
                         CameraRig.I?.Shake(0.25f, 0.6f);
                     }
                 }
                 int near = 0; foreach (var e in Enemy.Alive) if (e.Active && massacre.Contains(e.transform.position)) near++;
-                if (near < cap && Enemy.ActiveCount < Balance.TollRushCap)
+                if (near < cap && Enemy.ActiveCount < AliveCap)
                 {
                     // keluar dari pintu bangunan di kiri-kanan jalan tol, cukup dekat supaya cepat sampai;
                     // banyak runner, semuanya kalap (lebih cepat) dan langsung menyerbu pos Commander
                     float r = UnityEngine.Random.value; var d = n % 10 == 7 ? Balance.Tank : r < 0.1f ? Balance.Bloater : r < 0.2f ? Balance.Crawler : r < 0.72f ? Balance.Runner : Balance.Walker;
                     if (SpawnDoors.Spawn(d, player.transform.position, 8f, 40f, out var z, q => massacre.Contains(q))) { n++; if (z) { z.Frenzy(Balance.TollRushFrenzy * (1f + 0.15f * heat)); Assault(z); z.Activate(false); } }
                 }
-                yield return new WaitForSeconds(burst-- > 0 ? 0.035f : UnityEngine.Random.Range(0.05f, 0.14f) * (1f - 0.4f * heat));
+                yield return new WaitForSeconds(burst-- > 0 || Holding ? 0.035f : UnityEngine.Random.Range(0.05f, 0.14f) * (1f - 0.4f * heat));
             }
             } finally { Apocalypse = false; }
         }
+
+        // PERTAHANKAN CAMP: begitu peringatan kiamat mereda, alarm darurat meraung, Commander meminta bantuan lewat radio, dan hitung mundur
+        // berjalan di atas layar (HUD) sampai bantuan udara tiba: dua helikopter serbu membantai zombie di luar camp sementara kamera mundur
+        // (AirStrike), lalu Commander menyuruh pergi ke helipad. Hitungan berhenti sementara kalau pemain keluar dari area serbuan.
+        // Sesudahnya serbuan tetap tanpa henti dan alarm terus berbunyi pelan di latar.
+        const string HoldText = "PERTAHANKAN CAMP DAN LINDUNGI WARGA SIPIL";
+        public float HoldLeft = -1f; bool alarmOn; // detik tersisa (-1 = tidak ada)
+        bool holdScene; public bool HoldDone { get; private set; } // dari Commander direkrut sampai helikopter selesai / sesudahnya
+        public bool NavHidden => holdScene && Apocalypse; // panah navigasi disembunyikan supaya fokus bertahan
+        bool Holding => HoldLeft >= 0f;
+        int AliveCap => Holding ? Balance.HoldCap : Time.time < openingUntil ? Balance.TollRushOpeningCap : Balance.TollRushCap;
+        public float AlarmLevel => !alarmOn || !Apocalypse ? 0f : HoldLeft >= 0f ? Balance.AlarmLoud : Balance.AlarmLow;
+        static void HoldObjective(bool on)
+        {
+            var ms = Mission.I; if (!ms) return; bool was = ms.objectiveOverride == HoldText; if (was == on) return;
+            ms.objectiveOverride = on ? HoldText : null; HUD.I?.ObjectiveChanged();
+        }
+        System.Collections.IEnumerator HoldCamp()
+        {
+            holdScene = true; yield return new WaitForSeconds(HUD.DoomTime);
+            if (!player || player.Dead) yield break;
+            alarmOn = true; HoldLeft = Balance.HoldCamp; HoldObjective(true);
+            StartCoroutine(Later(0.6f, Command("BANTU AKU PERTAHANKAN CAMP INI DAN LINDUNGI WARGA SIPIL!"))); StartCoroutine(Later(5f, Command("TAHAN HINGGA BANTUAN UDARA TIBA!")));
+            AirStrike air = null;
+            while (HoldLeft > 0f)
+            {
+                yield return null;
+                if (!player || player.Dead) { HoldLeft = -1f; HoldObjective(false); yield break; }
+                HoldObjective(Apocalypse); if (!Apocalypse) continue;
+                HoldLeft -= Time.deltaTime;
+                if (!air && HoldLeft <= AirStrike.Lead) air = AirStrike.Begin(this); // suara rotor terdengar lebih dulu
+            }
+            HoldLeft = -1f;
+            while (air && !air.Finished) yield return null; // kamera memperlihatkan serangan udara
+            holdScene = false; HoldDone = true; HoldObjective(false); // panah muncul lagi: "AMBIL KARTU AKSES LV 2"
+            yield return new WaitForSeconds(1f); if (!player || player.Dead) yield break;
+            yield return Command("TEMPAT LANDING DI AREA INI TERBATAS.");
+            yield return new WaitForSeconds(3.2f); if (!player || player.Dead) yield break;
+            yield return Command("PERGI KE HELIPAD, SEGERA!!!");
+        }
+        System.Collections.IEnumerator Command(string s) { HUD.I?.Radio("CMDR GAZZ", s, UIKit.Amber); yield break; }
 
         // suasana mencekam selama serbuan: kilat menyambar di atas jalan tol (dua kedipan), raungan bersahutan dari kejauhan, detak jantung
         System.Collections.IEnumerator Dread()
@@ -617,8 +660,9 @@ namespace DeadZone
             hordes++; try {
             for (int i = 0, tries = 0; i < count && tries < count * 6 && player && !player.Dead && massacre.Contains(player.transform.position); tries++)
             {
-                if (Enemy.ActiveCount >= (Time.time < openingUntil ? Balance.TollRushOpeningCap : Balance.TollRushCap)) { tries--; yield return new WaitForSeconds(0.25f); continue; } // penuh: menunggu giliran
-                var c = new Vector2(UnityEngine.Random.Range(xMin, xMax), UnityEngine.Random.Range(massacre.yMin + 1f, massacre.yMax - 1f));
+                if (Enemy.ActiveCount >= AliveCap) { tries--; yield return new WaitForSeconds(0.25f); continue; } // penuh: menunggu giliran
+                bool seen = AirStrike.On; // kamera mundur: muncul di luar tepi kanan layar, lalu berlari masuk ke hujan rudal
+                var c = new Vector2(seen ? UnityEngine.Random.Range(ox + 88f, Mathf.Min(ox + 108f, massacre.xMax - 1.5f)) : UnityEngine.Random.Range(xMin, xMax), UnityEngine.Random.Range(massacre.yMin + 1f, massacre.yMax - 1f));
                 var cell = Cell(c);
                 char q = At(cell.x, cell.y); if (q == 'c' || IsSolidChar(q) || Vector2.Distance(c, player.transform.position) < away) continue;
                 float r = UnityEngine.Random.value;

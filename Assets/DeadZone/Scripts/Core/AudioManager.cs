@@ -12,7 +12,7 @@ namespace DeadZone
         readonly Dictionary<string, int> variants = new Dictionary<string, int>();
         AudioSource[] pool;
         string[] poolGroup;
-        AudioSource musA, musB, layer, amb;
+        AudioSource musA, musB, layer, amb, alarm; float alarmVol;
         AudioSource musCur;
         string curMusic;
         float layerTarget, layerVol;
@@ -36,6 +36,7 @@ namespace DeadZone
             musB = NewSource("musicB", true);
             layer = NewSource("combatLayer", true);
             amb = NewSource("ambience", true);
+            alarm = NewSource("campAlarm", true);
             musCur = musA;
             Settings.OnChanged += ApplyVolumes;
         }
@@ -168,6 +169,7 @@ namespace DeadZone
         public void PauseWorld(bool paused)
         {
             foreach (var s in pool) { if (paused) s.Pause(); else s.UnPause(); }
+            if (paused) alarm.Pause(); else alarm.UnPause();
         }
 
         void ApplyVolumes() { }
@@ -188,6 +190,16 @@ namespace DeadZone
             if (layer.isPlaying && musCur.isPlaying && musCur.clip && layer.clip && Mathf.Abs(layer.timeSamples - musCur.timeSamples) > 2048 && musCur.timeSamples < layer.clip.samples)
                 layer.timeSamples = musCur.timeSamples; // jaga lapisan combat tetap sinkron
             amb.volume = SfxVol * 0.35f;
+
+            // alarm darurat pos militer: berputar selama serbuan kiamat (Level.AlarmLevel), berhenti sendiri saat mati / misi selesai / ke menu
+            var st = Game.I ? Game.I.State : GameState.Boot;
+            if (st == GameState.Paused || st == GameState.Inventory) return; // dijeda bersama suara dunia
+            if (st != GameState.Playing) { alarmVol = 0f; alarm.Stop(); return; }
+            float want = Level.I ? Level.I.AlarmLevel : 0f;
+            alarmVol = Mathf.MoveTowards(alarmVol, want, dt * (want > alarmVol ? 0.8f : 0.5f));
+            if (alarmVol > 0f && !alarm.isPlaying) { alarm.clip = Clip("amb_camp_alarm"); if (alarm.clip) alarm.Play(); }
+            else if (alarmVol <= 0f && alarm.isPlaying) alarm.Stop();
+            alarm.volume = alarmVol * SfxVol;
         }
     }
 }

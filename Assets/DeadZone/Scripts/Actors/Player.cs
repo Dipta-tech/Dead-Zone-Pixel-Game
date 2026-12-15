@@ -460,7 +460,7 @@ namespace DeadZone
         // ------------------------------------------------------- health & pickup
         public void TakeDamage(DamageInfo d)
         {
-            if (Dead || Evacuated || invulnT > 0 || PoliceStandoff.Scene) return;
+            if (Dead || Evacuated || invulnT > 0 || PoliceStandoff.Scene || AirStrike.On) return; // kebal selama adegan: kamera sedang jauh
             float absorbed = Mathf.Min(armor, d.amount * 0.5f);
             armor -= absorbed;
             hp = Mathf.Max(0, hp - (d.amount - absorbed));

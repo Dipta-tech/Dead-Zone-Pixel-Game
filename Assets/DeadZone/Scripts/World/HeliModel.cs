@@ -5,7 +5,7 @@ namespace DeadZone
 {
     // Bentuk 3D helikopter penyelamat, dibangun dari kode (tanpa file model). Ruang model: +x hidung, +y sisi kiri,
     // tinggi h = -z (roda menyentuh tanah di h = 0). Catnya di Tools/art/HeliSkin.cs.
-    public static class HeliModel
+    public static partial class HeliModel
     {
         public class MB
         {
@@ -124,7 +124,7 @@ namespace DeadZone
             Rubber = G(26, 26, 28), Orange = G(226, 112, 30), Yellow = G(232, 186, 48), Skin = G(206, 150, 112), Uniform = G(84, 92, 66), Helmet = G(62, 68, 52, 0.5f);
 
         static Mesh body, rotor, tail, gun, chin, disc, beam, rocket;
-        internal static void ResetStatics() { body = rotor = tail = gun = chin = disc = beam = rocket = null; }
+        internal static void ResetStatics() { body = rotor = tail = gun = chin = disc = beam = rocket = null; ResetGunship(); }
 
         public const float MastH = 2.86f, RotorR = 4.3f;
         public static readonly Vector3 RotorPos = P(0.05f, 0, MastH), TailPos = P(-5.12f, -0.16f, 2.62f), ChinPos = P(1.72f, 0, 0.42f), NosePos = P(2.15f, 0, 0.6f);
