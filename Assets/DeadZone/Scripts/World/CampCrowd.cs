@@ -5,31 +5,37 @@ namespace DeadZone
 {
     // Penghuni pos militer (zona pembantaian, MassacreModel.cs): warga sipil yang mengungsi (berbeda-beda pakaiannya) di
     // dekat tenda & api unggun, 2 prajurit di depan gerbang dekat menara yang menembaki zombie yang terus mendekat dari
-    // jalan tol, dan 4 prajurit penjaga di tengah pos (2 berpatroli, 2 berjaga). Posisi (u, v) seperti benda pos lainnya.
+    // jalan tol bersama 2 regu gerak cepat, dan 4 prajurit penjaga di tengah pos (2 berpatroli, 2 berjaga). Posisi (u, v) seperti benda pos lainnya.
     public static partial class CampModel
     {
         static void BuildCrowd(Level lv, Transform root, Vector2 o)
         {
             var crowd = new GameObject("CampCrowd").AddComponent<CampCrowd>(); crowd.transform.SetParent(root, false);
             crowd.gate = o + new Vector2(45f, 12f);
-            // ---- warga sipil: (u, v), kegiatan, arah/teman
+            // ---- warga sipil: 4 duduk di batang kayu mengelilingi api unggun (menghangatkan tangan, makan sup, roti, minum),
+            // 2 keluar-masuk tenda (satu mengangkut karung perbekalan), 2 mengobrol berdiri
             Vector2 F = o + ArmyFire;
-            var c0 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(19.3f, 11.0f)), 0, Civilian.Act.Warm); c0.Focus(F);
-            var c1 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(22.8f, 11.1f)), 1, Civilian.Act.Warm); c1.Focus(F);
-            var c2 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(19.9f, 14.0f)), 2, Civilian.Act.Talk);
-            var c3 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(22.3f, 14.1f)), 3, Civilian.Act.Talk); c2.Pair(c3, true); c3.Pair(c2, false);
-            var c4 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(36.3f, 17.6f)), 4, Civilian.Act.Pace); c4.Route(Free(lv, o + new Vector2(39.8f, 17.6f)));
-            var c5 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(24.4f, 17.2f)), 5, Civilian.Act.Talk);
-            var c6 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(26.0f, 17.7f)), 6, Civilian.Act.Talk); c5.Pair(c6, false); c6.Pair(c5, true);
-            var c7 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(29.2f, 5.2f)), 7, Civilian.Act.Pace); c7.Route(Free(lv, o + new Vector2(32.6f, 5.4f)));
-            // ---- prajurit: 2 di depan gerbang (menembaki zombie dari jalan tol), 4 penjaga di tengah pos
-            var L = SoldierLook.Soldiers;
-            Cop.Create(crowd.transform, Free(lv, o + new Vector2(45.0f, 10.0f)), L[2], WeaponId.Rifle, Cop.Role.Gate, "GateSoldier 0").Watch(Vector2.right);
-            Cop.Create(crowd.transform, Free(lv, o + new Vector2(45.0f, 14.0f)), L[1], WeaponId.Scar, Cop.Role.Gate, "GateSoldier 1").Watch(Vector2.right);
-            Cop.Create(crowd.transform, Vector2.zero, L[0], WeaponId.Rifle, Cop.Role.Guard, "Guard 0").Patrol(Free(lv, o + new Vector2(24.5f, 11.0f)), Free(lv, o + new Vector2(34.5f, 11.0f)));
-            Cop.Create(crowd.transform, Vector2.zero, L[3], WeaponId.Scar, Cop.Role.Guard, "Guard 1").Patrol(Free(lv, o + new Vector2(10.2f, 15.5f)), Free(lv, o + new Vector2(10.2f, 7.2f)));
-            Cop.Create(crowd.transform, Free(lv, o + new Vector2(16.0f, 17.6f)), L[1], WeaponId.Rifle, Cop.Role.Guard, "Guard 2").Watch(new Vector2(1f, -0.4f));
-            Cop.Create(crowd.transform, Free(lv, o + new Vector2(33.0f, 5.4f)), L[2], WeaponId.Scar, Cop.Role.Guard, "Guard 3").Watch(new Vector2(1f, 0.3f));
+            Vector2 Seat(float u, float v) => F + new Vector2(u, v + 0.45f); // tempat duduk di batang kayu (kaki 0,45 di bawah pusat)
+            Civilian.Create(crowd.transform, Seat(-1.68f, 0.24f), 0, Civilian.Act.Sit).Sit(F, SoldierPose.Gesture.Warm);
+            Civilian.Create(crowd.transform, Seat(-1.92f, -0.62f), 1, Civilian.Act.Sit).Sit(F, SoldierPose.Gesture.Bowl);
+            Civilian.Create(crowd.transform, Seat(1.64f, 0.14f), 2, Civilian.Act.Sit).Sit(F, SoldierPose.Gesture.Bread);
+            Civilian.Create(crowd.transform, Seat(1.95f, -0.70f), 3, Civilian.Act.Sit).Sit(F, SoldierPose.Gesture.Cup);
+            Vector2 Door(int k) => o + (Vector2)ArmyTents[k] + new Vector2(0.45f, -1.95f); // mulut tenda (sisi selatan), di samping tiang tengah
+            Civilian.Create(crowd.transform, Free(lv, o + new Vector2(36.3f, 17.6f)), 4, Civilian.Act.Tent).Tent(Door(2), false, 1f);
+            var c5 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(30.4f, 17.2f)), 5, Civilian.Act.Talk);
+            var c6 = Civilian.Create(crowd.transform, Free(lv, o + new Vector2(31.9f, 17.5f)), 6, Civilian.Act.Talk); c5.Pair(c6, false); c6.Pair(c5, true);
+            Civilian.Create(crowd.transform, Free(lv, o + new Vector2(23.4f, 17.9f)), 7, Civilian.Act.Tent).Tent(Door(0), true, 4f);
+            // ---- prajurit: 2 di depan gerbang & 2 regu gerak cepat yang berlarian menembak antar titik lindung,
+            // 4 penjaga di tengah pos
+            var L = SoldierLook.Soldiers; Vector2 At(float u, float v) => Free(lv, o + new Vector2(u, v));
+            var g0 = Cop.Create(crowd.transform, At(45.0f, 10.0f), L[2], WeaponId.Rifle, Cop.Role.Gate, "GateSoldier 0"); g0.Watch(Vector2.right); g0.Skirmish(3.5f, At(45.0f, 10.0f), At(46.9f, 10.0f), At(42.2f, 10.2f), At(44.2f, 11.2f));
+            var g1 = Cop.Create(crowd.transform, At(45.0f, 14.0f), L[1], WeaponId.Scar, Cop.Role.Gate, "GateSoldier 1"); g1.Watch(Vector2.right); g1.Skirmish(3.5f, At(45.0f, 14.0f), At(46.9f, 14.0f), At(43.8f, 12.9f), At(45.4f, 12.8f));
+            var g2 = Cop.Create(crowd.transform, At(39.6f, 11.4f), L[0], WeaponId.Scar, Cop.Role.Gate, "Runner 0"); g2.Watch(Vector2.right); g2.Power = 0.55f; g2.Skirmish(3.9f, At(39.6f, 11.4f), At(44.0f, 12.0f), At(41.4f, 12.6f), At(46.2f, 11.6f));
+            var g3 = Cop.Create(crowd.transform, At(38.6f, 10.0f), L[3], WeaponId.Rifle, Cop.Role.Gate, "Runner 1"); g3.Watch(Vector2.right); g3.Power = 0.55f; g3.Skirmish(3.9f, At(38.6f, 10.0f), At(43.2f, 10.8f), At(40.8f, 10.2f), At(46.4f, 12.6f));
+            Cop.Create(crowd.transform, Vector2.zero, L[0], WeaponId.Rifle, Cop.Role.Guard, "Guard 0").Patrol(At(24.5f, 11.0f), At(34.5f, 11.0f));
+            Cop.Create(crowd.transform, Vector2.zero, L[3], WeaponId.Scar, Cop.Role.Guard, "Guard 1").Patrol(At(10.2f, 15.5f), At(10.2f, 7.2f));
+            Cop.Create(crowd.transform, At(16.0f, 17.6f), L[1], WeaponId.Rifle, Cop.Role.Guard, "Guard 2").Watch(new Vector2(1f, -0.4f));
+            Cop.Create(crowd.transform, At(33.0f, 5.4f), L[2], WeaponId.Scar, Cop.Role.Guard, "Guard 3").Watch(new Vector2(1f, 0.3f));
             crowd.spawns = new[] { o + new Vector2(57f, 9f), o + new Vector2(58f, 12f), o + new Vector2(57f, 15f), o + new Vector2(61f, 11f), o + new Vector2(60f, 16.5f), o + new Vector2(60f, 7.5f) };
         }
 
@@ -63,9 +69,9 @@ namespace DeadZone
             if (!pl || !lv || spawns == null || Game.I == null || Game.I.State != GameState.Playing || lv.Apocalypse) return;
             if (((Vector2)pl.transform.position - gate).sqrMagnitude > 46f * 46f) return;
             spawnT -= Time.deltaTime; if (spawnT > 0f) return;
-            spawnT = Random.Range(2.8f, 4.6f);
+            spawnT = Random.Range(2.2f, 3.8f);
             int n = 0; foreach (var e in Enemy.Alive) if (e.lured && e.Active && ((Vector2)e.transform.position - gate).sqrMagnitude < 22f * 22f) n++;
-            if (n >= 3) return;
+            if (n >= 4) return;
             for (int t = 0; t < 6; t++)
             {
                 var p = spawns[Random.Range(0, spawns.Length)] + Random.insideUnitCircle; var c = Level.Cell(p);
@@ -77,71 +83,90 @@ namespace DeadZone
         }
     }
 
-    // Warga sipil pengungsi: tanpa senjata, kegiatan sendiri-sendiri (menghangatkan tangan di api, mengobrol berdua
-    // dengan gerak tangan bergantian, mondar-mandir cemas), menoleh & melambai menyapa pemain yang lewat (satu kalimat),
-    // dan lari panik menjauh bila ada zombie aktif di dekatnya.
+    // Warga sipil pengungsi: tanpa senjata, kegiatan sendiri-sendiri (duduk di dekat api unggun sambil makan/minum/menghangatkan
+    // tangan, keluar-masuk tenda, mengangkut karung, mengobrol berdua), menoleh & melambai menyapa pemain yang lewat (satu
+    // kalimat), dan lari panik menjauh bila ada zombie aktif di dekatnya, lalu kembali ke tempatnya setelah aman.
     public class Civilian : MonoBehaviour
     {
-        public enum Act { Warm, Talk, Pace }
+        public enum Act { Sit, Talk, Tent }
         static float nextTalk;
         internal static void ResetStatics() { nextTalk = 0f; }
         static readonly string[] Lines = {
-            "WARGA: \"TERIMA KASIH SUDAH DATANG...\"", "WARGA: \"TOLONG KELUARKAN KAMI DARI SINI.\"", "WARGA: \"ANAKKU MASIH DI KOTA... TOLONG CARI DIA.\"",
-            "WARGA: \"KAPAN HELIKOPTERNYA DATANG?\"", "WARGA: \"HATI-HATI, MEREKA MAKIN BANYAK DI JALAN TOL!\"", "WARGA: \"KAMI SUDAH DUA HARI TIDAK MAKAN.\"",
-            "WARGA: \"TENTARA BILANG KITA AMAN DI SINI.\"", "WARGA: \"SEMALAM AKU DENGAR JERITAN DARI LUAR PAGAR...\"" };
+            "WARGA: \"TERIMA KASIH SUDAH DATANG... HANGATKAN DIRIMU DULU.\"", "WARGA: \"SUP HANGAT INI YANG MEMBUAT KAMI BERTAHAN.\"", "WARGA: \"AKHIRNYA BISA MAKAN. KAMI DUA HARI KELAPARAN.\"",
+            "WARGA: \"KAPAN HELIKOPTERNYA DATANG?\"", "WARGA: \"HATI-HATI, MEREKA MAKIN BANYAK DI JALAN TOL!\"", "WARGA: \"ANAKKU MASIH DI KOTA... TOLONG CARI DIA.\"",
+            "WARGA: \"TENTARA BILANG KITA AMAN DI SINI.\"", "WARGA: \"AKU BANTU ANGKUT PERBEKALAN KE TENDA.\"" };
         const float Feet = -0.45f;
 
         Act act; int id;
-        SoldierRig rig; Collider2D col;
-        Vector2 home, other, focus, look = Vector2.right;
-        Civilian partner; bool speaker;
-        float t, waveV, greetT, pauseT, panicT;
-        bool toB, greeted, ignored;
+        SoldierRig rig; Collider2D col; SpriteRenderer shadow; UnityEngine.Rendering.Universal.Light2D glow;
+        Vector2 home, focus, door, look = Vector2.right;
+        SoldierPose.Gesture gesture, held; Sprite itemN, itemF;
+        Civilian partner; bool speaker, hauler, seated;
+        float t, waveV, greetT, panicT, phaseT, inside; int step; // keluar-masuk tenda
+        bool greeted, ignored;
 
         public static Civilian Create(Transform parent, Vector2 pos, int look, Act act)
         {
             var go = new GameObject("Civilian " + look); go.transform.SetParent(parent, false); go.transform.position = pos;
             go.layer = Layers.Player;
-            var c = go.AddComponent<Civilian>(); c.act = act; c.id = look; c.home = pos; c.other = pos; c.t = Random.value * 5f;
+            var c = go.AddComponent<Civilian>(); c.act = act; c.id = look; c.home = pos; c.t = Random.value * 5f;
             var rb = go.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
             var cc = go.AddComponent<CircleCollider2D>(); cc.radius = 0.3f; c.col = cc;
-            var sh = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
+            var sh = c.shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
             sh.color = new Color(0, 0, 0, 0.55f); sh.transform.localPosition = new Vector3(0, Feet, 0); sh.transform.localScale = new Vector3(0.66f, 0.3f, 1f);
             var vis = new GameObject("Visual").transform; vis.SetParent(go.transform, false); vis.localPosition = new Vector3(0, Feet, 0);
-            c.rig = SoldierRig.Create(vis, SoldierLook.Civilians[look % SoldierLook.Civilians.Length], WeaponId.Pistol);
-            Cop.Fill(go.transform);
-            c.rig.HideGun(true); c.rig.SetHands(SoldierArt.Hand("exec_trigger"), SoldierArt.Hand("exec_support"));
+            c.rig = SoldierRig.Create(vis, SoldierLook.Civilians[look % SoldierLook.Civilians.Length], WeaponId.Pistol); c.rig.SoftTurn = true;
+            Cop.Fill(go.transform); c.glow = go.GetComponentInChildren<UnityEngine.Rendering.Universal.Light2D>();
+            c.rig.HideGun(true);
             return c;
         }
 
-        public void Focus(Vector2 p) { focus = p; look = (p - home).normalized; }
+        // duduk di batang kayu menghadap api, dengan kegiatan utama g (diselingi menghangatkan tangan & mengobrol)
+        public void Sit(Vector2 fire, SoldierPose.Gesture g)
+        {
+            focus = fire; gesture = g; seated = true; look = new Vector2(Mathf.Sign(fire.x - home.x), 0f);
+            if (g == SoldierPose.Gesture.Bread) itemN = SoldierArt.Hand("prop_bread");
+            else if (g == SoldierPose.Gesture.Cup) itemN = SoldierArt.Hand("prop_cup");
+            else if (g == SoldierPose.Gesture.Bowl) { itemN = SoldierArt.Hand("prop_spoon"); itemF = SoldierArt.Hand("prop_bowl"); }
+        }
+        // keluar-masuk tenda lewat titik door; haul = mengangkut karung dari rumah (home) ke dalam tenda. wait = jeda awal di dalam
+        public void Tent(Vector2 d, bool haul, float wait) { door = d; hauler = haul; if (haul) itemF = SoldierArt.Hand("prop_sack"); step = 0; phaseT = wait; inside = 1f; transform.position = d + Vector2.up * Deep; Veil(); }
         public void Pair(Civilian p, bool talksFirst) { partner = p; speaker = talksFirst; look = ((Vector2)p.transform.position - home).normalized; }
-        public void Route(Vector2 b) { other = b; }
         Vector2 Pos => transform.position;
+        const float Deep = 1.7f; // sejauh ini masuk ke dalam tenda
+
+        void Hold(SoldierPose.Gesture g, Sprite n, Sprite f) { rig.motion.pose.gesture = g; rig.Hold(n, f); held = g; }
 
         void Update()
         {
             if (Game.I == null || !rig) return;
-            float dt = Time.deltaTime; t += dt;
+            float dt = Time.deltaTime; t += dt; rig.talking = false;
             if (!ignored && Player.I) { ignored = true; foreach (var pc in Player.I.GetComponents<Collider2D>()) Physics2D.IgnoreCollision(col, pc); }
-            if (Game.I.State != GameState.Playing) { Pose(dt, Vector2.zero, false); return; }
+            if (Game.I.State != GameState.Playing) { rig.motion.sit = seated; Pose(dt, Vector2.zero); return; }
             var pl = Player.I;
-            Vector2 vel = Vector2.zero; bool hands = false;
+            Vector2 vel = Vector2.zero;
 
-            // panik: zombie aktif dekat -> lari menjauh sambil melambai-lambai
+            // panik: zombie aktif dekat -> bangkit, buang makanan, lari menjauh. Yang di dalam tenda bersembunyi diam.
             Enemy near = null; float nd = 7f * 7f;
             foreach (var e in Enemy.Alive) { if (!e.Active) continue; float d = ((Vector2)e.transform.position - Pos).sqrMagnitude; if (d < nd) { nd = d; near = e; } }
+            if (inside > 0f) { if (near) { if (inside >= 1f) phaseT = Mathf.Max(phaseT, 3f); else if (step == 1) step = 5; } near = null; panicT = 0f; }
             if (near) panicT = 1.5f;
             if (panicT > 0f)
             {
-                panicT -= dt;
-                Vector2 away = near ? (Pos - (Vector2)near.transform.position).normalized : (home - Pos).normalized;
-                vel = Move(away, 3.6f, dt);
-                look = away; waveV = Mathf.MoveTowards(waveV, 1f, dt * 6f);
-                Pose(dt, vel, false); return;
+                panicT -= dt; seated = rig.motion.sit = rig.motion.kneel = false; Hold(SoldierPose.Gesture.None, null, null);
+                if (act == Act.Tent) step = 6;
+                Vector2 away = near ? (Pos - (Vector2)near.transform.position).normalized : look;
+                if (near && rig.motion.Low < 0.4f)
+                {   // terhalang: coba menyerong di sepanjang penghalang
+                    vel = Move(away, 3.7f, dt);
+                    if (vel == Vector2.zero) vel = Move(Turn(away, 55f), 3.7f, dt);
+                    if (vel == Vector2.zero) vel = Move(Turn(away, -55f), 3.7f, dt);
+                }
+                rig.talking = true; look = vel == Vector2.zero ? -away : vel.normalized; waveV = Mathf.MoveTowards(waveV, 0f, dt * 6f);
+                Pose(dt, vel); return;
             }
 
-            bool pNear = pl && !pl.Dead && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 3.8f * 3.8f;
+            bool pNear = inside <= 0f && pl && !pl.Dead && ((Vector2)pl.transform.position - Pos).sqrMagnitude < 3.8f * 3.8f;
             if (pNear && !greeted)
             {
                 greeted = true; greetT = 2.2f;
@@ -149,38 +174,84 @@ namespace DeadZone
             }
             if (pl && ((Vector2)pl.transform.position - Pos).sqrMagnitude > 8f * 8f) greeted = false;
 
-            if (greetT > 0f)
-            {   // menoleh & melambai ke pemain
-                greetT -= dt; look = ((Vector2)pl.transform.position - Pos).normalized;
-                waveV = Mathf.MoveTowards(waveV, greetT > 0.6f ? 1f : 0f, dt * 4f);
+            bool back = act != Act.Tent && (Pos - home).sqrMagnitude > 0.02f; // habis lari: kembali ke tempat semula
+            if (greetT > 0f && !back)
+            {   // menoleh & melambai ke pemain (yang duduk tetap duduk, yang memanggul karung cukup menoleh)
+                greetT -= dt; rig.talking = true; if (!seated) look = ((Vector2)pl.transform.position - Pos).normalized;
+                waveV = Mathf.MoveTowards(waveV, greetT > 0.6f && held != SoldierPose.Gesture.Carry && held != SoldierPose.Gesture.Bowl ? 1f : 0f, dt * 4f);
+                Pose(dt, vel); return;
             }
-            else if (act == Act.Warm)
-            {   // tangan terulur ke api, badan bergoyang pelan, sesekali menggosok (lambaian kecil)
-                look = (focus - Pos).normalized; hands = true;
-                waveV = Mathf.MoveTowards(waveV, Mathf.Repeat(t + id, 9f) > 7.8f ? 0.45f : 0f, dt * 3f);
+            waveV = Mathf.MoveTowards(waveV, 0f, dt * 4f);
+            if (back)
+            {
+                Hold(SoldierPose.Gesture.None, null, null); Vector2 to = home - Pos; float len = to.magnitude; look = to / len;
+                if (rig.motion.Low < 0.2f) { if (len < 0.3f) transform.position = home; else { vel = Move(look, 1.5f, dt, len); if (vel == Vector2.zero) { vel = Move(Turn(look, 60f), 1.5f, dt); if (vel == Vector2.zero) vel = Move(Turn(look, -60f), 1.5f, dt); } } }
             }
+            else if (act == Act.Sit) SitStep();
             else if (act == Act.Talk && partner)
-            {   // mengobrol: menghadap teman, yang bicara bergerak tangan; giliran berganti
+            {   // mengobrol: menghadap teman; yang bicara menggerakkan kedua tangan, yang mendengar sesekali memeluk badan kedinginan
                 look = ((Vector2)partner.transform.position - Pos).normalized;
-                bool talking = (Mathf.Repeat(Time.time, 5.2f) < 2.6f) == speaker; // jam bersama: bergantian tepat
-                float g = talking ? 0.22f + 0.16f * Mathf.Abs(Mathf.Sin(t * 2.4f)) : 0f; // gerak tangan kecil & tenang
-                waveV = Mathf.MoveTowards(waveV, g, dt * 3f);
+                bool talking = (Mathf.Repeat(Time.time, 7f) < 3.5f) == speaker; // jam bersama: bergantian tepat
+                rig.talking = talking;
+                Hold(talking ? SoldierPose.Gesture.Talk : Mathf.Repeat(t + id * 3f, 12f) < 7f ? SoldierPose.Gesture.Cold : SoldierPose.Gesture.None, null, null);
             }
-            else if (act == Act.Pace)
-            {   // mondar-mandir cemas, berhenti & menengok ke arah gerbang
-                waveV = Mathf.MoveTowards(waveV, 0f, dt * 3f);
-                if (pauseT > 0f) { pauseT -= dt; look = Mathf.Repeat(pauseT, 3f) > 1.5f ? new Vector2(1f, 0.15f) : new Vector2(0.35f, -1f); } // menengok ke gerbang, lalu ke depan
-                else
-                {
-                    Vector2 to = (toB ? other : home) - Pos; float len = to.magnitude;
-                    if (len < 0.12f) { toB = !toB; pauseT = Random.Range(1.5f, 3.5f); }
-                    else { vel = Move(to / len, 1.25f, dt, len); look = to / len; }
-                }
-            }
-            else waveV = Mathf.MoveTowards(waveV, 0f, dt * 3f);
-            Pose(dt, vel, hands);
+            else if (act == Act.Tent) vel = TentStep(dt);
+            Pose(dt, vel);
         }
 
+        // Duduk: kegiatan utama, lalu sesekali menghangatkan tangan / bertumpu di lutut sambil mengobrol dengan sebelahnya.
+        void SitStep()
+        {
+            seated = rig.motion.sit = true; look = new Vector2(Mathf.Sign(focus.x - Pos.x), -0.05f);
+            if (rig.motion.Low < 0.9f) { Hold(SoldierPose.Gesture.None, null, null); return; }
+            float c = Mathf.Repeat(t + id * 6f, 26f);
+            if (c < 15f || gesture == SoldierPose.Gesture.Warm && c < 18f) Hold(gesture, itemN, itemF);
+            else if (c < 20f && gesture != SoldierPose.Gesture.Bowl) Hold(SoldierPose.Gesture.Warm, null, null);
+            else if (gesture == SoldierPose.Gesture.Bowl) Hold(gesture, itemN, itemF);
+            else { Hold(SoldierPose.Gesture.Rest, null, null); rig.talking = Mathf.Repeat(c, 3f) < 2f; look.y = 0.15f; } // mengobrol
+            bool eat = held == SoldierPose.Gesture.Bread || held == SoldierPose.Gesture.Bowl;
+            if (rig.AtMouth) chewT = 1.5f; else if (eat && chewT > 0f) { chewT -= Time.deltaTime; rig.talking = Mathf.Repeat(chewT, 0.5f) < 0.3f; } // mengunyah
+        }
+        float chewT;
+
+        // Siklus tenda: 0 di dalam, 1 keluar, 2 berjalan ke luar, 3 berhenti di luar (menengok / mengambil karung), 4-5 kembali & masuk, 6 pulang setelah panik
+        Vector2 TentStep(float dt)
+        {
+            var deep = door + Vector2.up * Deep; Vector2 vel = Vector2.zero; rig.motion.kneel = false;
+            switch (step)
+            {
+                case 0: Hold(SoldierPose.Gesture.None, null, null); phaseT -= dt; look = new Vector2(0.4f, -1f); if (phaseT <= 0f) step = 1; break;
+                case 1: vel = Walk(door, 1.1f, dt, true); if (vel == Vector2.zero) { step = 2; } break;
+                case 2: Hold(hauler ? SoldierPose.Gesture.None : SoldierPose.Gesture.Cold, null, null); vel = Walk(home, hauler ? 1.6f : 1.2f, dt, false); if (vel == Vector2.zero) { step = 3; phaseT = hauler ? 2.2f : Random.Range(5f, 9f); } break;
+                case 3:
+                    phaseT -= dt;
+                    if (hauler) { look = new Vector2(-1f, -0.2f); rig.motion.kneel = phaseT > 0.7f; if (phaseT < 1.2f) Hold(SoldierPose.Gesture.Carry, null, itemF); } // jongkok mengambil karung, lalu berdiri
+                    else { Hold(Mathf.Repeat(t, 8f) < 5f ? SoldierPose.Gesture.Cold : SoldierPose.Gesture.None, null, null); look = Mathf.Repeat(phaseT, 5f) > 2.2f ? new Vector2(1f, -0.1f) : new Vector2(-0.8f, -0.6f); } // menengok ke gerbang, lalu ke pos
+                    if (phaseT <= 0f) step = 4; break;
+                case 4: if (rig.motion.Low > 0.2f) break; vel = Walk(door, hauler ? 1.15f : 1.3f, dt, false); if (vel == Vector2.zero) step = 5; break;
+                case 5: vel = Walk(deep, 1.0f, dt, true); if (vel == Vector2.zero) { step = 0; phaseT = hauler ? Random.Range(3f, 5f) : Random.Range(5f, 10f); } break;
+                default: Hold(SoldierPose.Gesture.None, null, null); vel = Walk(home, 1.5f, dt, false); if (vel == Vector2.zero) { step = 3; phaseT = 2.2f; } break;
+            }
+            if (step == 1 || step == 5 || step == 0) { inside = Mathf.Clamp01((Pos.y - door.y) / Deep); Veil(); } else if (inside > 0f) { inside = 0f; Veil(); }
+            return vel;
+        }
+        // menuju p; 0 = sudah sampai. through = menembus dinding tenda (hanya di mulut tenda)
+        Vector2 Walk(Vector2 p, float v, float dt, bool through)
+        {
+            Vector2 to = p - Pos; float len = to.magnitude; if (len < 0.06f) return Vector2.zero;
+            var dir = look = to / len; Vector2 r;
+            if (through) { transform.position = Pos + dir * Mathf.Min(len, v * dt); r = dir * v; }
+            else { r = Move(dir, v, dt, len); if (r == Vector2.zero) { if (len < 0.8f) return Vector2.zero; r = Move(Turn(dir, 60f), v, dt); if (r == Vector2.zero) r = Move(Turn(dir, -60f), v, dt); if (r == Vector2.zero) r = dir * 0.01f; } }
+            return r;
+        }
+        // makin dalam di tenda makin gelap lalu tidak terlihat; bayangan, cahaya & tabrakan ikut mati
+        void Veil()
+        {
+            float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.97f, inside)); rig.Fade(a); rig.SetVisible(a > 0.01f);
+            shadow.color = new Color(0f, 0f, 0f, 0.55f * a); if (glow) glow.intensity = 0.4f * a; bool solid = inside < 0.4f; if (solid && !col.enabled) ignored = false; col.enabled = solid; // tabrakan dengan pemain diabaikan lagi setelah dinyalakan
+        }
+
+        static Vector2 Turn(Vector2 d, float deg) { float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector2(d.x * c - d.y * s, d.x * s + d.y * c); }
         Vector2 Move(Vector2 dir, float v, float dt, float max = 99f)
         {
             var next = Pos + dir * Mathf.Min(max, v * dt);
@@ -189,16 +260,16 @@ namespace DeadZone
         }
 
         float lookAng; bool faceLeft, lookInit;
-        void Pose(float dt, Vector2 vel, bool hands)
+        void Pose(float dt, Vector2 vel)
         {
             // menoleh dihaluskan + histeresis arah hadap (tidak berkedip kiri-kanan)
             float want = Mathf.Atan2(look.y, look.x) * Mathf.Rad2Deg;
             if (!lookInit) { lookInit = true; lookAng = want; faceLeft = look.x < 0f; }
-            lookAng = Mathf.MoveTowardsAngle(lookAng, want, (panicT > 0f ? 400f : 160f) * dt);
+            lookAng = Mathf.MoveTowardsAngle(lookAng, want, (panicT > 0f ? 420f : 170f) * dt);
             var sd = new Vector2(Mathf.Cos(lookAng * Mathf.Deg2Rad), Mathf.Sin(lookAng * Mathf.Deg2Rad));
             if (faceLeft ? sd.x > 0.3f : sd.x < -0.3f) faceLeft = !faceLeft;
             rig.Face(faceLeft);
-            rig.motion.aiming = hands;
+            bool hands = rig.motion.pose.gesture != SoldierPose.Gesture.None; rig.motion.aiming = hands; // tangan mengikuti kegiatan, bukan ayunan lengan
             rig.Tick(dt, Pos + sd * 5f + new Vector2(0f, hands ? -0.8f : 0f), vel, -1f, waveV);
         }
     }

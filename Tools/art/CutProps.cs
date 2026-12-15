@@ -263,27 +263,6 @@ public static class ExecRig
     }
 
     // lengan rapi untuk polisi, warga sipil & prajurit pos (army_0..3 = lengan untuk badan surv_0..3)
-    public static void Arms(string rig)
-    {
-        Func<string, string> P = n => System.IO.Path.Combine(rig, n + ".png");
-        int[] brown = { 62, 98, 172 }; // biru seragam polisi
-        Limb(P("hero_upper"), P("police_upper"), brown, 1.0, 0, false, false);
-        Limb(P("hero_fore"), P("police_fore"), brown, 0.8, 0, false, false);
-        int[][] shirt = { new[] { 178, 40, 36 }, new[] { 196, 152, 48 }, new[] { 118, 120, 124 }, new[] { 222, 222, 226 }, new[] { 64, 116, 72 }, new[] { 44, 62, 112 }, new[] { 186, 78, 118 }, new[] { 222, 112, 30 } };
-        bool[] longS = { false, false, true, true, true, true, false, false };
-        for (int n = 0; n < shirt.Length; n++)
-        {
-            Limb(P("hero_upper"), P("civ_" + n + "_upper"), shirt[n], longS[n] ? 1.0 : 0.5, 0, n == 4, false);
-            Limb(P("hero_fore"), P("civ_" + n + "_fore"), shirt[n], longS[n] ? 0.82 : 0.0, 0, n == 4, false);
-        }
-        for (int n = 0; n < 4; n++)
-        {
-            int[] baseC = n % 2 == 0 ? new[] { 86, 96, 60 } : new[] { 168, 148, 108 };
-            Limb(P("surv_" + n + "_upper"), P("army_" + n + "_upper"), baseC, 1.0, n % 2 == 0 ? 1 : 2, false, false);
-            Limb(P("surv_" + n + "_fore"), P("army_" + n + "_fore"), baseC, 1.0, n % 2 == 0 ? 1 : 2, false, true);
-        }
-    }
-
     static void Edit(string file, Action<Bitmap> f)
     {
         var src = new Bitmap(file); var b = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);

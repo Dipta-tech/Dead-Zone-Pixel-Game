@@ -56,6 +56,7 @@ namespace DeadZone
             {
                 var c = Cop.Create(go.transform, o + Posts[i], SoldierLook.Police, Guns[i], Cop.Role.Police, "Police " + i);
                 c.Shield = 0.3f; c.Floor = 40f; s.cops.Add(c); c.Watch(Vector2.right);
+                Vector2 q = o + Posts[i]; c.Skirmish(1.9f, q, q + new Vector2(0.6f, 0.25f), q + new Vector2(-0.55f, -0.2f)); // bergeser pendek di balik mobil
             }
         }
 
@@ -182,6 +183,7 @@ namespace DeadZone
         public bool Alive => hp > 0f;
         public Vector2 Pos => transform.position;
         public float Shield = 1f; // pengali damage yang diterima
+        public float Power = 1f;  // pengali damage tembakan
         public float Floor;       // hp tidak turun di bawah ini (polisi bertahan sampai adegan tank)
         WeaponId gun;
         int shots, line;
@@ -203,7 +205,7 @@ namespace DeadZone
             var sh = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
             sh.color = new Color(0, 0, 0, 0.55f); sh.transform.localPosition = new Vector3(0, Feet, 0); sh.transform.localScale = new Vector3(0.7f, 0.32f, 1f);
             var vis = new GameObject("Visual").transform; vis.SetParent(go.transform, false); vis.localPosition = new Vector3(0, Feet, 0);
-            c.rig = SoldierRig.Create(vis, look, gun); c.rig.Enable3D();
+            c.rig = SoldierRig.Create(vis, look, gun); c.rig.SoftTurn = true; c.rig.Enable3D();
             Fill(go.transform);
             var t = c.torch = LightKit.Make("NpcTorch", go.transform, Light2D.LightType.Point);
             t.pointLightOuterRadius = 6f; t.pointLightInnerRadius = 0.5f; t.pointLightOuterAngle = 58f; t.pointLightInnerAngle = 18f;
@@ -222,6 +224,33 @@ namespace DeadZone
         // arah awasan saat tidak ada sasaran; patroli bolak-balik antara a dan b (berhenti sebentar di ujung, menengok)
         public void Watch(Vector2 dir) { watch = dir.normalized; aimDir = watch; }
         public void Patrol(Vector2 a, Vector2 b) { patrol = true; patrolA = a; patrolB = b; post = a; transform.position = a; }
+
+        // Baku tembak bergerak: selama ada zombie, berlari antar titik lindung sambil menembak, jongkok menembak / mengisi
+        // peluru di tiap titik, lalu kembali ke titik pertama (pos) setelah aman.
+        Vector2[] spots; float spotV, holdT, alertT, lowT; int spot, goal = -1; Vector2 runVel;
+        public void Skirmish(float speed, params Vector2[] pts) { spots = pts; spotV = speed; holdT = Random.Range(0.4f, 3f); }
+
+        Vector2 SkirmishStep(float dt)
+        {
+            alertT -= dt; if (target) alertT = 5f;
+            bool calm = alertT <= 0f;
+            if (goal < 0)
+            {
+                holdT -= dt;
+                if (calm ? spot == 0 : holdT > 0f || reloadT > 0f) return Vector2.zero;
+                int n = calm ? 0 : (spot + Random.Range(1, spots.Length)) % spots.Length;
+                Vector2 way = spots[n] - Pos; float far = way.magnitude;
+                if (far < 0.1f) { spot = n; holdT = 1f; return Vector2.zero; }
+                bool taken = false; foreach (var c in All) if (c && c != this && c.Alive && (c.Pos - spots[n]).sqrMagnitude < 0.7f * 0.7f) { taken = true; break; }
+                if (taken || Physics2D.CircleCast(Pos, 0.24f, way / far, far, Layers.MoveMask)) { holdT = 0.6f; if (calm && !taken) spot = 0; return Vector2.zero; }
+                goal = n; lowT = 0f;
+            }
+            if (rig.motion.Low > 0.3f) return Vector2.zero; // berdiri dulu dari jongkok
+            Vector2 to = spots[goal] - Pos; float len = to.magnitude, v = calm ? 1.5f : spotV;
+            if (len < 0.08f) { spot = goal; goal = -1; holdT = Random.Range(2.2f, 4.6f); lowT = !calm && Random.value < 0.65f ? holdT - 0.2f : 0f; return Vector2.zero; }
+            transform.position = Pos + to / len * Mathf.Min(len, v * dt);
+            return to / len * v;
+        }
 
         public void Doom(float hpLeft) { hp = Mathf.Min(hp, hpLeft); Shield = 1f; Floor = 0f; }
 
@@ -253,7 +282,13 @@ namespace DeadZone
             cd -= dt; reloadT -= dt;
             Vector2 vel = Vector2.zero;
             var pl = Player.I;
-            if (target)
+            if (spots != null && greetT <= 0f) vel = SkirmishStep(dt);
+            runVel = vel; lowT -= dt;
+            // lari menjauhi sasaran: senjata diturunkan & menghadap arah lari; selain itu menembak sambil berlari
+            bool sprint = target && vel.sqrMagnitude > 4f && Vector2.Dot(vel.normalized, ((Vector2)target.transform.position - Pos).normalized) < -0.25f;
+            rig.motion.kneel = vel == Vector2.zero && goal < 0 && waveV < 0.1f && (reloadT > 0.35f || target && lowT > 0f || !target && !patrol && greetT <= 0f && alertT <= 0f && role != Role.Police && Mathf.Repeat(sway + line * 7f, 24f) > 15f);
+            if (sprint) { aimDir = vel.normalized; aimPoint = Pos + aimDir * 6f; aimedT = 0f; waveV = 0f; }
+            else if (target)
             {
                 Vector2 tp = (Vector2)target.transform.position + new Vector2(0f, 0.3f);
                 var d = tp - rig.GunPivot; if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
@@ -284,7 +319,8 @@ namespace DeadZone
                 {
                     waveV = Mathf.MoveTowards(waveV, 0f, dt * 4f);
                     if (patrol) vel = PatrolStep(dt);
-                    if (vel == Vector2.zero)
+                    if (vel == Vector2.zero && alertT > 0f) aimDir = watch; // baru saja aman: tetap siaga ke arah ancaman
+                    else if (vel == Vector2.zero)
                     {   // berjaga: menyapu senter kiri-kanan di sekitar arah awasan, sesekali menengok ke belakang
                         float baseA = Mathf.Atan2(watch.y, watch.x);
                         bool back = role == Role.Guard && Mathf.Repeat(sway + line * 3f, 16f) > 14f; // penjaga sesekali menengok ke belakang (berputar pelan)
@@ -295,9 +331,9 @@ namespace DeadZone
                     aimPoint = Pos + aimDir * 6f;
                 }
             }
-            if (!patrol || target) transform.position = post;
+            if (spots != null) post = Pos; else if (!patrol || target) transform.position = post;
             // siaga: senjata terangkat di bahu saat diam berjaga (lebih gagah), diturunkan saat berjalan / melambai
-            Pose(dt, vel, target || (vel == Vector2.zero && waveV < 0.3f));
+            Pose(dt, vel, !sprint && (target || (vel == Vector2.zero && waveV < 0.3f)));
         }
 
         // jalan pelan ke ujung patroli, berhenti 2-4 dtk sambil mengawasi, lalu kembali; halangan = putar balik
@@ -325,6 +361,7 @@ namespace DeadZone
             if (faceLeft ? sd.x > 0.3f : sd.x < -0.3f) faceLeft = !faceLeft;
             rig.Face(faceLeft);
             rig.motion.aiming = aiming;
+            rig.talking = greetT > 0f || target && Mathf.Repeat(Time.time + line * 1.7f, 5f) < 1.3f; // menyapa / berteriak saat baku tembak
             float dist = Mathf.Max(2f, (aimPoint - Pos).magnitude);
             rig.Tick(dt, Pos + sd * dist, vel, reloadT > 0f ? 1f - reloadT / Reload(gun) : -1f, waveV);
             if (!torch) return;
@@ -368,9 +405,9 @@ namespace DeadZone
         void Fire()
         {
             var w = Balance.Weapons[(int)gun];
-            rig.motion.Raise(); Pose(0f, Vector2.zero, true);
+            rig.motion.Raise(); Pose(0f, runVel, true);
             Vector2 tip = rig.Muzzle, pos = Pos;
-            float baseAng = aimAng, sp = Spread(gun), rg = Range(gun); // searah laras yang terlihat
+            float baseAng = aimAng, sp = Spread(gun) * (runVel.sqrMagnitude > 4f ? 1.5f : 1f), rg = Range(gun); // searah laras yang terlihat
             var filter = new ContactFilter2D { useLayerMask = true, layerMask = Layers.ShotMask, useTriggers = true };
             int n = Pellets(gun);
             for (int k = 0; k < n; k++)
@@ -386,7 +423,7 @@ namespace DeadZone
                     if (PoliceStandoff.I && PoliceStandoff.I.IsCar(hit.collider)) continue;
                     var dmg = hit.collider.GetComponentInParent<IDamageable>();
                     if (dmg is Player) continue;
-                    if (dmg is Enemy || dmg is Boss) { dmg.TakeDamage(new DamageInfo { amount = Dmg(gun), from = pos, dir = dir, knock = w.knock }); end = hit.point; break; }
+                    if (dmg is Enemy || dmg is Boss) { dmg.TakeDamage(new DamageInfo { amount = Dmg(gun) * Power, from = pos, dir = dir, knock = w.knock }); end = hit.point; break; }
                     if (hit.collider.isTrigger) continue;
                     end = hit.point; FX.I.Dust(hit.point - dir * 0.05f); break;
                 }

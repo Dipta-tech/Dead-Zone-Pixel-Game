@@ -28,10 +28,11 @@ public class ZPose // tangan = jarak dari bahu; kaki di tanah y = 0
     public V3 f0 = new V3(-0.18, 0, 0.24), f1 = new V3(0.20, 0, -0.24); public double t0, t1;
 }
 
-public static class ZombieSDF
+public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): HumanSDF.cs
 {
     const int SKIN = 0, TOP = 1, PANTS = 2, SHOE = 3, HAIR = 4, GEAR = 5, HELM = 6, TOP2 = 7, BONE = 8, GUM = 9, EYE = 10, SOLE = 11, BOIL = 12, METAL = 13, HIVIS = 14, TEETH = 15;
-    const double Yaw = 36, Pitch = 11, Unit = 2.5;
+    static double Yaw = 36, Pitch = 11, Unit = 2.5, LightRot = 0; static bool Hum; // diubah sementara oleh HumanSDF.cs
+    static V3 Lt(V3 v) { double a = Rad(LightRot), c = Math.Cos(a), s = Math.Sin(a); return new V3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
     static double Fb(double x, double y, double z) { return BossHD.Fb(x, y, z); }
     static double Ns(double x, double y, double z) { return BossHD.Ns(x, y, z); }
     static double C1(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -324,7 +325,7 @@ public static class ZombieSDF
     static double RawK(ref Pr q, double a, double b, double c) { if (q.mat != SKIN || q.raw < 0.02) return 0; double n = Fb(a * 3.4, b * 3.4, c * 2.8); return Sm(0.82 - q.raw * 0.46, 0.88 - q.raw * 0.46, n); }
     static double Bump(ref Pr q, double x, double y, double z)
     {
-        double a, b, c; Local(ref q, x, y, z, out a, out b, out c);
+        double a, b, c; Local(ref q, x, y, z, out a, out b, out c); if (Hum) return HBump(ref q, a, b, c);
         switch (q.mat)
         {
             case TOP: case TOP2: case PANTS: case HIVIS: { double wp = Ns(a * 2.4, b * 2.4, c * 2.4 + 7) * 1.6, f = Math.Abs(Ns(a * 1.9 + wp, b * 1.9, c * 5.2 + wp) - 0.5), f2 = Math.Abs(Ns(a * 4.2 + 9, b * 4.2 + wp, c * 8.5) - 0.5); return Sm(0, 0.30, f) * 1.9 + Sm(0, 0.35, f2) * 0.65 + Ns(a * 46, b * 46, c * 46) * 0.10; } // lipatan kain tajam
@@ -342,6 +343,7 @@ public static class ZombieSDF
     static void Mix(double[] o, double r, double g, double b, double t) { o[0] = L(o[0], r, t); o[1] = L(o[1], g, t); o[2] = L(o[2], b, t); }
     static void Albedo(ZSpec s, ref Pr q, double x, double y, double z, double[] o, out double gloss, out double em, out double sss)
     {
+        if (Hum) { HAlbedo((HSpec)s, ref q, x, y, z, o, out gloss, out em, out sss); return; }
         double a, b, c; Local(ref q, x, y, z, out a, out b, out c); double n1 = Fb(a * 3 + 11, b * 3, c * 3), n2 = Fb(a * 8 + 3, b * 8, c * 8), n3 = Ns(a * 30, b * 30, c * 30); em = 0; sss = 0; gloss = 0.06; double bl = q.blood < 0.02 ? 0 : Sm(0.80 - q.blood * 0.36, 0.90 - q.blood * 0.34, Fb(a * 4.0 + 70, b * 4.0, c * 2.4)), low = 1 - Sm(0.15, 1.1, y);
         switch (q.mat)
         {
@@ -379,7 +381,7 @@ public static class ZombieSDF
     // ------------------------------------------------------------ render satu frame: size px, ppu = px per unit game, foot = px garis kaki
     static float[] Render(Model m, int size, double ppu, double foot, int ss)
     {
-        double pp = ppu / Unit, k = 1.0 / (pp * ss), ik = 1.0 / (ss * ss); int N = size * ss; var C = new float[size * size * 4]; var K = V(-0.46, 0.74, 0.56).N; var F = V(0.72, 0.10, 0.66).N; var Rm = V(0.66, 0.48, -0.58).N; var Rm2 = V(-0.80, 0.25, -0.54).N; var H1 = V(K.x, K.y, K.z + 1).N; var H2 = V(Rm.x, Rm.y, Rm.z + 1.2).N;
+        double pp = ppu / Unit, k = 1.0 / (pp * ss), ik = 1.0 / (ss * ss); int N = size * ss; var C = new float[size * size * 4]; var K = Lt(V(-0.46, 0.74, 0.56).N); var F = Lt(V(0.72, 0.10, 0.66).N); var Rm = Lt(V(0.66, 0.48, -0.58).N); var Rm2 = Lt(V(-0.80, 0.25, -0.54).N); var H1 = V(K.x, K.y, K.z + 1).N; var H2 = V(Rm.x, Rm.y, Rm.z + 1.2).N;
         double bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9, zTop = -1e9, zBot = 1e9; foreach (var g in m.G) { bx0 = Math.Min(bx0, g.cx - g.r); bx1 = Math.Max(bx1, g.cx + g.r); by0 = Math.Min(by0, g.cy - g.r); by1 = Math.Max(by1, g.cy + g.r); zTop = Math.Max(zTop, g.cz + g.r); zBot = Math.Min(zBot, g.cz - g.r); }
         Parallel.For(0, size, py =>
         {
@@ -400,7 +402,7 @@ public static class ZombieSDF
                     double fr = Math.Pow(1 - C1(n.z), 2.2), rm = (Math.Max(0, n.Dot(Rm)) * 0.8 + fr * Math.Max(0, gn.x * 0.8 + 0.2) * 0.5) * (0.35 + 0.65 * ao), r2 = (Math.Max(0, n.Dot(Rm2)) * 0.5 + fr * Math.Max(0, -gn.x) * 0.25) * (0.35 + 0.65 * ao);
                     double r = Math.Pow(C1(o1[0] / 255), 1.2), g1 = Math.Pow(C1(o1[1] / 255), 1.2), b1 = Math.Pow(C1(o1[2] / 255), 1.2), or = r * (lr + rm * 0.55 + r2 * 0.7), og = g1 * (lg + rm * 0.72 + r2 * 0.55), ob = b1 * (lb + rm * 1.05 + r2 * 0.6);
                     double sp = Math.Pow(Math.Max(0, n.Dot(H1)), 30) * gl * 0.7 * sh + Math.Pow(Math.Max(0, n.Dot(H2)), 18) * gl * 0.28 * ao; or += sp; og += sp * 0.98; ob += sp * 0.94;
-                    if (m.P[i1].mat == EYE) { double q = C1(gn.z); q = q * q; or = L(0.5, 1.5, q) * o1[0] / 255; og = L(0.22, 1.35, q) * o1[1] / 255; ob = L(0.1, 1.2, q) * o1[2] / 255; } else if (em > 0) { or = Math.Max(or, o1[0] / 255 * em); og = Math.Max(og, o1[1] / 255 * em); ob = Math.Max(ob, o1[2] / 255 * em); }
+                    if (m.P[i1].mat == EYE && !Hum) { double q = C1(gn.z); q = q * q; or = L(0.5, 1.5, q) * o1[0] / 255; og = L(0.22, 1.35, q) * o1[1] / 255; ob = L(0.1, 1.2, q) * o1[2] / 255; } else if (em > 0) { or = Math.Max(or, o1[0] / 255 * em); og = Math.Max(og, o1[1] / 255 * em); ob = Math.Max(ob, o1[2] / 255 * em); }
                     or = Math.Pow(1 - Math.Exp(-or * 1.75), 0.90); og = Math.Pow(1 - Math.Exp(-og * 1.75), 0.90); ob = Math.Pow(1 - Math.Exp(-ob * 1.75), 0.90); int px = (i / ss + py * size) * 4; C[px] += (float)(or * ik); C[px + 1] += (float)(og * ik); C[px + 2] += (float)(ob * ik); C[px + 3] += (float)ik;
                 }
             }

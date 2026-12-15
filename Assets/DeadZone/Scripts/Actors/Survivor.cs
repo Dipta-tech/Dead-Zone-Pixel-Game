@@ -69,7 +69,7 @@ namespace DeadZone
             s.visual = new GameObject("Visual").transform;
             s.visual.SetParent(go.transform, false);
             s.visual.localPosition = new Vector3(0, Feet, 0);
-            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]); s.rig.Enable3D();
+            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]); s.rig.SoftTurn = true; s.rig.Enable3D();
             s.aimDir = kind % 2 == 0 ? Vector2.right : Vector2.left;
             // tanda "!" kuning di atas kepala sebelum diselamatkan
             s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);
@@ -159,9 +159,11 @@ namespace DeadZone
                     helpT -= dt;
                     if (helpT <= 0 && kind == 0) { helpT = 6f; HUD.I?.Toast("SURVIVOR: \"TOLONG! KAMI DI SINI!\"", UIKit.Amber); }
                 }
-                // melambai minta tolong, menghadap pemain
-                waveV = Mathf.MoveTowards(waveV, 1f, dt * 3f);
-                if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f);
+                // minta tolong bergiliran: pemain dekat = melambai lalu istirahat; pemain jauh = jongkok waspada & mengawasi sekitar
+                float dp = Vector2.Distance(pos, pp), cyc = Mathf.Repeat(Time.time + kind * 1.3f, 4.6f); bool call = dp < 14f && cyc < 2.8f;
+                waveV = Mathf.MoveTowards(waveV, call ? 1f : 0f, dt * 3f); rig.motion.kneel = dp >= 14f && kind % 2 == 1 && waveV < 0.1f;
+                if (dp < 14f) { if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f); }
+                else LookAround(kind % 2 == 0 ? Vector2.right : Vector2.left);
                 Pose(dt, Vector2.zero, false);
                 return;
             }
@@ -173,11 +175,11 @@ namespace DeadZone
             if (greet)
             {
                 if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f);
-                target = null; aimedT = 0f; Pose(dt, rb.linearVelocity, false); return;
+                target = null; aimedT = 0f; rig.motion.kneel = false; Pose(dt, rb.linearVelocity, false); return;
             }
 
             // memegang turret MG: tidak menembak senapannya sendiri, membidik searah laras MG; melambai bila MG tidak ada sasaran
-            var mg = GunTower.Manned; manning = Holding && mg;
+            var mg = GunTower.Manned; manning = Holding && mg; if (manning) rig.motion.kneel = false;
             if (manning)
             {
                 float a = mg.Yaw * Mathf.Deg2Rad; aimDir = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); aimPoint = (Vector2)mg.transform.position + aimDir * 6f;
@@ -197,7 +199,8 @@ namespace DeadZone
                 var d = tp - rig.GunPivot;
                 if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
                 aimPoint = tp;
-                if (cd <= 0 && reloadT <= 0f && aimedT > 0.12f)
+                bool lined = Mathf.Abs(Mathf.DeltaAngle(aimAng, Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg)) < 14f; // laras sudah mengarah
+                if (cd <= 0 && reloadT <= 0f && aimedT > 0.12f && lined)
                 {
                     Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.9f, 1.15f);
                     if (++shots >= Gun.mag) { shots = 0; reloadT = Gun.reload; AudioManager.I.Play("sfx_reload_" + Gun.key, 0.4f, 0.05f, pos); }
@@ -206,6 +209,10 @@ namespace DeadZone
             else if (rb.linearVelocity.sqrMagnitude > 0.05f) aimDir = rb.linearVelocity.normalized;
             else if (beckon && Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f); // menoleh ke pemain
             else if (Holding) aimDir = Vector2.right; // mengawasi jalan masuk
+            else LookAround(following ? guardDir : Vector2.right); // diam bersama pemain: berjaga ke luar formasi, menengok pelan
+            // diam menembak / mengisi peluru: lutut ditekuk (kuda-kuda); bergerak lagi = berdiri
+            stillT = rb.linearVelocity.sqrMagnitude < 0.1f ? stillT + dt : 0f;
+            rig.motion.kneel = stillT > 0.5f && (target != null || reloadT > 0.3f);
 
             aimedT = target != null ? aimedT + dt : 0f;
             reloadT -= dt;
@@ -218,7 +225,7 @@ namespace DeadZone
         {
             if (!following) { gameObject.SetActive(false); return; }
             if (rb.simulated) { rb.linearVelocity = Vector2.zero; rb.simulated = false; target = null; }
-            boardT += dt;
+            boardT += dt; rig.motion.kneel = false;
             Vector2 p = transform.position, d = pl.BoardTo - p;
             float len = d.magnitude, v = Mathf.Max(5.5f, len / 1.2f);
             if (len < 0.15f) { gameObject.SetActive(false); return; }
@@ -229,6 +236,14 @@ namespace DeadZone
         }
         public static bool AllAboard { get { foreach (var s in All) if (s && s.following && s.gameObject.activeSelf) return false; return true; } }
         public static void HideAll() { foreach (var s in All) if (s) s.gameObject.SetActive(false); }
+
+        // mengawasi sekitar saat diam: arah jaga tiap orang berbeda, menyapu pelan & sesekali menengok ke belakang
+        float stillT; Vector2 guardDir = Vector2.right;
+        void LookAround(Vector2 dir)
+        {
+            float s = Time.time + kind * 4.1f, a = Mathf.Atan2(dir.y, dir.x) + Mathf.Sin(s * 0.5f) * 0.5f + (Mathf.Repeat(s, 15f) > 12.6f ? Mathf.PI : 0f);
+            aimDir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+        }
 
         Vector2 aimPoint;
         float aimedT;
@@ -241,15 +256,22 @@ namespace DeadZone
             var pl = Player.I;
             bool on = following && target != null && reloadT <= 0f && aimedT > 0.05f && pl && !pl.Evacuated && Game.I && Game.I.State == GameState.Playing;
             if (!on) { laser.Hide(); return; }
-            Vector2 pos = rb.position, tip = rig.Muzzle, from = tip, dir = aimDir;
+            Vector2 pos = rb.position, tip = rig.Muzzle, from = tip, dir = new Vector2(Mathf.Cos(aimAng * Mathf.Deg2Rad), Mathf.Sin(aimAng * Mathf.Deg2Rad));
             if (Physics2D.Linecast(pos, tip, Layers.WallMask)) { from = pos; if ((aimPoint - pos).sqrMagnitude > 0.2f) dir = (aimPoint - pos).normalized; }
             laser.Show(tip, from, dir, Range[kind]);
         }
+        float aimAng; bool faceLeft, aimInit;
         void Pose(float dt, Vector2 vel, bool aiming)
         {
-            if (Mathf.Abs(aimDir.x) > 0.1f) rig.Face(aimDir.x < 0);
-            rig.motion.aiming = aiming;
-            rig.Tick(dt, aiming && (target != null || manning) ? aimPoint : rig.GunPivot + new Vector2(rig.Left ? -5f : 5f, 0f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
+            // arah bidik berputar halus & arah hadap memakai histeresis (tidak berkedip kiri-kanan)
+            float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            if (!aimInit) { aimInit = true; aimAng = want; faceLeft = aimDir.x < 0f; }
+            aimAng = Mathf.MoveTowardsAngle(aimAng, want, (target != null ? 620f : vel.sqrMagnitude > 0.1f ? 420f : 160f) * dt);
+            var sd = new Vector2(Mathf.Cos(aimAng * Mathf.Deg2Rad), Mathf.Sin(aimAng * Mathf.Deg2Rad));
+            if (faceLeft ? sd.x > 0.25f : sd.x < -0.25f) faceLeft = !faceLeft;
+            rig.Face(faceLeft);
+            rig.motion.aiming = aiming; var gp = rig.GunPivot;
+            rig.Tick(dt, gp + sd * (aiming && (target != null || manning) ? Mathf.Max(1.5f, (aimPoint - gp).magnitude) : 5f), vel, reloadT > 0f ? 1f - reloadT / Gun.reload : -1f, waveV);
             if (torch) Torch(dt);
         }
 
@@ -269,6 +291,7 @@ namespace DeadZone
             rig.Lamp(0.75f, Mathf.Min(1.6f, torchOut * 0.3f));
         }
 
+        bool walking;
         void FixedUpdate()
         {
             var pl = Player.I;
@@ -281,15 +304,16 @@ namespace DeadZone
             var c = Level.Cell(slot);
             if (Level.IsSolidChar(Level.I.At(c.x, c.y)) || Physics2D.Linecast(pp, slot, Layers.MoveMask)) slot = pp;
             float d = Vector2.Distance(pos, slot);
-            Vector2 vel = Vector2.zero;
-            if (d > 0.5f && distP > 1.1f)
+            Vector2 vel = Vector2.zero; guardDir = Slots[kind].normalized;
+            walking = d > (walking ? 0.3f : 0.85f) && distP > 1.1f; // histeresis: tidak maju-mundur kecil saat pemain bergeser sedikit
+            if (walking)
             {
                 Vector2 dir = !Physics2D.CircleCast(pos, 0.28f, (slot - pos).normalized, d, Layers.MoveMask) ? (slot - pos).normalized : Level.I.flow.Dir(pos);
                 if (dir == Vector2.zero) dir = (slot - pos).normalized;
-                float sp = Mathf.Clamp(d * 2.2f, 2.5f, Balance.SprintSpeed * 1.1f);
+                float sp = Mathf.Clamp(d * 2.2f, 1.8f, Balance.SprintSpeed * 1.1f);
                 vel = dir * sp;
             }
-            rb.linearVelocity = vel;
+            rb.linearVelocity = Vector2.MoveTowards(rb.linearVelocity, vel, (vel == Vector2.zero ? 30f : 22f) * Time.fixedDeltaTime); // mulai & berhenti bertahap
             stuckT -= Time.fixedDeltaTime;
             if (stuckT <= 0)
             {

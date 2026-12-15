@@ -18,7 +18,7 @@ namespace DeadZone
         public static Sprite Limb(SoldierLook k, string part, float len)
         {
             float w = Mathf.Ceil((len + 32f) / 2f) * 2f;
-            return Art.Image("v3/rig/" + (k.limbs ?? k.name) + "_" + part, k.ppu * 0.5f / k.armK, new Vector2(16f / w, 0.5f));
+            return Art.Image("v3/rig/" + k.name + "_" + part, k.ppu * 0.5f / k.armK, new Vector2(16f / w, 0.5f));
         }
         public static Sprite Hand(string n) => Art.Image("v3/rig/hand_" + n, 66.5f, new Vector2(0.5f, 0.5f));
         public static Sprite Gun(WeaponDef w, bool part) => Art.Image("v3/rig/" + (part ? "gunm_" : "gunb_") + w.key, Balance.GunPPU, w.gripPivot);
@@ -57,12 +57,13 @@ namespace DeadZone
             return beam = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), W, 0, SpriteMeshType.FullRect);
         }
 
-        // frame 0 = berdiri, 1..n = satu siklus langkah
-        public static Sprite[] Legs(SoldierLook k)
+        // frame 0 = berdiri, 1..n = satu siklus langkah. part: legs (jalan), run (lari), low (0-4 duduk, 5-9 jongkok)
+        public static Sprite[] Legs(SoldierLook k, string part = "legs")
         {
-            if (legs.TryGetValue(k.name, out var c) && c.Length > 0 && c[0]) return c;
-            var tex = Resources.Load<Texture2D>("Art/hd/v3/rig/" + k.name + "_legs");
-            if (!tex) { Debug.LogError("[DeadZone] Sprite kaki tidak ditemukan: " + k.name); return new Sprite[0]; }
+            string key = k.name + "_" + part;
+            if (legs.TryGetValue(key, out var c) && c.Length > 0 && c[0]) return c;
+            var tex = Resources.Load<Texture2D>("Art/hd/v3/rig/" + key);
+            if (!tex) { Debug.LogError("[DeadZone] Sprite kaki tidak ditemukan: " + key); return new Sprite[0]; }
             const int g = 8;
             int cell = tex.height, sz = cell - 2 * g, n = tex.width / cell;
             var res = new Sprite[n];
@@ -70,9 +71,9 @@ namespace DeadZone
             for (int i = 0; i < n; i++)
             {
                 res[i] = Sprite.Create(tex, new Rect(i * cell + g, g, sz, sz), pivot, k.ppu * 2f, 0, SpriteMeshType.FullRect);
-                res[i].name = k.name + "_legs_" + i;
+                res[i].name = key + "_" + i;
             }
-            legs[k.name] = res;
+            legs[key] = res;
             return res;
         }
     }
@@ -88,6 +89,9 @@ namespace DeadZone
         readonly float seed = (count++ % 16) * 0.63f; // napas tiap tentara tidak serempak (bukan Random: dilarang Unity di konstruktor)
         static int count;
         public int legFrame;
+        public bool sit, kneel;     // duduk / jongkok (survivor & hero: menekuk lutut)
+        float lowV, gestT;
+        public float Low => lowV;   // 0 berdiri .. 1 sudah duduk / jongkok
 
         public GunHold Hold => GunHold.All[(int)weapon];
         public void Raise() { readyV = 1f; }
@@ -109,6 +113,8 @@ namespace DeadZone
             hurt = Mathf.MoveTowards(hurt, 0f, dt * 5f);
             if (toss >= 0f) { toss += dt / 0.5f; if (toss >= 1f) toss = -1f; }
             readyV = Mathf.MoveTowards(readyV, aiming ? 1f : 0f, dt * (aiming ? 9f : 3.5f));
+            lowV = Mathf.MoveTowards(lowV, sit || kneel ? 1f : 0f, dt * (sit ? 1.9f : 4.5f)); if (lowV <= 0f || sit) pose.sitting = sit; // turun / bangkit bertahap
+            pose.low = Mathf.Ceil(lowV * 5f - 0.001f) / 5f; pose.dt = dt; gestT += dt; pose.gestT = gestT;
             pose.aim = aimDeg; pose.ready = readyV * readyV * (3f - 2f * readyV); pose.move = move; pose.time = time + seed;
             pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave; pose.unarmed = unarmed;
             pose.Solve(look, Hold);
@@ -127,12 +133,18 @@ namespace DeadZone
         SpriteRenderer legs, torso, head, farU, farF, farH, gun, mag, nearU, nearF, nearH;
         SpriteRenderer[] all;
         Sprite torsoF, torsoB, headF, headB; // tampak depan & belakang
+        Sprite torsoFM, torsoBM, headT, headK; // tulisan rompi untuk hadap kiri, mulut terbuka, mata terpejam
+        float blinkT, talkT;
+        public bool talking; // bibir bergerak (hanya look.faces)
         SpriteRenderer muzzle; // kilatan tembakan, menempel di ujung laras
         float muzzleT;
         public bool MuzzleOn => muzzleT > 0f;
         // senter taktis di senjata: lensa menyala, silau, dan batang cahaya yang keluar dari lensa
         SpriteRenderer lampLens, lampFlare, lampBeam;
-        Sprite[] legFr;
+        Sprite[] legFr, runFr, lowFr;
+        bool running; float turn = 1f;
+        public bool SoftTurn;       // berbalik kiri-kanan lewat putaran singkat (NPC)
+        SpriteRenderer itemN, itemF; // barang di tangan (makanan, karung)
         bool visible = true, dead, noGun;
         float flashT, aimDeg, deadT;
 
@@ -151,6 +163,12 @@ namespace DeadZone
             r.head = r.Part("head", SoldierArt.Body(look, "head", look.neckX, look.neckY), 5);
             r.torsoF = r.torso.sprite; r.headF = r.head.sprite;
             r.torsoB = SoldierArt.Body(look, "torsob", look.hipX, look.hipY); r.headB = SoldierArt.Body(look, "headb", look.neckX, look.neckY);
+            if (look.faces)
+            {
+                r.runFr = SoldierArt.Legs(look, "run"); r.lowFr = SoldierArt.Legs(look, "low");
+                r.headT = SoldierArt.Body(look, "headt", look.neckX, look.neckY); r.headK = SoldierArt.Body(look, "headk", look.neckX, look.neckY); r.blinkT = Random.Range(0.5f, 4f);
+                if (look == SoldierLook.Police) { r.torsoFM = SoldierArt.Body(look, "torsom", look.hipX, look.hipY); r.torsoBM = SoldierArt.Body(look, "torsobm", look.hipX, look.hipY); }
+            }
             var u = SoldierArt.Limb(look, "upper", look.upper); var f = SoldierArt.Limb(look, "fore", look.fore);
             r.farU = r.Part("farUpper", u, 1); r.farF = r.Part("farFore", f, 6);
             r.mag = r.Part("mag", null, 7); r.gun = r.Part("gun", null, 8);
@@ -163,6 +181,7 @@ namespace DeadZone
             r.lampFlare = Art.MakeSprite("lampFlare", r.gun.transform, Art.SoftGlow, 15, Art.Additive);
             r.lampLens = Art.MakeSprite("lampLens", r.gun.transform, Art.SoftGlow, 16, Art.Additive);
             r.Lamp(0f, 0f);
+            if (look.faces) { var hn = SoldierArt.Hand(look.name + "_trigger"); r.SetHands(hn, look.armed ? SoldierArt.Hand(look.name + "_support") : hn); }
             r.all = new[] { r.legs, r.torso, r.head, r.farU, r.farF, r.farH, r.gun, r.mag, r.nearU, r.nearF, r.nearH };
             r.motion.weapon = w;
             r.SetGun(w);
@@ -204,6 +223,19 @@ namespace DeadZone
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
         // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
         public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; if (b3 != null) b3.SetGun(hide ? (WeaponId?)null : motion.weapon); } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
+        // barang di tangan dekat / jauh (null = kosong), ikut gerak telapak
+        public void Hold(Sprite near, Sprite far)
+        {
+            if (!itemN) { itemN = Art.MakeSprite("itemNear", nearH.transform, null, 9, Art.LitStand); itemF = Art.MakeSprite("itemFar", farH.transform, null, 8, Art.LitStand); itemN.transform.localPosition = new Vector3(0.025f, 0.005f, 0f); itemF.transform.localPosition = new Vector3(0.015f, 0.015f, 0f); }
+            itemN.sprite = near; itemF.sprite = far; itemN.enabled = visible && near; itemF.enabled = visible && far;
+        }
+        public bool AtMouth => motion.pose.atMouth;
+        // tembus pandang 0..1 (keluar-masuk tenda)
+        public void Fade(float a)
+        {
+            foreach (var r in all) { var c = r.color; c.a = a; r.color = c; }
+            if (itemN) { itemN.color = itemF.color = new Color(1f, 1f, 1f, a); }
+        }
         public Transform GunMount => gun.transform;
         public void SetHands(Sprite near, Sprite far) { if (near) nearH.sprite = near; if (far) farH.sprite = far; }
         // Satu tembakan: recoil + kilatan di moncong.
@@ -228,6 +260,7 @@ namespace DeadZone
         {
             if (on == visible) return;
             visible = on; foreach (var r in all) r.enabled = on;
+            if (itemN) { itemN.enabled = on && itemN.sprite; itemF.enabled = on && itemF.sprite; }
             if (!on) lampLens.enabled = lampFlare.enabled = lampBeam.enabled = false;
         }
 
@@ -263,7 +296,7 @@ namespace DeadZone
         }
 
         // Titik tanah di balik sumbu laras: garis tembak = dari sini ke kursor (segaris dengan laras di layar).
-        public Vector2 GunPivot { get { if (Is3D) return Ground3D(Vector3.zero); SoldierPose.Pivot(look, out float x, out float y); return ToGround(PlaneToWorld(new Vector2(x, y))); } }
+        public Vector2 GunPivot { get { if (Is3D) return Ground3D(Vector3.zero); SoldierPose.Pivot(look, out float x, out float y); return ToGround(PlaneToWorld(new Vector2(x, y - motion.pose.Drop))); } }
 
         public Vector2 Muzzle
         {
@@ -297,12 +330,16 @@ namespace DeadZone
             if (dead) return;
             transform.localRotation = View.Upright;
             var l = GroundToPlane(aimGround);
-            SoldierPose.Pivot(look, out float px, out float py);
+            SoldierPose.Pivot(look, out float px, out float py); py -= motion.pose.Drop;
             var d = new Vector2(Mathf.Max(0.02f, l.x - px), l.y - py);
             if (d.sqrMagnitude > 0.09f) aimDeg = Mathf.Clamp(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, -88f, 88f);
             float speed = vel.magnitude;
             bool fwd = vel.x * (Left ? -1f : 1f) > -0.3f * speed;
             motion.Tick(look, dt, Time.time, aimDeg, speed, fwd, reload01, wave, legFr.Length);
+            blinkT -= dt; if (blinkT < -0.13f) blinkT = Random.Range(1.8f, 5f);
+            talkT = talking ? talkT + dt : 0f;
+            running = runFr != null && speed > (running ? 2.2f : 2.7f);
+            turn = SoftTurn ? Mathf.MoveTowards(turn, Left ? -1f : 1f, dt * 13f) : Left ? -1f : 1f;
             Apply();
             Drive3D(dt, aimGround, vel);
             if (flashT > 0f) { flashT -= dt; if (flashT <= 0f) foreach (var r in all) r.sharedMaterial = Art.LitStand; }
@@ -311,21 +348,29 @@ namespace DeadZone
         void Apply()
         {
             var p = motion.pose;
-            flip.localScale = new Vector3(Left ? -1f : 1f, 1f, 1f);
-            if (legFr.Length > 0) legs.sprite = legFr[Mathf.Clamp(motion.legFrame, 0, legFr.Length - 1)];
+            flip.localScale = new Vector3(Mathf.Sign(turn) * Mathf.Max(0.25f, Mathf.Abs(turn)), 1f, 1f);
+            var fr = running && runFr.Length > 0 ? runFr : legFr; int li = motion.legFrame;
+            if (p.low > 0f && lowFr != null && lowFr.Length > 9) { fr = lowFr; li = Mathf.Clamp(Mathf.RoundToInt(p.low * 5f) - 1, 0, 4) + (p.sitting ? 0 : 5); }
+            if (fr.Length > 0) legs.sprite = fr[Mathf.Clamp(li, 0, fr.Length - 1)];
+            float hipY = (look.h - look.hipY) / look.ppu; legs.transform.localScale = new Vector3(1f, lowFr == null ? 1f - p.Drop / hipY : 1f, 1f); // tanpa gambar jongkok: lutut menekuk sedikit
+            legs.sortingOrder = lowFr != null && p.sitting && p.low > 0.5f ? 4 : 2; // duduk: paha di depan ujung baju
             Put(torso, p.torso); Put(head, p.head);
             Put(farU, p.farU); Put(farF, p.farF); Put(farH, p.farH);
             Put(nearU, p.nearU); Put(nearF, p.nearF); Put(nearH, p.nearH);
             Put(gun, p.gun); Put(mag, p.mag);
             gun.transform.localScale = new Vector3(p.gun.s * p.fs, p.gun.s, 1f); mag.transform.localScale = new Vector3(p.mag.s * p.fs, p.mag.s, 1f);
             bool back = p.rear && torsoB && headB;
-            torso.sprite = back ? torsoB : torsoF; head.sprite = back ? headB : headF;
+            torso.sprite = Left && torsoFM ? (back ? torsoBM : torsoFM) : back ? torsoB : torsoF;
+            // wajah: berkedip sesekali, bibir bergerak tak beraturan seperti orang bicara
+            bool mouth = talkT > 0f && Mathf.Sin(talkT * 17f) + Mathf.Sin(talkT * 11.3f + 1f) > 0.1f;
+            head.sprite = back ? headB : blinkT < 0f && headK ? headK : mouth && headT ? headT : headF;
             mag.enabled = visible && p.magOn && !noGun; gun.enabled = visible && !noGun;
             // membidik ke atas (menjauhi kamera): senjata & lengan bawah berada di balik badan
             int o = p.behind ? -20 : 0;
             farU.sortingOrder = p.behind ? -20 : 1; nearU.sortingOrder = back ? -8 : 12;
             farF.sortingOrder = 6 + o; mag.sortingOrder = 7 + o; gun.sortingOrder = 8 + o;
             farH.sortingOrder = 9 + o; nearH.sortingOrder = 10 + o; nearF.sortingOrder = 11 + o;
+            if (itemN) { itemN.sortingOrder = 9 + o; itemF.sortingOrder = 8 + o; } // makanan di balik jari
             muzzle.sortingOrder = p.behind ? -5 : 13;
             lampBeam.sortingOrder = p.behind ? -8 : 14; lampFlare.sortingOrder = p.behind ? -7 : 15; lampLens.sortingOrder = p.behind ? -6 : 16;
         }
@@ -343,6 +388,8 @@ namespace DeadZone
         {
             if (dead) return;
             dead = true; deadT = 0f;
+            if (headK) head.sprite = headK;
+            flip.localScale = new Vector3(Left ? -1f : 1f, 1f, 1f); if (itemN) itemN.enabled = itemF.enabled = false;
             SetVisible(true); Lamp(0f, 0f);
             foreach (var r in all) r.sharedMaterial = Art.LitStand;
         }

@@ -5,7 +5,7 @@
 param([string]$Only = "walker,runner,tank,bloater,crawler,korban", [string]$Index = "", [int]$Ss = 3)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
-Add-Type -Path (Join-Path $PSScriptRoot "BossHD.cs"), (Join-Path $PSScriptRoot "ZombieSDF.cs") -ReferencedAssemblies System.Drawing
+Add-Type -Path (Join-Path $PSScriptRoot "BossHD.cs"), (Join-Path $PSScriptRoot "ZombieSDF.cs"), (Join-Path $PSScriptRoot "HumanSDF.cs") -ReferencedAssemblies System.Drawing
 $dir = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..\..\Assets\DeadZone\Resources\Art")).Path "hd\v3"
 # impor: mipmap + trilinear, kompresi BC7 supaya ringan di VRAM
 $tmpl = (Get-Content (Join-Path $dir "..\..\v3\city\car0.png.meta") -Raw) -replace 'mipBias: 0\b', 'mipBias: -0.3' -replace 'textureCompression: 0', 'textureCompression: 2'

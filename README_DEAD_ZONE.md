@@ -688,3 +688,16 @@ KARAKTER 3D dan tombol V (kamera 2D) sudah dihapus (`View.Tilted` selalu true).
 - **Laser sniper survivor**: BAYU (sniper) memancarkan laser bidik merah seperti sniper pemain saat membidik.
 - **Radio Commander Gazz**: saat pertama mendekati pos (<= 30 unit) muncul 3 pesan radio: SURVIVOR memanggil Commander,
   "SEBELAH SINI!!!", lalu peringatan penyerbuan susulan.
+- **Polisi & 8 warga sipil model 3D HD**: bukan lagi hasil warna ulang baju loreng. Tiap orang dipahat sebagai model 3D
+  (`Tools/art/HumanSDF.cs`, mesin yang sama dengan zombie 3D) lalu dirender per bagian rangka lewat `Tools/art/make_humans.ps1`:
+  badan & kepala depan/belakang, kaki 16 langkah, lengan, tangan. Wajah berkedip dan bibir bergerak saat bicara
+  (`SoldierRig.talking`), tulisan POLISI tidak terbalik saat menghadap kiri (`police_torsom`).
+- **Penghuni pos & kota beraktivitas** (menggantikan kegiatan lama di `CampCrowd.cs`):
+  - Gambar baru per orang: `_run` (lari 16 langkah) dan `_low` (duduk & jongkok bertahap), prajurit pos 3D `army_0..3`
+    (helm, loreng, rompi), barang tangan `hand_prop_*`. Pose tangan: `SoldierPose.Gesture`; duduk/jongkok: `SoldierMotion.sit/kneel`.
+  - Warga (`Civilian.Act`): 4 duduk di batang kayu api unggun (menghangatkan tangan, sup, roti, minum), 2 keluar-masuk tenda
+    (satu mengangkut karung), 2 mengobrol. Zombie dekat = bangkit & lari, lalu kembali ke tempatnya; yang di tenda bersembunyi.
+  - Prajurit (`Cop.Skirmish`): 2 penjaga gerbang + 2 regu gerak cepat berlari antar titik lindung sambil menembak, jongkok
+    menembak & mengisi peluru, kembali ke pos bila aman. Polisi memakai sistem yang sama dengan geseran pendek di balik mobil.
+  - Survivor: bidikan & hadap dihaluskan, mulai/berhenti bertahap, kuda-kuda saat menembak diam, menengok sekitar saat santai,
+    minta tolong bergiliran (tidak melambai terus).
