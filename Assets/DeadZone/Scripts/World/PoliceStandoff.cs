@@ -133,7 +133,7 @@ namespace DeadZone
     {
         public enum Role { Police, Gate, Guard }
         public static readonly List<Cop> All = new List<Cop>();
-        internal static void ResetStatics() { All.Clear(); hitBuf.Clear(); nextTalk = 0f; }
+        internal static void ResetStatics() { All.Clear(); near.Clear(); nearFrame = -1; hitBuf.Clear(); nextTalk = 0f; }
         public const float Radius = 0.32f;
 
         static float Dmg(WeaponId w) => w == WeaponId.Shotgun ? 6f : w == WeaponId.Pistol ? 11f : w == WeaponId.M60 ? 13f : w == WeaponId.Scar ? 10f : 8f;
@@ -235,7 +235,7 @@ namespace DeadZone
         {
             clearT += dt; feelT -= dt; if (feelT > 0f) return; feelT = Random.Range(0.14f, 0.22f);
             crowd = 0; float m = 99f * 99f; Vector2 p = Pos;
-            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = (e.Pos - p).sqrMagnitude; if (d < 3.4f * 3.4f) crowd++; if (d < m) m = d; }
+            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = (e.At - p).sqrMagnitude; if (d < 3.4f * 3.4f) crowd++; if (d < m) m = d; }
             closest = Mathf.Sqrt(m); if (crowd >= 2 || closest < 1.6f || Siege.Opening && closest < 6f) clearT = 0f;
             if (fallTo != fallAt) return;
             if (clearT <= 0f && fallAt < fall.Length - 1 && (crowd >= 3 || closest < 1.5f || Siege.Opening && closest < 5f)) { fallTo = fallAt + 1; Siege.FellBack(); }
@@ -451,8 +451,8 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e.Active) continue;
-                float d = Vector2.Distance(e.transform.position, p);
-                if (d >= best || !Clear(p, e.transform.position)) continue;
+                float d = Vector2.Distance(e.At, p);
+                if (d >= best || !Clear(p, e.At)) continue;
                 best = d; bt = e;
             }
             if (bt != target) aimedT = 0f;
@@ -462,10 +462,13 @@ namespace DeadZone
         // polisi/prajurit hidup terdekat dalam jarak maks (sasaran zombie adegan)
         public static Cop Nearest(Vector2 pos, float max)
         {
+            // ratusan zombie bertanya berkali-kali tiap frame: posisi semua tentara disalin sekali per frame
+            int fr = Time.frameCount; if (nearFrame != fr) { nearFrame = fr; near.Clear(); foreach (var c in All) if (c && c.Alive) near.Add((c, c.Pos)); }
             Cop best = null; float bd = max * max;
-            foreach (var c in All) { if (!c || !c.Alive) continue; float d = (c.Pos - pos).sqrMagnitude; if (d < bd) { bd = d; best = c; } }
-            return best;
+            for (int i = 0; i < near.Count; i++) { var (c, p) = near[i]; if (!c.Alive) continue; float d = (p - pos).sqrMagnitude; if (d < bd) { bd = d; best = c; } }
+            return best ? best : null;
         }
+        static readonly List<(Cop c, Vector2 p)> near = new List<(Cop c, Vector2 p)>(); static int nearFrame = -1;
 
         void Fire()
         {

@@ -30,9 +30,9 @@ namespace DeadZone
         static bool Armed => Level.I && Level.I.Apocalypse;
         static int Goal => Opening || Hold ? 54 : Armed ? 30 : 15;  // zombie di dalam pos saat terobosan
 
-        // bagian gerombolan yang menerobos gerbang tengah (Raid) dan yang menabrak pagar listrik (Rush)
+        // bagian gerombolan yang menerobos gerbang tengah (Raid) dan yang menabrak kawat berduri / pagar listrik (Rush)
         public static float RaidShare => Now == Beat.Break ? 0.80f : Armed ? 0.62f : 0.50f;
-        public static float RushShare => Now == Beat.Break ? 0.10f : 0.16f;
+        public static float RushShare => Now == Beat.Break ? 0.16f : 0.26f;
         // tujuan terobosan: saat terobosan sebagian menembus sampai ke sisi & belakang tank
         public static bool Deep => Now == Beat.Break && Random.value < (Opening ? 0.65f : 0.45f);
 

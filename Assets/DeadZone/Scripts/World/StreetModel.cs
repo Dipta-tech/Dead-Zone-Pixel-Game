@@ -22,7 +22,7 @@ namespace DeadZone
         static void Tube(MB b, Vector3 a, Vector3 e, float r, Color col, int seg = 6, float mat = 0f) => CarModel.Cyl(b, a, e, r, r, col, seg, null, mat);
 
         // kawat tipis tanpa tutup ujung (3 sisi): ribuan batang tetap ringan
-        static void Strand(MB b, Vector3 a, Vector3 e, float r, Color col)
+        internal static void Strand(MB b, Vector3 a, Vector3 e, float r, Color col)
         {
             var ax = (e - a).normalized; var u = Vector3.Cross(ax, Mathf.Abs(ax.z) < 0.9f ? Vector3.forward : Vector3.up).normalized; var w = Vector3.Cross(ax, u);
             int f = b.v.Count;
@@ -45,8 +45,9 @@ namespace DeadZone
         }
 
         // duri silet: belah ketupat pipih kecil menyilang kawat
-        static void Barb(MB b, Vector3 c, Vector3 along, Vector3 side, float len, float wid)
+        internal static void Barb(MB b, Vector3 c, Vector3 along, Vector3 side, float len, float wid, Color? col = null)
         {
+            var Razor = col ?? StreetModel.Razor;
             var n = Vector3.Cross(along, side).normalized; int f = b.v.Count;
             b.Add(c + side * len, n, Razor); b.Add(c + along * wid, n, Razor); b.Add(c - side * len, n, Razor); b.Add(c - along * wid, n, Razor);
             b.Tri(f, f + 1, f + 2); b.Tri(f, f + 2, f + 3);

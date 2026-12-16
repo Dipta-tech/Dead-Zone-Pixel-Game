@@ -83,7 +83,7 @@ namespace DeadZone
             {
                 var e = Enemy.Alive[Random.Range(0, Enemy.Alive.Count)]; if (!e || !e.Active || !Outside(e.Pos)) continue;
                 float d = (e.Pos - from).magnitude; if (d < 5f || d > 24f) continue;
-                float s = 0f; foreach (var z in Enemy.Alive) if (z && (z.Pos - e.Pos).sqrMagnitude < 9f) s += 1f;
+                float s = 0f; Vector2 ep = e.At; foreach (var z in Enemy.Alive) if (z && (z.At - ep).sqrMagnitude < 9f) s += 1f;
                 if (s > bs) { bs = s; best = e.Pos; }
             }
             return best;

@@ -30,7 +30,7 @@ namespace DeadZone
     public class CameraRig : MonoBehaviour
     {
         public static CameraRig I;
-        internal static void ResetStatics() { I = null; }
+        internal static void ResetStatics() { I = null; vpFrame = -1; }
         public Camera cam;
         public Transform target;
         public Transform ears; // titik dengar di tanah (tengah layar), dipakai AudioManager
@@ -42,6 +42,17 @@ namespace DeadZone
         const float FOV = 32f;
 
         public Vector2 Focus => basePos; // titik tanah di tengah layar
+
+        // titik tanah jauh di luar layar (tepi dilebihkan beberapa unit: badan yang berdiri di sana pasti tidak terlihat).
+        // Matriks kamera dihitung sekali per frame, dipakai bersama oleh ratusan zombie.
+        static Matrix4x4 vp; static int vpFrame = -1;
+        public static bool OffScreen(Vector2 p)
+        {
+            if (!I || !I.cam) return false;
+            int fr = Time.frameCount; if (vpFrame != fr) { vpFrame = fr; vp = I.cam.projectionMatrix * I.cam.worldToCameraMatrix; }
+            float w = vp.m30 * p.x + vp.m31 * p.y + vp.m33; if (w < 0.01f) return false;
+            return Mathf.Abs(vp.m00 * p.x + vp.m01 * p.y + vp.m03) > 1.45f * w || Mathf.Abs(vp.m10 * p.x + vp.m11 * p.y + vp.m13) > 1.8f * w;
+        }
 
         public static CameraRig Setup()
         {

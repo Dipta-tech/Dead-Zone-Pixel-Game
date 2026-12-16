@@ -49,11 +49,11 @@ namespace DeadZone
         public Transform Anchor => groundT; // titik tanah di bawah heli (untuk kamera)
         public int Kills { get; private set; }
 
-        Transform model, rotorT, tailT, groundT, beamT;
+        Transform model, rotorT, tailT, groundT;
         readonly List<Gun> guns = new List<Gun>();
         Material mat, shadowMat;
         Light2D search, cabin, strobeL;
-        SpriteRenderer navR, navG, strobe, lamp;
+        SpriteRenderer navR, navG, strobe, lamp, beam, core, pool, flare;
         AudioSource src, gunSrc;
         float spin, sweep, vol = 1f, yaw, yawVel, alt, dustT, gunVol, flashPow, scanT, salvoT, rotorSpeed = 1f;
         int salvoLeft, podSide = 1;
@@ -72,8 +72,9 @@ namespace DeadZone
             go.transform.SetParent(parent, false);
             var h = go.AddComponent<RescueHeli>(); h.gunship = gunship; if (!gunship) Now = h;
             h.mat = new Material(Resources.Load<Shader>("Shaders/DZHeli")) { name = "Heli" };
-            h.mat.SetTexture("_SideTex", Resources.Load<Texture2D>("Art/v3/heli/heli_side"));
-            h.mat.SetTexture("_TopTex", Resources.Load<Texture2D>("Art/v3/heli/heli_top"));
+            h.mat.SetTexture("_SideTex", Resources.Load<Texture2D>(gunship ? "Art/v3/heli/gunship_side" : "Art/v3/heli/heli_side"));
+            h.mat.SetTexture("_TopTex", Resources.Load<Texture2D>(gunship ? "Art/v3/heli/gunship_top" : "Art/v3/heli/heli_top"));
+            h.mat.SetTexture("_NoiseTex", CarModel.Noise); // deretan lampu kota di pantulan bodi & kaca
             h.shadowMat = new Material(Resources.Load<Shader>("Shaders/DZHeliShadow")) { name = "HeliShadow" };
 
             h.groundT = Node("ground", go.transform, Vector3.zero);
@@ -83,9 +84,12 @@ namespace DeadZone
             h.Mesh3D(h.rotorT, "blades", gunship ? HeliModel.GunshipRotor() : HeliModel.Rotor(), true);
             h.tailT = Node("tailRotor", h.model, gunship ? HeliModel.GunTailPos : HeliModel.TailPos);
             h.Mesh3D(h.tailT, "blades", HeliModel.TailRotor(), false);
-            Plain(h.rotorT, "disc", HeliModel.Disc(), Art.Unlit, Order.Overhead + 10);
-            h.beamT = Node("beam", go.transform, Vector3.zero);
-            Plain(h.beamT, "cone", HeliModel.Beam(), Art.Additive, Order.Overhead + 8);
+            Plain(h.rotorT, "disc", HeliModel.Disc(gunship ? new Color(0.52f, 0.16f, 0.12f) : new Color(0.50f, 0.42f, 0.20f)), Art.Unlit, Order.Overhead + 10);
+            // lampu sorot: selubung cahaya lebar + inti terang + genangan di tanah + silau di lensanya
+            h.beam = Art.MakeSprite("beam", go.transform, SoftBeam(), Order.Overhead + 8, Art.Additive);
+            h.core = Art.MakeSprite("beamCore", go.transform, SoftBeam(), Order.Overhead + 8, Art.Additive);
+            h.pool = Art.MakeSprite("beamPool", go.transform, Art.SoftGlow, Order.CharShadow - 1, Art.Additive);
+            h.flare = Art.MakeSprite("beamFlare", go.transform, Art.SoftGlow, Order.Overhead + 13, Art.Additive);
 
             if (gunship)
             {
@@ -113,7 +117,7 @@ namespace DeadZone
             h.strobeL = LightKit.Make("HeliStrobe", h.groundT, Light2D.LightType.Point);
             h.strobeL.color = Color.white; h.strobeL.pointLightOuterRadius = 5f; h.strobeL.falloffIntensity = 0.7f;
             h.search = LightKit.Make("Searchlight", go.transform, Light2D.LightType.Point);
-            h.search.color = new Color(0.9f, 0.95f, 1f); h.search.pointLightOuterRadius = 3.4f; h.search.pointLightInnerRadius = 1f; h.search.falloffIntensity = 0.45f;
+            h.search.color = new Color(0.9f, 0.95f, 1f); h.search.pointLightOuterRadius = 4.6f; h.search.pointLightInnerRadius = 0.5f; h.search.falloffIntensity = 0.6f;
 
             h.src = Loop(go, HeliAudio.Rotor());
             h.gunSrc = Loop(go, HeliAudio.Minigun());
@@ -287,7 +291,7 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e || !e.Active) continue;
-                Vector2 p = e.transform.position;
+                Vector2 p = e.At;
                 float d = Vector2.Distance(p, ground);
                 if (d > (Zone != null ? 24f : 16f) || d < 0.5f || Zone != null && !Zone(p) || !InArc(g, Chest(e))) continue;
                 bool taken = false; foreach (var o in guns) if (o != g && o.target == e) taken = true;
@@ -438,12 +442,14 @@ namespace DeadZone
             Vector2 want = tg ? (Vector2)tg.transform.position : ground + fwd * (2.6f + alt * 0.55f) + side * Mathf.Sin(sweep * 1.3f) * (0.5f + alt * 0.35f);
             searchPos = searchPos == Vector2.zero ? want : Vector2.Lerp(searchPos, want, 1f - Mathf.Exp(-5f * dt));
             search.transform.position = searchPos;
-            search.intensity = 1.5f;
             cabin.intensity = Mathf.Lerp(0.95f, 0.55f, Mathf.Clamp01(alt / 6f));
             var a = lamp.transform.position; var d = (Vector3)searchPos - a;
-            float len = Mathf.Max(0.5f, d.magnitude), r = Mathf.Min(2.2f, 0.5f + len * 0.22f);
-            beamT.SetPositionAndRotation(a, Quaternion.FromToRotation(Vector3.forward, d / len));
-            beamT.localScale = new Vector3(r, r, len);
+            float len = Mathf.Max(0.5f, d.magnitude), r = Mathf.Min(2.7f, 0.6f + len * 0.25f), haze = 0.94f + 0.06f * Mathf.PerlinNoise(sweep * 1.9f, 7f); d /= len;
+            search.intensity = 1.7f * haze; search.pointLightOuterRadius = r * 1.9f;
+            Shine(beam, a, d, len + r * 0.5f, r * 2.3f, new Color(0.74f, 0.86f, 1f, 0.40f * haze)); Shine(core, a, d, len + r * 0.2f, r * 1.0f, new Color(0.94f, 0.97f, 1f, 0.30f * haze));
+            float face = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, slant = Mathf.Clamp(1f / Mathf.Max(0.35f, -a.z / len), 1f, 1.9f); // cahaya yang jatuh miring memanjang di tanah
+            pool.transform.SetPositionAndRotation(searchPos, Quaternion.Euler(0f, 0f, face)); pool.transform.localScale = new Vector3(r * 2.6f * slant, r * 2.6f, 1f); pool.color = new Color(0.82f, 0.91f, 1f, 0.30f * haze);
+            flare.transform.SetPositionAndRotation(a + d * 0.08f, View.Upright); flare.transform.localScale = Vector3.one * (1.5f + 0.9f * Mathf.Clamp01(-d.y)); flare.color = new Color(0.88f, 0.95f, 1f, 0.85f * haze);
 
             bool blink = Mathf.Repeat(Time.time * 1.2f, 1f) < 0.1f;
             strobe.enabled = blink; strobeL.intensity = blink ? 0.7f : 0f;
@@ -451,6 +457,28 @@ namespace DeadZone
             var c = navR.color; c.a = nb; navR.color = c;
             c = navG.color; c.a = nb; navG.color = c;
             navR.transform.rotation = navG.transform.rotation = strobe.transform.rotation = lamp.transform.rotation = View.Upright;
+        }
+
+        // berkas cahaya dari a searah d; sisi lebarnya selalu menghadap kamera supaya tepinya tetap lembut
+        static void Shine(SpriteRenderer s, Vector3 a, Vector3 d, float len, float wide, Color c)
+        {
+            var f = CameraRig.I ? CameraRig.I.cam.transform.forward : Vector3.forward; var z = f - d * Vector3.Dot(f, d); z = z.sqrMagnitude > 1e-4f ? z.normalized : Vector3.Cross(d, Vector3.up).normalized;
+            s.transform.SetPositionAndRotation(a, Quaternion.LookRotation(z, Vector3.Cross(z, d))); s.transform.localScale = new Vector3(len, wide, 1f); s.color = c;
+        }
+        // kerucut cahaya 1 x 1 unit (pangkal di kiri): pinggir & ujungnya memudar mulus, butiran halus mencegah garis-garis gradasi
+        static Sprite softBeam;
+        static Sprite SoftBeam()
+        {
+            if (softBeam) return softBeam; const int W = 256; var px = new Color32[W * W]; var rnd = new System.Random(5);
+            for (int y = 0; y < W; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W, v = Mathf.Abs((y + 0.5f) / W * 2f - 1f), w = 0.035f + 0.62f * u, q = v / w;
+                    float a = Mathf.Exp(-q * q * 2.2f) * Mathf.Clamp01((1f - v) * 5f) / (0.55f + 1.5f * u) * Mathf.SmoothStep(0f, 1f, u * 22f) * Mathf.SmoothStep(0f, 1f, (1f - u) * 2.6f);
+                    px[x + y * W] = new Color32(255, 255, 255, (byte)Mathf.Clamp(a * 150f + (float)rnd.NextDouble() - 0.5f, 0f, 255f));
+                }
+            var t = new Texture2D(W, W, TextureFormat.RGBA32, true) { name = "HeliBeam", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp }; t.SetPixels32(px); t.Apply(true, true);
+            return softBeam = Sprite.Create(t, new Rect(0, 0, W, W), new Vector2(0f, 0.5f), W, 0, SpriteMeshType.FullRect);
         }
 
         // angin rotor: cincin debu tersapu keluar, makin rendah makin deras
@@ -467,7 +495,7 @@ namespace DeadZone
         }
 
         void OnDestroy() { if (mat) Destroy(mat); if (shadowMat) Destroy(shadowMat); }
-        internal static void ResetStatics() { hits.Clear(); HeliAudio.ResetStatics(); HeliModel.ResetStatics(); }
+        internal static void ResetStatics() { hits.Clear(); softBeam = null; HeliAudio.ResetStatics(); HeliModel.ResetStatics(); }
     }
 
     // Roket dari tabung sayap: melesat dengan ekor api & asap lalu meledak di tanah.

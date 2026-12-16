@@ -578,7 +578,7 @@ namespace DeadZone
         static readonly Queue<GameObject> all = new Queue<GameObject>();
         internal static void ResetStatics() { all.Clear(); }
         const int Cap = 160;
-        public static void Make(Body3D body, Transform parent)
+        public static void Make(Body3D body, Transform parent, bool keep = false) // keep = tidak ikut dihapus saat mayat terlalu banyak (terkulai di kawat berduri)
         {
             var me = body.Bake();
             var go = new GameObject("Corpse3D"); go.transform.SetParent(parent, false);
@@ -586,6 +586,7 @@ namespace DeadZone
             go.AddComponent<MeshFilter>().sharedMesh = me;
             go.AddComponent<OwnMesh>().mesh = me;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = CarModel.Mat; r.sortingOrder = Order.Corpse; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (keep) return;
             all.Enqueue(go);
             while (all.Count > Cap) { var o = all.Dequeue(); if (o) Object.Destroy(o); }
         }

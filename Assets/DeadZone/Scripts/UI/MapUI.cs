@@ -505,7 +505,7 @@ namespace DeadZone
             {
                 if (!e || !e.Active) continue;
                 var im = Pooled(v.enemies, n, v.foes, v.dot, MapArt.Icon("dot"));
-                if (!Place(v, im, world, e.transform.position)) continue;
+                if (!Place(v, im, world, e.At)) continue;
                 bool tank = e.def.id == "tank";
                 im.color = tank ? new Color(1f, 0.5f, 0.15f) : Foe;
                 im.rectTransform.sizeDelta = Vector2.one * v.dot * (tank ? 1.6f : 1f);

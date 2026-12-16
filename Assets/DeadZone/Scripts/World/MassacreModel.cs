@@ -25,9 +25,9 @@ namespace DeadZone
         static readonly Vector3[] ArmyTents = { new Vector3(27.8f, 31.0f, 0), new Vector3(33.2f, 31.1f, 1), new Vector3(38.6f, 31.0f, 0), new Vector3(3.6f, 7.6f, 2), new Vector3(26.4f, 3.0f, 0), new Vector3(21.9f, 2.3f, 2), new Vector3(-12.8f, 8.7f, 0), new Vector3(-7.4f, 8.9f, 2), new Vector3(-2.0f, 8.8f, 0) }; // z = jenis
         static readonly Vector3[] Stacks = { new Vector3(3.2f, 17.4f, 0), new Vector3(22f, 16.9f, 8f), new Vector3(25.6f, 9.4f, -6f), new Vector3(18.2f, 7f, 4f), new Vector3(8.2f, 10.2f, 90f), new Vector3(-13.6f, 26.6f, 90f), new Vector3(1.6f, 24.6f, 4f), new Vector3(23.6f, 24.6f, 88f) };
         static readonly Vector3[] Pallets = { new Vector3(13.6f, 12.2f, 3f), new Vector3(34.6f, 16.6f, -4f), new Vector3(38.4f, 24.6f, 92f), new Vector3(-4.6f, 21.4f, 3f), new Vector3(-4.8f, 17.6f, -4f) };
-        // Garis pertahanan dari timur (arah zombie) ke barat: karung pasir depan, kawat silet, karung pasir utama, lalu pagar besi
+        // Garis pertahanan dari timur (arah zombie) ke barat: gulungan kawat berduri besar (RazorWire.cs), karung pasir depan, karung pasir utama, lalu pagar besi
         // beraliran listrik (ElectricFence.cs) yang menyatu dengan gedung di utara & selatan; satu-satunya jalan masuk gerbang tengah.
-        const float RazorU = 5.2f, FrontU = 7.2f;        // jarak kawat silet & karung pasir depan dari LineU
+        const float RazorU = 7.4f, FrontU = 4.9f;        // jarak kawat berduri & karung pasir depan dari LineU
         static readonly Vector3[] Lines = { new Vector3(LineU + 2.2f, 2.1f, 88f), new Vector3(LineU + 2.2f, 7.1f, 91f), new Vector3(LineU + 2.2f, 16.9f, 89f), new Vector3(LineU + 2.15f, 21.9f, 92f), new Vector3(LineU + 2.25f, 26.9f, 88f), new Vector3(LineU + 2.2f, 31.9f, 91f) };
         // karung pasir di dalam pos: sarang M60, lapis kedua, dan pelindung peti & kartu
         static readonly Vector3[] Nests = { new Vector3(40.5f, 12.0f, 92f), new Vector3(37.4f, 16.2f, 96f), new Vector3(37.6f, 4.0f, 84f), new Vector3(29f, 12.6f, 4f), new Vector3(24.2f, 7f, 92f), new Vector3(7.2f, 12.6f, 88f), new Vector3(4.2f, 15.2f, 2f), new Vector3(4.4f, 10f, -3f), new Vector3(14.9f, 5f, 88f), new Vector3(38.9f, 21.2f, 94f), new Vector3(36.3f, 28.0f, 12f), new Vector3(24.4f, 28.0f, 90f) };
@@ -61,7 +61,7 @@ namespace DeadZone
             foreach (var t in ArmyTents) Lock(t, 3.3f, 2.5f, 0f);
             foreach (var t in Stacks) Lock(t, 1.9f, 0.9f, t.z);
             foreach (var t in Pallets) Lock(t, 2.2f, 1.2f, t.z);
-            foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(LineU + RazorU, t.y), 3.9f, 0.5f, 90f); Lock(new Vector2(LineU + FrontU, t.y), 3.3f, 0.4f, 90f); }
+            foreach (var t in Lines) { Lock(t, 3.7f, 0.5f, t.z); Lock(new Vector2(LineU + RazorU, t.y), RazorLen, RazorW, 90f); Lock(new Vector2(LineU + FrontU, t.y), 3.3f, 0.4f, 90f); }
             LockFence((at, w, h, rot) => Lock(at, w, h, rot));
             foreach (var t in Nests) Lock(t, 2.3f, 0.4f, t.z);
             Lock(ArmyFire, 1.2f, 1.2f, 0f);
@@ -145,7 +145,7 @@ namespace DeadZone
             {
                 var q = Lines[i]; var bags = Put(root, "Sandbags", Bags(7, 4), o + (Vector2)q, q.z); Solid(bags, new Vector2(3.8f, 0.5f), Layers.Fence);
                 var bbase = Put(root, "SandbagsBase", Bags(7, 2), o + new Vector2(q.x + 0.34f, q.y), q.z + 1.5f);
-                var razor = Put(root, "RazorWire", Razor(3.9f, 5 + i), At(LineU + RazorU, q.y), 90f); Solid(razor, new Vector2(3.9f, 0.5f), Layers.Fence);
+                var razor = Put(root, "RazorWire", Razor(5 + i), At(LineU + RazorU, q.y), 90f); Solid(razor, new Vector2(RazorLen, RazorW), Layers.Fence); razor.gameObject.AddComponent<RazorWire>();
                 var front = Put(root, "SandbagsFront", Bags(6, 3), At(LineU + FrontU, q.y), 90f + (i % 2 == 0 ? 2f : -2f)); Solid(front, new Vector2(3.3f, 0.4f), Layers.Fence);
                 lineParts.Add(new[] { bags, bbase, razor, front }); // bisa dijebol zombie saat serbuan kiamat (Breach, GunTower.cs); pagar listrik di belakangnya tidak
             }
@@ -386,12 +386,6 @@ namespace DeadZone
             foreach (int s in new[] { -1, 1 }) Tube(b, P(s * 1.1f, 0.04f, 0), P(s * 1.1f, 0.04f, 1.95f), 0.04f, Steel, 7);
             CarModel.Box(b, P(0, 0, 1.45f), new Vector3(2.5f, 0.05f, 0.86f), Army); CarModel.Box(b, P(0, -0.03f, 1.45f), new Vector3(2.36f, 0.01f, 0.74f), ArmyD);
             CarModel.Text(b, a, P(0, -0.045f, 1.60f), Vector3.right, Vector3.back, 0.046f, White); CarModel.Text(b, c, P(0, -0.045f, 1.28f), Vector3.right, Vector3.back, 0.038f, G(226, 178, 52));
-        });
-
-        static Mesh Razor(float len, int seed) => Get("Razor" + len + "_" + seed, b =>
-        {
-            StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0f, 0.36f, 0.36f, 0.26f, seed); StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0.42f, 0.34f, 0.34f, 0.28f, seed + 3); StreetModel.Coil(b, -len * 0.5f, len * 0.5f, 0.2f, 0.86f, 0.30f, 0.28f, seed + 5);
-            for (int i = 0; i <= 3; i++) Tube(b, P((i / 3f - 0.5f) * len, 0.2f, 0), P((i / 3f - 0.5f) * len, 0.2f, 1.15f), 0.025f, Rust, 6);
         });
 
         // lampu sorot di tripod, menghadap +x

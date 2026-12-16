@@ -124,6 +124,13 @@ Shader "DeadZone/Heli"
                 half fres = pow(1 - saturate(dot(N, V)), 3);
                 half spec = pow(saturate(dot(N, H)), lerp(18, 90, glass)) * lerp(0.10 + 0.35 * metal, 1.1, glass);
                 c += half3(0.65, 0.78, 1.0) * spec + half3(0.16, 0.22, 0.32) * fres * (0.35 + glass);
+                // pantulan: tanah gelap di bawah, deretan lampu kota di cakrawala, langit malam di atas (sama dengan DZCar)
+                float3 R = reflect(-V, N);
+                half elev = -R.z;
+                half city = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, float2(atan2(R.y, R.x) * 0.55, 0.31)).g;
+                half3 env = lerp(half3(0.05, 0.048, 0.045), half3(0.085, 0.13, 0.215), smoothstep(-0.05, 0.9, elev));
+                env += half3(0.42, 0.33, 0.22) * exp(-pow((elev - 0.16) / 0.085, 2)) * (0.35 + 1.5 * smoothstep(0.45, 0.68, city));
+                c += (env + L2 * 0.16) * lerp(0.10 + 0.65 * metal, 1.0, glass) * (0.17 + 0.83 * fres) * (1 - _Burn);
                 c += albedo * glow * 0.9 + ember;
                 return half4(c * _Fade, 1);
             }

@@ -294,7 +294,7 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (n >= Max) break; if (!e || e.IsDead) continue;
-                Vector2 p = e.transform.position; if (f.Contains(p) && (p - eye).sqrMagnitude < 13f * 13f) bend[n++] = Foot(p, 0.45f + e.def.radius);
+                Vector2 p = e.At; if (f.Contains(p) && (p - eye).sqrMagnitude < 13f * 13f) bend[n++] = Foot(p, 0.45f + e.def.radius);
             }
             while (n < Max) bend[n++] = Vector4.zero;
             Shader.SetGlobalVectorArray(BendId, bend);

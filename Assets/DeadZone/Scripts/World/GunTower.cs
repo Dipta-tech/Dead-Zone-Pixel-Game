@@ -19,7 +19,7 @@ namespace DeadZone
         static readonly Vector2 Turret = new Vector2(48.6f, 12f); // turret MG di depan gerbang, celah ~1,6 di kiri-kanannya
         const float DeckH = 3.2f;
 
-        // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir & kawat silet roboh
+        // ---- garis pertahanan yang dijebol zombie saat serbuan kiamat (Level.TollRush): karung pasir roboh, kawat berduri penyok,
         // terdorong ke dalam pos, collider mati, dan petak peta jalur zombie dibuka supaya gerombolan menerobos lewat sana
         static readonly List<Transform[]> lineParts = new List<Transform[]>();
         static readonly int[] BreachOrder = { 1, 2, 3, 0, 4, 5 }; // segmen di samping gerbang jebol duluan
@@ -33,11 +33,11 @@ namespace DeadZone
                 int i = BreachOrder[breached++];
                 if (i >= lineParts.Count || !lineParts[i][0]) continue;
                 var o = O(lv); var q = Lines[i];
-                Unlock(lv, o + (Vector2)q, 3.7f, 0.5f, q.z); Unlock(lv, o + new Vector2(LineU + RazorU, q.y), 3.9f, 0.5f, 90f); Unlock(lv, o + new Vector2(LineU + FrontU, q.y), 3.3f, 0.4f, 90f);
+                Unlock(lv, o + (Vector2)q, 3.7f, 0.5f, q.z); Unlock(lv, o + new Vector2(LineU + RazorU, q.y), RazorLen, RazorW, 90f); Unlock(lv, o + new Vector2(LineU + FrontU, q.y), 3.3f, 0.4f, 90f);
                 LockFence((at, w, h, rot) => Relock(lv, o + at, w, h, rot)); // pagar listrik & sayap gerbang tetap utuh: zombie tetap hanya bisa masuk lewat tengah
                 foreach (var t in lineParts[i])
                 {
-                    if (!t) continue;
+                    if (!t) continue; if (t.TryGetComponent<RazorWire>(out var rz)) { rz.Crush(); continue; } // kawat tetap berdiri & menjerat
                     foreach (var c in t.GetComponents<Collider2D>()) c.enabled = false;
                     t.gameObject.AddComponent<Topple>();
                 }
@@ -152,7 +152,7 @@ namespace DeadZone
         });
     }
 
-    // karung pasir / kawat silet yang dijebol: rebah, gepeng, dan terdorong ke dalam pos
+    // karung pasir yang dijebol: rebah, gepeng, dan terdorong ke dalam pos
     public class Topple : MonoBehaviour
     {
         float t, side; Vector3 s0, p0; Quaternion r0;
@@ -227,7 +227,7 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e || !e.Active) continue;
-                Vector2 q = e.transform.position; if (q.x < p.x - 6f) continue; // termasuk yang sudah menerobos gerbang
+                Vector2 q = e.At; if (q.x < p.x - 6f) continue; // termasuk yang sudah menerobos gerbang
                 float d = (q - p).sqrMagnitude; if (d > Range * Range) continue; if (e == target) d *= 0.5f; if (d >= bd) continue; // tidak gonta-ganti sasaran
                 if (Physics2D.Linecast(p, q, Layers.WallMask)) continue;
                 best = e; bd = d;

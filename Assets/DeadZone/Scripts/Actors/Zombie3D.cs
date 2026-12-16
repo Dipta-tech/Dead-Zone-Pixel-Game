@@ -7,7 +7,7 @@ namespace DeadZone
     // tersentak saat tertembak, roboh (telentang / tersungkur / lutut lemas ke samping), lalu dibekukan jadi mayat 3D.
     public partial class Enemy
     {
-        Body3D z3; float yawZ = -999f, hitZ;
+        Body3D z3; float yawZ = -999f, hitZ; bool posed, flat = true; // posed = sudah pernah dipose sejak lahir; flat = gambar 2D lama sedang dipakai
         bool Use3D => z3 != null && Body3DKit.On;
 
         void Create3D()
@@ -21,7 +21,7 @@ namespace DeadZone
         {
             if (z3 == null) return;
             z3.Build(Body3DKit.Zombie(def.id, SkinIndex()));
-            z3.root.localScale = Vector3.one; yawZ = -999f; hitZ = 0f;
+            z3.root.localScale = Vector3.one; yawZ = -999f; hitZ = 0f; posed = false;
             z3.Show(false);
         }
 
@@ -43,7 +43,9 @@ namespace DeadZone
             if (z3 == null) return;
             bool on = Body3DKit.On && gameObject.activeSelf && !(state == S.Dead && corpsed);
             z3.Show(on && sr.color.a > 0.35f); // menunggu di balik pintu / memudar: belum terlihat
-            sr.enabled = !Body3DKit.On; flashSr.enabled = flashSr.enabled && !Body3DKit.On;
+            // selama model 3D dipakai, gambar 2D lama (tak terlihat) beserta pengatur arah & urutannya dimatikan
+            if (flat == Body3DKit.On) { flat = !flat; sr.enabled = bb.enabled = sorter.enabled = flat; }
+            if (!flat && flashSr.enabled) flashSr.enabled = false;
             if (!on) return;
             var d = z3.dim; float time = Time.time + gaitSeed;
             bool runner = def.id == "runner", tank = def.id == "tank", crawler = def.id == "crawler", bloater = def.id == "bloater";
@@ -55,11 +57,15 @@ namespace DeadZone
             if ((state == S.WindUp || state == S.Strike || state == S.Recover) && Player.I) want = (Vector2)Player.I.transform.position - (Vector2)transform.position;
             if (state == S.Dormant && feeding) want = feedAt - (Vector2)transform.position;
             if (state == S.Emerge && exitDir != Vector2.zero) want = exitDir;
+            if (wire) want = wireFace;
             if (want.sqrMagnitude < 1e-4f) want = Vector2.right;
             float wy = Mathf.Atan2(want.y, want.x) * Mathf.Rad2Deg;
             if (state != S.Dead) yawZ = yawZ < -900f ? wy : Mathf.MoveTowardsAngle(yawZ, wy, dt * (runner ? 540f : 300f));
             float yr = yawZ * Mathf.Deg2Rad; var face = new Vector2(Mathf.Cos(yr), Mathf.Sin(yr));
             Vector2 feet = visual.position;
+            // jauh di luar layar: tetap bergerak, menyerang & berputar, hanya tulangnya yang tidak perlu dipose. Yang mati selalu dipose (dibekukan jadi mayat)
+            if (posed && state != S.Dead && CameraRig.OffScreen(feet)) return;
+            posed = true;
 
             float spd = vel.magnitude, pace = Mathf.Clamp01(spd / Mathf.Max(0.1f, def.speed));
             bool moving = (state == S.Chase || state == S.Dormant) && spd > 0.12f;
@@ -118,6 +124,8 @@ namespace DeadZone
                 armOut = 25f; spineP = -8f; headP = -55f; thL = new Vector3(8f, 0, -6f); thR = new Vector3(4f, 0, 6f); knL = 10f + pull * 15f; knR = 10f - pull * 15f; bob = 0f;
             }
 
+            if (wire && !crawler && state == S.Chase) { WirePose(ref fall, ref side, ref lift, ref spineP, ref spineR, ref headP, ref headR, ref aL, ref aR, ref eL, ref eR, ref armOut, ref thL, ref thR, ref knL, ref knR); mv = 0f; bob = 0f; }
+
             // ---- mati: tersentak -> lutut lemas -> jatuh makin cepat -> menghantam tanah & memantul kecil
             if (state == S.Dead)
             {
@@ -139,6 +147,8 @@ namespace DeadZone
                 if (deathStyle != 2) { thL = new Vector3(-8f * g, 0, -6f * g); thR = new Vector3(-20f * g, 0, 8f * g); knL = 12f * g; knR = 30f * g; }
                 mv = 0f; bob = 0f;
             }
+
+            if (state == S.Dead && draped) DrapePose(z3, ref hipY, ref fall, ref side, ref lift, ref spineP, ref spineR, ref headP, ref headR, ref aL, ref aR, ref eL, ref eR, ref armOut, ref thL, ref thR, ref knL, ref knR);
 
             // ---- muncul dari tanah (tanpa pintu): naik perlahan
             float rise = state == S.Emerge && exitDir == Vector2.zero ? Mathf.Clamp01(1f - t / 0.5f) : 1f;
@@ -162,7 +172,7 @@ namespace DeadZone
         bool Corpse3DNow()
         {
             if (!Use3D) return false;
-            Corpse3D.Make(z3, Level.I ? Level.I.transform : transform.parent);
+            Corpse3D.Make(z3, Level.I ? Level.I.transform : transform.parent, draped);
             z3.Show(false);
             return true;
         }

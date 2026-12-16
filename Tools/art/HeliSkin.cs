@@ -8,7 +8,7 @@ using System.Drawing.Text;
 //  Side(): 1024x1024, setengah bawah = sisi kanan (-y), setengah atas = sisi kiri (+y, tulisan tidak terbalik).
 //  Top() : 1024x512, dilihat dari atas.
 // Alpha = jenis permukaan: 255 cat, 128 kaca, 200 menyala (kabin). Alpha 0 tidak dipakai.
-public static class HeliSkin
+public static partial class HeliSkin
 {
     public const float X0 = -5.6f, XW = 8.2f, HH = 4.1f; const int W = 1024, H = 512, SS = 2; const float K = W / XW;
     static Color C(int r, int g, int b) { return Color.FromArgb(255, r, g, b); }

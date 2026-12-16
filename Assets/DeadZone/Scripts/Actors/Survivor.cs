@@ -358,7 +358,7 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e.Active) continue;
-                float d = Vector2.Distance(e.transform.position, pos);
+                float d = Vector2.Distance(e.At, pos);
                 if (d >= best) continue;
                 if (Physics2D.Linecast(pos, e.transform.position, Layers.WallMask)) continue;
                 best = d; bestT = e;

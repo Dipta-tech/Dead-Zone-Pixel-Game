@@ -80,8 +80,8 @@ namespace DeadZone
             for (int k = 0; k < 14; k++)
             {
                 var e = L[Random.Range(0, n)]; if (!e || !e.Active) continue;
-                Vector2 q = e.transform.position; float d = (q - p).magnitude; if (d < Near || d > Range || q.x < p.x - 6f || (q - pl).sqrMagnitude < 5f * 5f) continue;
-                float c = 0f; foreach (var o in L) if (o && o.Active && ((Vector2)o.transform.position - q).sqrMagnitude < Blast * Blast) c += 1f;
+                Vector2 q = e.At; float d = (q - p).magnitude; if (d < Near || d > Range || q.x < p.x - 6f || (q - pl).sqrMagnitude < 5f * 5f) continue;
+                float c = 0f; foreach (var o in L) if (o && o.Active && (o.At - q).sqrMagnitude < Blast * Blast) c += 1f;
                 c *= 1.2f - 0.6f * d / Range; if (hasAim && (q - old).sqrMagnitude < 9f) c *= 1.5f; // tidak gonta-ganti sasaran
                 if (c > best) { best = c; at = q; }
             }

@@ -35,7 +35,7 @@ namespace DeadZone
         // Skin v3 (Tools/art/import_v3.ps1): pose tunggal PPU 48 yang dianimasikan secara prosedural
         // (ayunan langkah, condong saat ancang-ancang/menerjang, roboh saat mati). null = sprite v2 beranimasi.
         Sprite skin;
-        Billboard bb;
+        Billboard bb; DepthSort sorter; Vector3 visAt;
         // sedang memakan mayat (tidur/belum melihat pemain): membungkuk mengunyah; bangun bila melihat/mendengar pemain
         bool feeding; Vector2 feedAt; float feedT;
         public void Feed(Vector2 at)
@@ -187,7 +187,7 @@ namespace DeadZone
             var ds = go.AddComponent<DepthSort>();
             ds.renderers = new[] { e.sr, e.flashSr };
             ds.offsets = new[] { 0, 1 };
-            ds.feet = e.visual;
+            ds.feet = e.visual; e.sorter = ds;
             e.Create3D();
             return e;
         }
@@ -206,7 +206,7 @@ namespace DeadZone
             hurtbox.enabled = true;
             hp = def.hp; hurtbox.transform.localScale = Vector3.one; if (aura) aura.enabled = false;
             speed = def.speed * (1f + Random.Range(-Balance.SpeedVariance, Balance.SpeedVariance));
-            knockVel = Vector2.zero; flinchT = 0; flashT = 0; cooldownT = 0; alertT = -1; sidestepT = 0; hurtAnimT = 0; shockT = 0f; charred = false; plan = Plan.None;
+            knockVel = Vector2.zero; flinchT = 0; flashT = 0; cooldownT = 0; alertT = -1; sidestepT = 0; hurtAnimT = 0; shockT = 0f; charred = false; plan = Plan.None; WireReset();
             flashSr.enabled = false;
             sr.color = Color.white;
             shadow.enabled = true;
@@ -215,7 +215,7 @@ namespace DeadZone
             visual.localRotation = Quaternion.identity;
             visual.localScale = Vector3.one; shadow.transform.localScale = new Vector3(def.radius * 1.5f, def.radius * 0.7f, 1f);
             sr.transform.localScale = Vector3.one; if (bb) { bb.roll = 0f; bb.lay = 0f; }
-            visual.localPosition = new Vector3(0, feetY, 0);
+            visual.localPosition = visAt = new Vector3(0, feetY, 0); At = pos; thinkN = 0; fresh = true; sep = Vector2.zero; sees = false;
             var pool = Skins(def.id);
             skin = pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null; // semua zombie memakai skin v3 beranimasi penuh
             an = skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
@@ -291,6 +291,7 @@ namespace DeadZone
         public Cop lureCop; // sasaran paksa (zombie besar adegan polisi): diburu walau pemain dekat
         public bool scripted; // pemeran adegan polisi (PoliceLastStand): hanya memburu polisi & sulit dibunuh selama adegan
         public Vector2 Pos => transform.position;
+        public Vector2 At; // Pos yang disalin sekali per frame: untuk pemindai yang memeriksa semua zombie
         // berhenti memburu dan memakan jasad di titik at; bangkit lagi lewat Activate
         public void Eat(Vector2 at)
         {
@@ -299,16 +300,16 @@ namespace DeadZone
             state = S.Dormant; home = transform.position; wandering = false; wanderT = 60f; alertT = -1; checkT = 0.5f; sr.color = Color.white; exitDir = Vector2.zero; exitWait = 0f; rb.simulated = true; shadow.enabled = true; Feed(at);
         }
         // Serbuan ke pos militer: Raid = menerobos gerbang tengah sampai dekat tank, lalu memburu tentara di sana; Rush = menyelinap
-        // lewat celah kawat silet dan menabrak pagar listrik. Batal bila pemain sangat dekat atau terlalu lama.
+        // lewat celah kawat berduri dan menabrak pagar listrik, atau (rushGap >= 4) menabrak kawatnya dan tersangkut. Batal bila pemain sangat dekat atau terlalu lama.
         enum Plan { None, Raid, Rush }
         Plan plan; Vector2 raidAt; float planT; int rushGap;
         public bool Raiding => plan == Plan.Raid;
         public void Raid() { if (!CampModel.FenceOn) return; plan = Plan.Raid; raidAt = CampModel.RaidGoal; planT = 40f; lured = true; }
-        public void Rush() { if (!CampModel.FenceOn || def.id == "tank") return; plan = Plan.Rush; rushGap = Random.Range(0, 4); planT = 16f; }
+        public void Rush() { if (!CampModel.FenceOn || def.id == "tank") return; plan = Plan.Rush; rushGap = Random.value < 0.62f ? 4 + Random.Range(0, 60) : Random.Range(0, 4); planT = 16f; }
         public bool byAlly;                    // peluru terakhir dari tentara pos (Siege.Ally)
         public bool horde;                     // lahir dari serbuan pos militer: tidak menjatuhkan barang (serbuannya tidak ada habisnya)
         int stall; public bool Stalled => stall >= 4; // beberapa detik tidak maju (tersangkut bangkai mobil jauh di jalan tol)
-        public void Warp(Vector2 p) { rb.position = p; transform.position = p; lastPos = p; stall = 0; knockVel = Vector2.zero; } // dipindah diam-diam di luar layar (CampCrowd)
+        public void Warp(Vector2 p) { rb.position = p; transform.position = p; At = p; lastPos = p; stall = 0; knockVel = Vector2.zero; } // dipindah diam-diam di luar layar (CampCrowd)
         void PlanStep(Vector2 pos, Player pl, float dt)
         {
             if (plan == Plan.None) return; planT -= dt;
@@ -327,6 +328,7 @@ namespace DeadZone
         // -------------------------------------------------------------- loop
         void Update()
         {
+            At = transform.position;
             if (state == S.Dead || Game.I.State != GameState.Playing) return;
             float dt = Time.deltaTime;
             var pl = Player.I;
@@ -364,6 +366,7 @@ namespace DeadZone
                     if (t <= 0) { sr.color = Color.white; state = S.Chase; }
                     break;
                 case S.Chase:
+                    if (wire) { WireStep(dt); break; } // tersangkut di kawat berduri
                     if (hurtAnimT > 0) { Play("hurt", 22f, false); anim.speed = 1f; }
                     else
                     {
@@ -438,11 +441,13 @@ namespace DeadZone
                 pl.TakeDamage(new DamageInfo { amount = def.damage, from = rb.position, dir = d.normalized, knock = def.push });
         }
 
+        int thinkN; Vector2 sep; bool sees, fresh = true; // tetangga & garis pandang diperiksa tiap 2 langkah fisika (25x per detik)
         void FixedUpdate()
         {
             if (state == S.Dead) return;
             if (Game.I.State != GameState.Playing || PoliceStandoff.Scene && !lured) { rb.linearVelocity = Vector2.zero; return; } // adegan polisi: zombie lain menunggu
             float dt = Time.fixedDeltaTime;
+            if (wire) { if (state != S.Chase) WireFree(false); else { rb.linearVelocity = (wireAt - rb.position) * 7f + Random.insideUnitCircle * 0.5f; return; } }
             knockVel *= Mathf.Exp(-10f * dt);
             Vector2 desired = Vector2.zero;
             var pl = Player.I;
@@ -452,10 +457,10 @@ namespace DeadZone
             {
                 Vector2 pos = rb.position, pp = cop ? cop.Pos : plan == Plan.Raid ? raidAt : (Vector2)pl.transform.position;
                 float dist = Vector2.Distance(pos, pp);
-                Vector2 dir;
+                Vector2 dir; bool think = --thinkN <= 0; if (think) thinkN = fresh ? Random.Range(1, 3) : 2; fresh = false;
                 if (plan == Plan.Rush) dir = CampModel.RushDir(pos, rushGap);
                 else if (cop || going) dir = CampModel.GateDir(pos, pp, gaitSeed > 50f, Mathf.Repeat(gaitSeed, 50f) / 50f); // langsung (anti-macet di bawah menyamping melewati mobil); di pos militer lewat gerbang tengah
-                else if (dist < Balance.DirectChaseRange && !Physics2D.Linecast(pos, pp, Layers.MoveMask)) dir = (pp - pos).normalized;
+                else if (dist < Balance.DirectChaseRange && Sees(pos, pp, think)) dir = (pp - pos).normalized;
                 else
                 {
                     dir = Level.I.flow.Dir(pos);
@@ -463,14 +468,16 @@ namespace DeadZone
                 }
                 if (going && !cop && CampModel.FarRoad(pos)) { var fd = Level.I.flow.Dir(pos); if (fd.x < -0.2f) dir = fd; } // di jalan tol: ikuti jalur yang menghindari bangkai mobil & helikopter
                 // separation
-                Vector2 sep = Vector2.zero;
-                int n = Physics2D.OverlapCircle(pos, Balance.SeparationRadius, filter, neigh);
-                for (int i = 0, c = 0; i < n && c < 8; i++)
+                if (think)
                 {
-                    if (neigh[i].attachedRigidbody == rb) continue;
-                    Vector2 away = pos - (Vector2)neigh[i].transform.position;
-                    float m = away.magnitude;
-                    if (m > 0.001f) { sep += away / (m * m); c++; }
+                    sep = Vector2.zero; int n = Physics2D.OverlapCircle(pos, Balance.SeparationRadius, filter, neigh);
+                    for (int i = 0, c = 0; i < n && c < 8; i++)
+                    {
+                        if (neigh[i].attachedRigidbody == rb) continue;
+                        Vector2 away = pos - (Vector2)neigh[i].transform.position;
+                        float m = away.magnitude;
+                        if (m > 0.001f) { sep += away / (m * m); c++; }
+                    }
                 }
                 // anti-macet
                 stuckT -= dt;
@@ -491,6 +498,8 @@ namespace DeadZone
             else if (state == S.Dormant && pl && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 26f * 26f) desired = Wander(dt);
             rb.linearVelocity = desired + knockVel;
         }
+
+        bool Sees(Vector2 a, Vector2 b, bool look) { if (look) sees = !Physics2D.Linecast(a, b, Layers.MoveMask); return sees; }
 
         // Jalan terseok ke titik dekat yang bebas halangan, berhenti sebentar, lalu jalan lagi.
         Vector2 Wander(float dt)
@@ -573,6 +582,7 @@ namespace DeadZone
             deathStyle = fast ? (rs < 0.7f ? 1 : 0) : rs < 0.55f ? 0 : rs < 0.8f ? 2 : 1;
             slideV = deathStyle == 1 ? mv * 0.5f + sd * 0.5f : sd * (def.id == "tank" ? 0.8f : 2.2f); // terdorong peluru / terbawa laju lari
             deathAng = Random.Range(80f, 96f); deathHit = false; deathT = 0f;
+            draped = WireDie(); if (draped) { slideV = Vector2.zero; deathStyle = 1; }
             rb.linearVelocity = Vector2.zero;
             rb.simulated = false;
             flashSr.enabled = false;
@@ -675,7 +685,7 @@ namespace DeadZone
                 }
                 else
                 {
-                    if (!deathHit) { deathHit = true; FallImpact(side * deathAng); }
+                    if (!deathHit) { deathHit = true; if (draped) FX.I.BloodSplat(transform.position, true); else FallImpact(side * deathAng); }
                     float u = T - a2, e = Mathf.Exp(-u * 9f);
                     tilt = side * (deathAng + 6f * e * Mathf.Sin(u * 26f)); lay = 1f - 0.1f * e * Mathf.Abs(Mathf.Sin(u * 18f));
                     if (u > 0.4f) { tiltS = side * deathAng; Apply(tiltS, 1f, 1f); ToCorpse(); return; }
@@ -761,12 +771,13 @@ namespace DeadZone
             tiltS = state == S.Dead ? tilt : Mathf.LerpAngle(tiltS, tilt, 1f - Mathf.Exp(-16f * dt));
             Apply(tiltS, lay, sy);
             var off = state == S.Emerge && exitDir != Vector2.zero ? -exitDir * (exitIn * Mathf.SmoothStep(0f, 1f, t / ExitTime)) : Vector2.zero; // digambar dari balik pintu
-            visual.localPosition = new Vector3(off.x, feetY + bob + off.y, 0);
+            var va = new Vector3(off.x, feetY + bob + off.y, 0); if (va != visAt) visual.localPosition = visAt = va;
         }
 
         // condong/roboh diputar pada sumbu hadap gambar; di kamera 3D sumbu z tanah = sumbu tegak (dulu bikin "berputar")
         void Apply(float roll, float lay, float sy)
         {
+            if (!flat) { bb.roll = roll; bb.lay = lay; return; } // model 3D: gambar 2D-nya mati, tidak perlu diputar
             if (View.On) { visual.localRotation = Quaternion.identity; sr.transform.localRotation = Billboard.Pose(roll, lay); bb.roll = roll; bb.lay = lay; }
             else { visual.localRotation = Quaternion.Euler(0, 0, roll); bb.roll = 0f; bb.lay = 0f; }
             sr.transform.localScale = new Vector3(2f - sy, sy, 1f); // squash pada sumbu badan

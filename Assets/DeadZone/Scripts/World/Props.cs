@@ -224,8 +224,8 @@ namespace DeadZone
 
         bool EnemyNear(float dist)
         {
-            foreach (var e in Enemy.Alive)
-                if (e.Active && Near(e.transform.position, Bounds, dist)) return true;
+            var b = Bounds; foreach (var e in Enemy.Alive)
+                if (e.Active && Near(e.At, b, dist)) return true;
             return false;
         }
 

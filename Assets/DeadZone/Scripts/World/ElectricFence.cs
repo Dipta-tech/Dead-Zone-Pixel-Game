@@ -9,7 +9,7 @@ namespace DeadZone
 {
     // Pagar besi beraliran listrik di belakang karung pasir pos militer. Rendah (bahu orang dewasa) supaya tank, menara, dan
     // tentara tetap bisa menembak melewatinya; menyatu dengan gedung di utara & selatan, jadi satu-satunya jalan masuk zombie
-    // adalah gerbang tengah. Pagar ini tidak pernah jebol: yang roboh saat serbuan hanya karung pasir & kawat silet di depannya.
+    // adalah gerbang tengah. Pagar ini tidak pernah jebol: yang roboh saat serbuan hanya karung pasir & kawat berduri di depannya.
     public static partial class CampModel
     {
         internal const float FenceH = 1.22f, GateLo = 9.1f, GateHi = 14.9f;                                    // celah gerbang di v GateLo..GateHi
@@ -44,8 +44,8 @@ namespace DeadZone
             Vector2 Go(float gu, float gv) => (fenceO + new Vector2(gu, gv) - p).normalized;
             if (u > LineU - 0.2f && tu < LineU - 0.2f)
             {
-                if (u > LineU + 9.2f) return Go(LineU + 8.6f, lane);                                  // di jalan tol: kumpul di depan gerbang
-                if (u > LineU + 7.6f && Mathf.Abs(v - lane) > 0.7f) return Go(LineU + 8.6f, lane);      // menyusuri karung pasir depan sampai mulut gerbang
+                if (u > LineU + 10f) return Go(LineU + 9.4f, lane);                                  // di jalan tol: kumpul di depan gerbang
+                if (u > LineU + 8.2f && Mathf.Abs(v - lane) > 0.7f) return Go(LineU + 9.4f, lane);      // menyusuri kawat berduri sampai mulut gerbang
                 if (u > LineU + 3.1f && Mathf.Abs(v - 12f) < 5.6f) return Go(LineU + 2.8f, mouth);      // menyempit ke mulut gerbang, di sisi turret
                 if (Mathf.Abs(v - 12f) < 3.2f) return Go(LineU - 0.8f, mouth);                          // melewati pagar
                 return straight;                                                                       // terjebak di antara karung pasir & pagar: tersetrum
@@ -56,11 +56,16 @@ namespace DeadZone
         // penyerbu pagar: lewat celah kawat nomor k, lalu menabrak pagar listrik
         internal static Vector2 RushDir(Vector2 p, int k)
         {
-            float u = p.x - fenceO.x, gv = fenceO.y + RushGaps[k % RushGaps.Length]; bool through = u < LineU + 9.0f && Mathf.Abs(p.y - gv) < 0.5f || u < LineU + 7.4f;
-            return (new Vector2(fenceO.x + LineU + (through ? 0.3f : 8.7f), gv) - p).normalized;
+            if (k >= 4)
+            {   // kalap: menabrak gulungan kawat berduri ruas (k - 4) % 6 di titik acak, lalu tersangkut (RazorWire)
+                k -= 4; float wu = p.x - fenceO.x - LineU, wv = fenceO.y + Lines[k % Lines.Length].y + Mathf.Lerp(-1.4f, 1.4f, k / Lines.Length / 9f);
+                return (new Vector2(fenceO.x + LineU + (wu > 10f && Mathf.Abs(p.y - wv) > 1.2f ? 9.6f : wu < 6.6f ? 0.3f : 6f), wv) - p).normalized;
+            }
+            float u = p.x - fenceO.x, gv = fenceO.y + RushGaps[k % RushGaps.Length]; bool through = u < LineU + 9.7f && Mathf.Abs(p.y - gv) < 0.5f || u < LineU + 7f;
+            return (new Vector2(fenceO.x + LineU + (through ? 0.3f : 9.4f), gv) - p).normalized;
         }
         internal static bool FenceOn => fenceOn;
-        internal static bool FarRoad(Vector2 p) => fenceOn && p.x > fenceO.x + LineU + 9.5f; // masih di jalan tol, belum sampai karung pasir depan
+        internal static bool FarRoad(Vector2 p) => fenceOn && p.x > fenceO.x + LineU + 10.3f; // masih di jalan tol, belum sampai kawat berduri
 
         static void BuildFence(Transform root, Vector2 o)
         {
@@ -241,7 +246,7 @@ namespace DeadZone
                 var all = Enemy.Alive;
                 for (int i = all.Count - 1; i >= 0 && budget > 0; i--)
                 {
-                    if (i >= all.Count) continue; var e = all[i]; if (!e) continue; var p = e.Pos; float du = Mathf.Abs(p.x - ln); if (du > Reach + e.def.radius) continue;
+                    if (i >= all.Count) continue; var e = all[i]; if (!e) continue; var p = e.At; float du = Mathf.Abs(p.x - ln); if (du > Reach + e.def.radius) continue;
                     float v = p.y - o.y; int span = v < CampModel.FenceSpans[0].y + 0.15f ? 0 : v > CampModel.FenceSpans[1].x - 0.15f ? 1 : -1; if (span < 0 || v < 0f || v > 34f) continue;
                     if (Zap(e, new Vector2(ln, Mathf.Clamp(p.y, o.y + CampModel.FenceSpans[span].x, o.y + CampModel.FenceSpans[span].y)), true)) budget--;
                 }
@@ -267,7 +272,7 @@ namespace DeadZone
             if (victims.Count < 10) victims.Add(new Victim { e = e, t = e.IsDead ? 0.35f : 0.5f });
             if (sndT <= 0f) { sndT = 0.10f; AudioManager.I.Play("sfx_lamp_spark", 0.6f, 0.18f, p, big ? 0.75f : 1f); if (Random.value < 0.5f) AudioManager.I.Play("sfx_lamp_buzz", 0.4f, 0.15f, p, 1.25f); }
             if (!chain || Random.value > 0.4f) return true;
-            Enemy near = null; float bd = 1.9f * 1.9f; foreach (var q in Enemy.Alive) { if (!q || q == e || q.IsDead) continue; float d = (q.Pos - p).sqrMagnitude; if (d < bd) { bd = d; near = q; } }
+            Enemy near = null; float bd = 1.9f * 1.9f; foreach (var q in Enemy.Alive) { if (!q || q == e || q.IsDead) continue; float d = (q.At - p).sqrMagnitude; if (d < bd) { bd = d; near = q; } }
             if (near) Zap(near, p, false); // arus meloncat ke sebelahnya
             return true;
         }

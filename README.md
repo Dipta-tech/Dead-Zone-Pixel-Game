@@ -12,7 +12,7 @@ Dibuat sebagai proyek mata kuliah pengembangan gim. Desain lengkapnya ada di dok
 - Kartu akses merah/biru, pintu terkunci, ambush (gerbang tetap bisa dibuka), extraction.
 - 7 senjata (pistol, shotgun, rifle, SMG, sniper, M60, SCAR-L), granat, dan barel peledak berantai.
 - Zombie **Walker**, **Runner**, **Tank** (pathfinding flow field) dan **Mutant Boss** 3 fase dengan aba-aba serangan di lantai.
-- **Pos militer Commander**: pagar besi beraliran listrik, 4 penembak M60, 3 menara senapan mesin, dan 2 tank menahan serbuan zombie tanpa henti yang hanya bisa masuk lewat gerbang tengah; garis depan bisa terdesak mundur sampai ke tank lalu menyerang balik. Saat Commander direkrut, alarm kebakaran berdering dan hitung mundur 40 detik "PERTAHANKAN CAMP" berjalan sampai dua helikopter serbu datang membantai zombie di luar camp dengan rudal.
+- **Pos militer Commander**: pagar besi beraliran listrik, 4 penembak M60, 3 menara senapan mesin, dan 2 tank menahan serbuan zombie tanpa henti yang hanya bisa masuk lewat gerbang tengah; gulungan kawat berduri besar di garis terluar menjerat zombie yang menabraknya; garis depan bisa terdesak mundur sampai ke tank lalu menyerang balik. Saat Commander direkrut, alarm kebakaran berdering dan hitung mundur 40 detik "PERTAHANKAN CAMP" berjalan sampai dua helikopter serbu datang membantai zombie di luar camp dengan rudal.
 - **Armory** antar-misi (senjata, amunisi, granat, 6 upgrade), credit dari kill dan peti, simpan otomatis (Continue), Retry.
 - Pixel art 28 warna, pencahayaan URP 2D, 56 efek suara, musik adaptif. Semua aset dibuat lewat skrip di `Tools/`.
 

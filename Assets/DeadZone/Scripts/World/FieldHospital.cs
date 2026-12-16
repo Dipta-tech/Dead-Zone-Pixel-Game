@@ -165,7 +165,7 @@ namespace DeadZone
         {
             if (Game.I == null || !rig) return; float dt = Time.deltaTime; t += dt; Vector2 p = transform.position, vel = Vector2.zero; var s = stops[cur]; rig.talking = false;
             var look = new Vector2(s.face, -0.35f); bool play = Game.I.State == GameState.Playing;
-            if (play) { scanT -= dt; hideT -= dt; if (scanT <= 0f) { scanT = 0.25f; foreach (var e in Enemy.Alive) if (e && e.Active && ((Vector2)e.transform.position - p).sqrMagnitude < 5.5f * 5.5f) { hideT = 1.4f; break; } } }
+            if (play) { scanT -= dt; hideT -= dt; if (scanT <= 0f) { scanT = 0.25f; foreach (var e in Enemy.Alive) if (e && e.Active && (e.At - p).sqrMagnitude < 5.5f * 5.5f) { hideT = 1.4f; break; } } }
             if (hideT > 0f) { rig.motion.kneel = true; Do(SoldierPose.Gesture.Cold, null, null); rig.talking = Mathf.Repeat(t, 1.6f) < 0.9f; look = new Vector2(Mathf.Sin(t * 2.3f) > 0f ? 1f : -1f, -0.4f); Pose(dt, vel, look); return; }
             Vector2 to = s.at - p; float len = to.magnitude;
             if (len > 0.05f)

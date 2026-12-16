@@ -543,7 +543,7 @@ namespace DeadZone
             // NONSTOP: serbuan tidak habis selama pemain masih di jalan tol. Tiap ~22 detik gelombang besar mendobrak masuk
             // (raungan tank, layar bergetar, puluhan zombie sekaligus) dan batas zombie hidup makin naik sampai maksimum.
             // KIAMAT: selain dari pintu bangunan, tiap gelombang gerombolan besar membanjir dari ujung timur jalan tol, dan
-            // karung pasir + kawat silet luar dijebol satu per satu (CampModel.Breach). Pagar listrik di belakangnya tidak pernah jebol, jadi
+            // karung pasir + kawat berduri luar dijebol satu per satu (CampModel.Breach). Pagar listrik di belakangnya tidak pernah jebol, jadi
             // gerombolan selalu menerobos lewat gerbang tengah, sebagian langsung ke arah tank (Enemy.Raid).
             int burst = Balance.TollRushBurst, n = 0; float t0 = Time.time, nextWave = t0 + Balance.TollRushWaveEvery, nextBreach = t0 + 1.3f; int broke = 0;
             StartCoroutine(Later(8f, RoadHorde(Balance.TollRushHorde, 60f, 88f, 20f))); // banjir susulan dari ujung timur

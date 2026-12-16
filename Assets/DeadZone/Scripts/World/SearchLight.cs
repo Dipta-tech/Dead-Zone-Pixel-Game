@@ -42,7 +42,7 @@ namespace DeadZone
             Enemy best = null; float bs = 0f; Vector2 p = Base;
             foreach (var e in Enemy.Alive)
             {
-                if (!e) continue; Vector2 d = (Vector2)e.transform.position - p; float len = d.magnitude; if (len > Reach || len < 3f || d.x < -4f) continue;
+                if (!e) continue; Vector2 d = e.At - p; float len = d.magnitude; if (len > Reach || len < 3f || d.x < -4f) continue;
                 float s = (e.Active ? 1f : 0.35f) * (1.4f - len / Reach) * Random.Range(0.3f, 1f); if (e == prey) s *= 0.3f; // yang sudah menyerbu & dekat didahulukan, tapi acak
                 if (s <= bs || Taken(e, this) || Physics2D.Linecast(p, e.transform.position, Layers.WallMask)) continue;
                 best = e; bs = s;
@@ -160,7 +160,7 @@ namespace DeadZone
         static Enemy Nearest(Vector2 p, float range, Enemy keep)
         {
             Enemy best = null; float bd = range * range;
-            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = ((Vector2)e.transform.position - p).sqrMagnitude; if (d > range * range) continue; if (e == keep) d *= 0.45f; if (d >= bd || Physics2D.Linecast(p, e.transform.position, Layers.WallMask)) continue; best = e; bd = d; }
+            foreach (var e in Enemy.Alive) { if (!e || !e.Active) continue; float d = (e.At - p).sqrMagnitude; if (d > range * range) continue; if (e == keep) d *= 0.45f; if (d >= bd || Physics2D.Linecast(p, e.transform.position, Layers.WallMask)) continue; best = e; bd = d; }
             return best;
         }
         void Shoot(Vector2 p, float range, bool armed)

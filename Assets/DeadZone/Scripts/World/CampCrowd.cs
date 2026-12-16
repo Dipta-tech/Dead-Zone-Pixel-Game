@@ -256,7 +256,7 @@ namespace DeadZone
 
             // panik: zombie aktif dekat -> bangkit, buang makanan, lari menjauh. Yang di dalam tenda bersembunyi diam.
             Enemy near = null; float nd = 7f * 7f;
-            foreach (var e in Enemy.Alive) { if (!e.Active) continue; float d = ((Vector2)e.transform.position - Pos).sqrMagnitude; if (d < nd) { nd = d; near = e; } }
+            Vector2 me = Pos; foreach (var e in Enemy.Alive) { if (!e.Active) continue; float d = (e.At - me).sqrMagnitude; if (d < nd) { nd = d; near = e; } }
             if (inside > 0f) { if (near) { if (inside >= 1f) phaseT = Mathf.Max(phaseT, 3f); else if (step == 1) step = 5; } near = null; panicT = 0f; }
             if (near) panicT = 1.5f;
             if (panicT > 0f)

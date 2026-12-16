@@ -123,8 +123,8 @@ namespace DeadZone
         static readonly Color White = new Color(1, 1, 1, 1), Olive = G(104, 114, 78), OliveD = G(70, 78, 54), Steel = G(74, 78, 84, 0.2f), Dark = G(34, 36, 38, 0.5f), Black = G(14, 14, 15),
             Rubber = G(26, 26, 28), Orange = G(226, 112, 30), Yellow = G(232, 186, 48), Skin = G(206, 150, 112), Uniform = G(84, 92, 66), Helmet = G(62, 68, 52, 0.5f);
 
-        static Mesh body, rotor, tail, gun, chin, disc, beam, rocket;
-        internal static void ResetStatics() { body = rotor = tail = gun = chin = disc = beam = rocket = null; ResetGunship(); }
+        static Mesh body, rotor, tail, gun, chin, rocket;
+        internal static void ResetStatics() { body = rotor = tail = gun = chin = rocket = null; discs.Clear(); ResetGunship(); }
 
         public const float MastH = 2.86f, RotorR = 4.3f;
         public static readonly Vector3 RotorPos = P(0.05f, 0, MastH), TailPos = P(-5.12f, -0.16f, 2.62f), ChinPos = P(1.72f, 0, 0.42f), NosePos = P(2.15f, 0, 0.6f);
@@ -251,43 +251,26 @@ namespace DeadZone
             return rocket = b.Build("HeliRocket");
         }
 
-        // piringan kabur bilah: 4 sapuan transparan di belakang tiap bilah
-        public static Mesh Disc()
+        // piringan kabur bilah: sapuan transparan di belakang tiap bilah, tepinya memudar halus; tip = warna ujung bilah
+        public static Mesh Disc(Color tip)
         {
-            if (disc) return disc;
-            disc = new Mesh { name = "HeliDisc" };
-            const int N = 120; float[] r = { 0.5f, 2.0f, RotorR - 0.3f, RotorR };
-            float[] k = { 0.25f, 0.8f, 1f, 0.5f };
+            string key = "HeliDisc" + ColorUtility.ToHtmlStringRGB(tip); if (discs.TryGetValue(key, out var disc) && disc) return disc;
+            disc = new Mesh { name = key };
+            const int N = 160; float[] r = { 0.35f, 0.9f, 2.0f, 3.2f, RotorR - 0.5f, RotorR - 0.22f, RotorR, RotorR + 0.12f };
+            float[] k = { 0f, 0.45f, 0.8f, 0.9f, 0.85f, 0.8f, 0.45f, 0f }; int M = r.Length;
             var v = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>(); var uv = new List<Vector2>();
             for (int i = 0; i <= N; i++)
-                for (int j = 0; j < 4; j++)
+                for (int j = 0; j < M; j++)
                 {
                     float a = i * Mathf.PI * 2f / N, ph = Mathf.Repeat(i * 4f / N, 1f); // ph 1 -> tepat di belakang bilah berikutnya
-                    float al = (0.03f + 0.26f * Mathf.Pow(ph, 3f)) * k[j];
+                    float al = (0.025f + 0.22f * Mathf.Pow(ph, 2.6f) * Mathf.SmoothStep(0f, 1f, (1f - ph) * 14f)) * k[j];
                     v.Add(new Vector3(Mathf.Cos(a) * r[j], Mathf.Sin(a) * r[j], -0.1f - 0.03f * r[j])); uv.Add(new Vector2(0.5f, 0.5f));
-                    c.Add(j >= 2 ? new Color(0.42f, 0.38f, 0.22f, al * 0.8f) : new Color(0.16f, 0.18f, 0.21f, al));
-                    if (i > 0 && j > 0) { int q = i * 4 + j; t.Add(q); t.Add(q - 1); t.Add(q - 5); t.Add(q); t.Add(q - 5); t.Add(q - 4); }
+                    var q = Color.Lerp(new Color(0.16f, 0.18f, 0.21f), tip, j < 5 ? 0f : 0.8f); q.a = al; c.Add(q);
+                    if (i > 0 && j > 0) { int p = i * M + j; t.Add(p); t.Add(p - 1); t.Add(p - M - 1); t.Add(p); t.Add(p - M - 1); t.Add(p - M); }
                 }
             disc.SetVertices(v); disc.SetColors(c); disc.SetUVs(0, uv); disc.SetTriangles(t, 0); disc.RecalculateBounds();
-            return disc;
+            return discs[key] = disc;
         }
-
-        // kerucut sorot lampu cari: pangkal di z = 0, melebar jadi radius 1 di z = 1
-        public static Mesh Beam()
-        {
-            if (beam) return beam;
-            beam = new Mesh { name = "HeliBeam" };
-            const int N = 28; var v = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>(); var uv = new List<Vector2>();
-            for (int i = 0; i <= N; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    float a = i * Mathf.PI * 2f / N, z = j * 0.5f, r = Mathf.Lerp(0.07f, 1f, z);
-                    v.Add(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, z)); uv.Add(new Vector2(0.5f, 0.5f));
-                    c.Add(new Color(0.8f, 0.9f, 1f, j == 0 ? 0.16f : j == 1 ? 0.05f : 0f));
-                    if (i > 0 && j > 0) { int q = i * 3 + j; t.Add(q); t.Add(q - 1); t.Add(q - 4); t.Add(q); t.Add(q - 4); t.Add(q - 3); }
-                }
-            beam.SetVertices(v); beam.SetColors(c); beam.SetUVs(0, uv); beam.SetTriangles(t, 0); beam.RecalculateBounds();
-            return beam;
-        }
+        static readonly Dictionary<string, Mesh> discs = new Dictionary<string, Mesh>();
     }
 }
