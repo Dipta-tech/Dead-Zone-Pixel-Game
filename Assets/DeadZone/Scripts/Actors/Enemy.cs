@@ -11,8 +11,6 @@ namespace DeadZone
 
         public static readonly List<Enemy> Alive = new List<Enemy>();
         static readonly Dictionary<string, Stack<Enemy>> pools = new Dictionary<string, Stack<Enemy>>();
-        static readonly List<Collider2D> neigh = new List<Collider2D>();
-        static ContactFilter2D filter;
         static Transform root;
 
         public EnemyDef def;
@@ -35,7 +33,7 @@ namespace DeadZone
         // Skin v3 (Tools/art/import_v3.ps1): pose tunggal PPU 48 yang dianimasikan secara prosedural
         // (ayunan langkah, condong saat ancang-ancang/menerjang, roboh saat mati). null = sprite v2 beranimasi.
         Sprite skin;
-        Billboard bb; DepthSort sorter; Vector3 visAt;
+        Billboard bb; DepthSort sorter; Vector3 visAt; bool away; // away = jauh di luar layar: gambarnya tidak disetel sampai mendekat lagi
         // sedang memakan mayat (tidur/belum melihat pemain): membungkuk mengunyah; bangun bila melihat/mendengar pemain
         bool feeding; Vector2 feedAt; float feedT;
         public void Feed(Vector2 at)
@@ -57,7 +55,7 @@ namespace DeadZone
         Vector2 home, wanderTo;
         float wanderT;
         bool wandering;
-        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); neigh.Clear(); skins.Clear(); animOf.Clear(); animCache.Clear(); root = null; filter = default; }
+        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); cellTime = -1f; skins.Clear(); animOf.Clear(); animCache.Clear(); root = null; }
 
         // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 12 piksel dari dasar.
         static Sprite[] AnimStrip(string n, float ppu)
@@ -135,7 +133,6 @@ namespace DeadZone
             Alive.Clear();
             pools.Clear();
             root = parent;
-            filter = new ContactFilter2D { useLayerMask = true, layerMask = 1 << Layers.Enemy, useTriggers = false };
         }
 
         // exit != 0: keluar dari pintu ke arah `exit` setelah `wait` detik, digambar mulai dari `inset` unit di dalam bangunan (SpawnDoors)
@@ -181,6 +178,9 @@ namespace DeadZone
             hb.transform.SetParent(go.transform, false);
             e.hurtbox = hb.AddComponent<BoxCollider2D>();
             e.hurtbox.isTrigger = true;
+            // kotak sasaran tembak hanya dibaca raycast peluru / ledakan. Tanpa ini ratusan kotak yang bertumpuk menghasilkan belasan ribu
+            // laporan sentuhan per frame yang tidak dipakai siapa pun
+            e.hurtbox.excludeLayers = ~0; e.hurtbox.callbackLayers = e.col.callbackLayers = 0; e.hurtbox.contactCaptureLayers = e.col.contactCaptureLayers = 0;
             e.hurtbox.size = new Vector2(def.radius * 2f + 0.15f, def.height * 0.85f);
             e.hurtbox.offset = new Vector2(0, feet + def.height * 0.47f);
             (e.bb = go.AddComponent<Billboard>()).target = e.sr.transform;
@@ -449,13 +449,13 @@ namespace DeadZone
             float dt = Time.fixedDeltaTime;
             if (wire) { if (state != S.Chase) WireFree(false); else { rb.linearVelocity = (wireAt - rb.position) * 7f + Random.insideUnitCircle * 0.5f; return; } }
             knockVel *= Mathf.Exp(-10f * dt);
-            Vector2 desired = Vector2.zero;
+            Vector2 desired = Vector2.zero, pos = rb.position;
             var pl = Player.I;
-            PlanStep(rb.position, pl, dt); bool going = plan != Plan.None;
-            var cop = state == S.Chase && pl ? CopTarget(rb.position, pl) : null;
+            PlanStep(pos, pl, dt); bool going = plan != Plan.None;
+            var cop = state == S.Chase && pl ? CopTarget(pos, pl) : null;
             if (state == S.Chase && pl && (cop || going || !pl.Dead) && flinchT <= 0)
             {
-                Vector2 pos = rb.position, pp = cop ? cop.Pos : plan == Plan.Raid ? raidAt : (Vector2)pl.transform.position;
+                Vector2 pp = cop ? cop.Pos : plan == Plan.Raid ? raidAt : (Vector2)pl.transform.position;
                 float dist = Vector2.Distance(pos, pp);
                 Vector2 dir; bool think = --thinkN <= 0; if (think) thinkN = fresh ? Random.Range(1, 3) : 2; fresh = false;
                 if (plan == Plan.Rush) dir = CampModel.RushDir(pos, rushGap);
@@ -468,17 +468,7 @@ namespace DeadZone
                 }
                 if (going && !cop && CampModel.FarRoad(pos)) { var fd = Level.I.flow.Dir(pos); if (fd.x < -0.2f) dir = fd; } // di jalan tol: ikuti jalur yang menghindari bangkai mobil & helikopter
                 // separation
-                if (think)
-                {
-                    sep = Vector2.zero; int n = Physics2D.OverlapCircle(pos, Balance.SeparationRadius, filter, neigh);
-                    for (int i = 0, c = 0; i < n && c < 8; i++)
-                    {
-                        if (neigh[i].attachedRigidbody == rb) continue;
-                        Vector2 away = pos - (Vector2)neigh[i].transform.position;
-                        float m = away.magnitude;
-                        if (m > 0.001f) { sep += away / (m * m); c++; }
-                    }
-                }
+                if (think) sep = Crowd(pos);
                 // anti-macet
                 stuckT -= dt;
                 if (stuckT <= 0)
@@ -495,8 +485,38 @@ namespace DeadZone
                 desired = (dir + sep * 0.25f * Balance.SeparationWeight).normalized * speed;
             }
             else if (state == S.Emerge && exitDir != Vector2.zero && exitWait <= 0f) desired = exitDir * Mathf.Min(speed, 1.5f);
-            else if (state == S.Dormant && pl && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 26f * 26f) desired = Wander(dt);
+            else if (state == S.Dormant && pl && ((Vector2)pl.transform.position - pos).sqrMagnitude < 26f * 26f) desired = Wander(dt);
             rb.linearVelocity = desired + knockVel;
+        }
+
+        // Tetangga dicari lewat petak 1,6 unit yang diisi sekali per langkah fisika, bukan satu pencarian fisika per zombie.
+        const int Cells = 2048; const float CellSize = 1.6f; static readonly int[] cellHead = new int[Cells]; static int[] cellNext = new int[256]; static Vector2[] cellPos = new Vector2[256]; static float[] cellR = new float[256];
+        static float cellTime = -1f; static int cellN;
+        static int CellOf(int x, int y) => (x * 73856093 ^ y * 19349663) & (Cells - 1);
+        static void FillCells()
+        {
+            cellTime = Time.fixedTime; cellN = 0; System.Array.Clear(cellHead, 0, Cells); // 0 = kosong, isi = nomor + 1
+            if (cellNext.Length < Alive.Count + 1) { int c = Alive.Count * 2; cellNext = new int[c]; cellPos = new Vector2[c]; cellR = new float[c]; }
+            foreach (var e in Alive)
+            {
+                if (!e || e.wire || !e.rb.simulated) continue; var p = e.rb.position; int k = CellOf(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.y / CellSize));
+                cellPos[cellN] = p; cellR[cellN] = e.def.radius + Balance.SeparationRadius; cellNext[cellN] = cellHead[k]; cellHead[k] = ++cellN;
+            }
+        }
+        // dorongan menjauh dari tetangga; di kerumunan padat dihitung setara 8 tetangga
+        static Vector2 Crowd(Vector2 pos)
+        {
+            if (cellTime != Time.fixedTime) FillCells();
+            Vector2 s = Vector2.zero; int c = 0, cx = Mathf.FloorToInt(pos.x / CellSize), cy = Mathf.FloorToInt(pos.y / CellSize);
+            for (int y = cy - 1; y <= cy + 1; y++)
+                for (int x = cx - 1; x <= cx + 1; x++)
+                    for (int i = cellHead[CellOf(x, y)]; i != 0; i = cellNext[i - 1])
+                    {
+                        float dx = pos.x - cellPos[i - 1].x, dy = pos.y - cellPos[i - 1].y, m = dx * dx + dy * dy, r = cellR[i - 1];
+                        if (m > r * r || m < 1e-6f) continue; s.x += dx / m; s.y += dy / m; c++; // m < 1e-6: diri sendiri
+                    }
+            var b = Boss.I; if (b && !b.IsDead) { Vector2 d = pos - (Vector2)b.transform.position; float m = d.sqrMagnitude, r = Balance.BossRadius + Balance.SeparationRadius; if (m < r * r && m > 1e-6f) { s += d / m; c++; } }
+            return c > 8 ? s * (8f / c) : s;
         }
 
         bool Sees(Vector2 a, Vector2 b, bool look) { if (look) sees = !Physics2D.Linecast(a, b, Layers.MoveMask); return sees; }
@@ -639,10 +659,26 @@ namespace DeadZone
 
         void LateUpdate() { LateUpdate2D(); if (gameObject.activeSelf) Drive3D(Time.deltaTime); }
 
+        void Show(Sprite s) { if (!ReferenceEquals(sr.sprite, s)) sr.sprite = s; }
+
+        // Di luar layar: hanya irama langkah yang diteruskan, jadi saat masuk layar gerakannya sudah berjalan seperti biasa.
+        // Roboh, kejang, makan mayat, dan keluar dari pintu selalu dihitung penuh.
+        bool Far()
+        {
+            bool far = flat && View.On && shockT <= 0f && (state == S.Chase || state == S.Dormant && !feeding) && CameraRig.OffScreen(At);
+            if (far != away) { away = far; bb.enabled = sorter.enabled = !far; }
+            if (!far) return false;
+            float spd = rb.linearVelocity.magnitude; bool moving = spd > 0.12f;
+            float freq = def.id == "runner" ? 14f : def.id == "crawler" ? 12.5f : def.id == "tank" ? 5.5f : 7.5f;
+            animPh += Time.deltaTime * (moving ? freq * Mathf.Clamp(spd / Mathf.Max(0.1f, def.speed), an != null ? 0.36f : 0.5f, 1.5f) : an != null ? 2.4f : 1.7f);
+            return true;
+        }
+
         // Animasi prosedural untuk skin pose tunggal: titik putar di telapak kaki.
         void LateUpdate2D()
         {
             if (!skin) return;
+            if (Far()) return;
             float dt = Time.deltaTime;
             float face = sr.flipX ? -1f : 1f;
             float tilt = 0f, sy = 1f, bob = 0f, lay = 0f;
@@ -655,7 +691,7 @@ namespace DeadZone
                 if (corpsed) return;
                 deathT += dt;
                 float q = Mathf.Clamp01(deathT / 0.3f);
-                if (an != null) sr.sprite = an.attack[q < 0.5f ? 7 : 1];
+                if (an != null) Show(an.attack[q < 0.5f ? 7 : 1]);
                 sr.transform.localScale = new Vector3(1f + q * 0.06f, 1f - q * 0.35f, 1f);
                 visual.localRotation = Quaternion.identity; tiltS = 0f;
                 if (View.On) { sr.transform.localRotation = Billboard.Pose(0f, q); bb.roll = 0f; bb.lay = q; }
@@ -671,7 +707,7 @@ namespace DeadZone
                 Slide(dt);
                 float T = deathT / (tank ? 1.35f : 1f), side = deathStyle == 1 ? -face : face, jolt = deathStyle == 1 ? -0.5f : 1f;
                 float a0 = 0.09f, a1 = deathStyle == 2 ? 0.44f : 0.22f, a2 = a1 + (deathStyle == 2 ? 0.3f : 0.34f);
-                if (T >= a0 && an != null) sr.sprite = skin; // pose lemas
+                if (T >= a0 && an != null) Show(skin); // pose lemas
                 if (T < a0) { float q = T / a0; tilt = face * 10f * jolt * Mathf.Sin(q * 1.571f); sy = 1f + 0.05f * q; }
                 else if (T < a1)
                 {
@@ -703,17 +739,17 @@ namespace DeadZone
                     if (state == S.WindUp)
                     {
                         float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.windup));
-                        sr.sprite = an.attack[Mathf.Min(3, (int)(k * 4f))]; tilt = face * 5f * k;
+                        Show(an.attack[Mathf.Min(3, (int)(k * 4f))]); tilt = face * 5f * k;
                     }
                     else if (state == S.Strike || state == S.Recover)
                     {
                         float k = 1f - Mathf.Clamp01(t / Mathf.Max(0.01f, def.recover));
-                        sr.sprite = an.attack[4 + Mathf.Min(3, (int)(k * 4f))]; tilt = -face * 8f * (1f - k);
+                        Show(an.attack[4 + Mathf.Min(3, (int)(k * 4f))]); tilt = -face * 8f * (1f - k);
                     }
                     else if (state == S.Dormant && feeding)
                     {
                         // mengunyah: frame ancang-ancang (badan membungkuk) bolak-balik, kepala menyentak, badan jongkok
-                        int k = (int)(Time.time * 4.5f + gaitSeed) % 4; sr.sprite = an.attack[k == 3 ? 2 : k + 1];
+                        int k = (int)(Time.time * 4.5f + gaitSeed) % 4; Show(an.attack[k == 3 ? 2 : k + 1]);
                         tilt = -face * (crawler ? 4f : 20f) + Mathf.Sin(Time.time * 9f + gaitSeed) * 2.5f;
                         sy = (crawler ? 0.95f : 0.84f) + 0.03f * Mathf.Sin(Time.time * 9f + gaitSeed);
                         feedT -= dt;
@@ -731,7 +767,7 @@ namespace DeadZone
                     else
                     {
                         var cyc = moving ? an.walk : an.idle;
-                        sr.sprite = cyc[(int)(animPh / (2f * Mathf.PI) * cyc.Length) % cyc.Length];
+                        Show(cyc[(int)(animPh / (2f * Mathf.PI) * cyc.Length) % cyc.Length]);
                         if (moving && state == S.Chase)
                         {
                             // condong sebanding laju + hentakan tiap langkah (2 langkah per siklus) + terhuyung acak khas zombie
@@ -762,7 +798,7 @@ namespace DeadZone
                 shockT -= dt; float q = Mathf.Clamp01(shockT / 0.25f); bool on = (int)(Time.time * 26f + gaitSeed) % 2 == 0;
                 if (state != S.Dead)
                 {
-                    if (an != null) sr.sprite = an.attack[on ? 2 : 1]; tiltS += (Random.value - 0.5f) * 16f * q; tilt = face * -7f * q; sy = 1f + (on ? 0.045f : -0.02f) * q; bob += Random.value * 0.035f * q;
+                    if (an != null) Show(an.attack[on ? 2 : 1]); tiltS += (Random.value - 0.5f) * 16f * q; tilt = face * -7f * q; sy = 1f + (on ? 0.045f : -0.02f) * q; bob += Random.value * 0.035f * q;
                     sr.color = shockT <= 0f ? Color.white : Color.Lerp(Color.white, on ? new Color(0.55f, 0.78f, 1f) : new Color(0.30f, 0.34f, 0.42f), 0.8f * q);
                 }
             }

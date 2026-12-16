@@ -413,6 +413,7 @@ namespace DeadZone
             l.color = Color.white;
             l.intensity = 1f;
             go.SetActive(true); // aktifkan setelah tipe diganti agar tidak ada global light ganda
+            FarCull.Add(l);
             return l;
         }
     }

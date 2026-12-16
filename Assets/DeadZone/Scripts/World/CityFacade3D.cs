@@ -141,6 +141,23 @@ namespace DeadZone
         static void FacadeMesh(Transform parent, HMB b)
         {
             if (b.v.Count == 0) return;
+            // dipotong per ruas jalan: yang di luar layar tidak ikut digambar. Semua ruas tetap di titik asal yang sama (corak noda di shader memakainya)
+            const float Span = 14f; var parts = new SortedDictionary<int, HMB>(); var map = new Dictionary<(int, int), int>();
+            for (int i = 0; i < b.t.Count; i += 3)
+            {
+                int k = Mathf.FloorToInt((b.v[b.t[i]].x + b.v[b.t[i + 1]].x + b.v[b.t[i + 2]].x) / 3f / Span);
+                if (!parts.TryGetValue(k, out var q)) parts[k] = q = new HMB();
+                for (int j = 0; j < 3; j++)
+                {
+                    int o = b.t[i + j]; if (!map.TryGetValue((k, o), out int at)) { map[(k, o)] = at = q.v.Count; q.v.Add(b.v[o]); q.n.Add(b.n[o]); q.c.Add(b.c[o]); q.uv.Add(b.uv[o]); }
+                    q.t.Add(at);
+                }
+            }
+            foreach (var q in parts.Values) FacadePart(parent, q);
+        }
+
+        static void FacadePart(Transform parent, HMB b)
+        {
             var me = StreetModel.Build(b, "Facade3D");
             var bd = me.bounds; bd.Expand(1f); me.bounds = bd;
             var go = new GameObject("Facade3D"); go.transform.SetParent(parent, false);

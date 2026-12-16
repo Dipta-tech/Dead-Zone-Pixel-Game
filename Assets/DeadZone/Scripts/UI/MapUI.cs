@@ -11,11 +11,11 @@ namespace DeadZone
     {
         class View
         {
-            public RectTransform root, gates, items, routeLo, routeHi, route, labels, foes, marks;
+            public RectTransform root, gates, items, routeLo, routeHi, route, labels, foes, marks; public MapDots swarm;
             public RawImage img, fog;
             public Vector2 size;
             public Image player, cone, pulse, boss, target, ring, heli;
-            public readonly List<Image> gateBars = new List<Image>(), gateGlow = new List<Image>(), gateLock = new List<Image>(), lineLo = new List<Image>(), lineHi = new List<Image>(), land = new List<Image>(), itemPool = new List<Image>(), dots = new List<Image>(), enemies = new List<Image>(), survivors = new List<Image>();
+            public readonly List<Image> gateBars = new List<Image>(), gateGlow = new List<Image>(), gateLock = new List<Image>(), lineLo = new List<Image>(), lineHi = new List<Image>(), land = new List<Image>(), itemPool = new List<Image>(), dots = new List<Image>(), survivors = new List<Image>();
             public float dot;
         }
         class Label { public Room room; public PixelText title, sub; public string name, detail; }
@@ -186,7 +186,7 @@ namespace DeadZone
             v.route = UIKit.Stretch(v.root, "Route");
             v.gates = UIKit.Stretch(v.root, "Gates");
             v.labels = UIKit.Stretch(v.root, "Labels");
-            v.foes = UIKit.Stretch(v.root, "Foes");
+            v.foes = UIKit.Stretch(v.root, "Foes"); v.swarm = UIKit.Stretch(v.foes, "Swarm").gameObject.AddComponent<MapDots>(); v.swarm.Bind(MapArt.Icon("dot"));
             v.marks = UIKit.Stretch(v.root, "Marks");
             v.cone = Marker(v.marks, new Color(0.5f, 0.95f, 1f, 0.35f), dot * 9f, MapArt.Cone);
             v.heli = Marker(v.marks, Pad, dot * 2.8f, MapArt.Icon("heli"));
@@ -388,7 +388,7 @@ namespace DeadZone
         {
             var q = new Vector2((p.x - world.x) / world.width * v.size.x, (p.y - world.y) / world.height * v.size.y);
             bool inside = q.x >= -2f && q.y >= -2f && q.x <= v.size.x + 2f && q.y <= v.size.y + 2f;
-            if (!inside && pad < 0f) { Hide(m); return false; }
+            if (!inside && pad < 0f) { if (pad > -2f) Hide(m); return false; } // -2: ikon pinjaman, langsung dipakai penanda berikutnya (sisanya disembunyikan HideFrom)
             if (pad >= 0f) { q.x = Mathf.Clamp(q.x, pad, v.size.x - pad); q.y = Mathf.Clamp(q.y, pad, v.size.y - pad); }
             if (!m.gameObject.activeSelf) m.gameObject.SetActive(true);
             m.rectTransform.anchoredPosition = q;
@@ -453,7 +453,7 @@ namespace DeadZone
         {
             if (!Seen(p)) return;
             var im = Pooled(v.itemPool, n, v.items, s, MapArt.Icon(icon));
-            if (!Place(v, im, world, p)) return;
+            if (!Place(v, im, world, p, -2f)) return;
             im.sprite = MapArt.Icon(icon); im.color = c; n++;
         }
 
@@ -491,7 +491,7 @@ namespace DeadZone
             int n = 0; float s = v.dot * (big ? 2.1f : 2.6f);
             foreach (var q in marks)
             {
-                if (!Seen(q.at)) continue; var im = Pooled(v.land, n, v.gates, s, MapArt.Icon(q.icon)); if (!Place(v, im, world, q.at)) continue;
+                if (!Seen(q.at)) continue; var im = Pooled(v.land, n, v.gates, s, MapArt.Icon(q.icon)); if (!Place(v, im, world, q.at, -2f)) continue;
                 im.sprite = MapArt.Icon(q.icon); im.color = q.icon == "medic" ? Medis : Army; n++;
             }
             HideFrom(v.land, n);
@@ -504,14 +504,12 @@ namespace DeadZone
             foreach (var e in Enemy.Alive)
             {
                 if (!e || !e.Active) continue;
-                var im = Pooled(v.enemies, n, v.foes, v.dot, MapArt.Icon("dot"));
-                if (!Place(v, im, world, e.At)) continue;
+                var q = Spot(v, world, e.At); if (q.x < -2f || q.y < -2f || q.x > v.size.x + 2f || q.y > v.size.y + 2f) continue;
                 bool tank = e.def.id == "tank";
-                im.color = tank ? new Color(1f, 0.5f, 0.15f) : Foe;
-                im.rectTransform.sizeDelta = Vector2.one * v.dot * (tank ? 1.6f : 1f);
+                v.swarm.Add(q, v.dot * (tank ? 1.6f : 1f), tank ? new Color(1f, 0.5f, 0.15f) : Foe);
                 if (++n >= 160) break;
             }
-            HideFrom(v.enemies, n);
+            v.swarm.Flush();
 
             // survivor: yang belum ikut hanya tampak bila areanya sudah dijelajahi
             n = 0;
@@ -519,7 +517,7 @@ namespace DeadZone
             {
                 if (!s || (!s.following && !Seen(s.transform.position))) continue;
                 var im = Pooled(v.survivors, n, v.foes, v.dot * 1.4f, MapArt.Icon("dot"));
-                if (!Place(v, im, world, s.transform.position)) continue;
+                if (!Place(v, im, world, s.transform.position, -2f)) continue;
                 im.color = s.following ? Friend : Lost; n++;
             }
             HideFrom(v.survivors, n);
@@ -563,5 +561,35 @@ namespace DeadZone
         }
 
         void OnDestroy() { Open = false; if (tex) Destroy(tex); if (fogTex) Destroy(fogTex); }
+    }
+
+    // Semua titik zombie di peta dalam satu gambar (satu mesh), bukan satu Image per zombie yang masing-masing dihitung ulang tiap frame.
+    [RequireComponent(typeof(CanvasRenderer))]
+    public class MapDots : UnityEngine.UI.MaskableGraphic
+    {
+        readonly List<Vector4> cur = new List<Vector4>(), shown = new List<Vector4>(); readonly List<Color32> curC = new List<Color32>(), shownC = new List<Color32>();
+        Sprite sprite;
+        public override Texture mainTexture => sprite ? sprite.texture : s_WhiteTexture;
+        public void Bind(Sprite s) { sprite = s; raycastTarget = false; SetMaterialDirty(); }
+        public void Add(Vector2 p, float size, Color c) { cur.Add(new Vector4(p.x, p.y, size, 0f)); curC.Add(c); }
+        public void Flush()
+        {
+            if (cur.Count > 0 || shown.Count > 0) { shown.Clear(); shown.AddRange(cur); shownC.Clear(); shownC.AddRange(curC); SetVerticesDirty(); }
+            cur.Clear(); curC.Clear();
+        }
+        protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper vh)
+        {
+            vh.Clear(); if (!sprite) return;
+            var uv = UnityEngine.Sprites.DataUtility.GetOuterUV(sprite); var r = rectTransform.rect; var m = rectTransform.localToWorldMatrix; float k = Mathf.Max(1e-4f, m.m00);
+            for (int i = 0; i < shown.Count; i++)
+            {
+                // tepi dibulatkan ke piksel layar, sama seperti Image di kanvas pixelPerfect
+                var d = shown[i]; float h = d.z * 0.5f, x = r.xMin + d.x, y = r.yMin + d.y;
+                float x0 = (Mathf.Round((x - h) * k + m.m03) - m.m03) / k, x1 = (Mathf.Round((x + h) * k + m.m03) - m.m03) / k, y0 = (Mathf.Round((y - h) * k + m.m13) - m.m13) / k, y1 = (Mathf.Round((y + h) * k + m.m13) - m.m13) / k;
+                int b = vh.currentVertCount; var c = shownC[i];
+                vh.AddVert(new Vector3(x0, y0), c, new Vector2(uv.x, uv.y)); vh.AddVert(new Vector3(x0, y1), c, new Vector2(uv.x, uv.w)); vh.AddVert(new Vector3(x1, y1), c, new Vector2(uv.z, uv.w)); vh.AddVert(new Vector3(x1, y0), c, new Vector2(uv.z, uv.y));
+                vh.AddTriangle(b, b + 1, b + 2); vh.AddTriangle(b + 2, b + 3, b);
+            }
+        }
     }
 }

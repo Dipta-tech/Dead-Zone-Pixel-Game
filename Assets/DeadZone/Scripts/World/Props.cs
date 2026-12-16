@@ -217,8 +217,9 @@ namespace DeadZone
 
         static bool Near(Vector2 p, Rect r, float dist)
         {
-            float dx = Mathf.Max(r.xMin - p.x, 0, p.x - r.xMax);
-            float dy = Mathf.Max(r.yMin - p.y, 0, p.y - r.yMax);
+            // Mathf.Max dengan 3 angka membuat array sementara; di sini dipanggil ribuan kali per frame
+            float dx = Mathf.Max(0f, Mathf.Max(r.xMin - p.x, p.x - r.xMax));
+            float dy = Mathf.Max(0f, Mathf.Max(r.yMin - p.y, p.y - r.yMax));
             return dx * dx + dy * dy <= dist * dist;
         }
 
@@ -870,7 +871,7 @@ namespace DeadZone
 
         float Outside(Vector2 p) // jarak pemain dari tepi ruangan (0 = di dalam)
         {
-            var r = room.rect; return new Vector2(Mathf.Max(0f, r.xMin - p.x, p.x - r.xMax), Mathf.Max(0f, r.yMin - p.y, p.y - r.yMax)).magnitude;
+            var r = room.rect; return new Vector2(Mathf.Max(0f, Mathf.Max(r.xMin - p.x, p.x - r.xMax)), Mathf.Max(0f, Mathf.Max(r.yMin - p.y, p.y - r.yMax))).magnitude;
         }
     }
 

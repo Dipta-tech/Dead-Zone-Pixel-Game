@@ -36,6 +36,7 @@ namespace DeadZone
             Application.targetFrameRate = Settings.FpsOpt[Settings.FpsIndex]; // diatur di menu Settings (PostFX.Apply)
             QualitySettings.vSyncCount = Settings.VSync ? 1 : 0;
             Physics2D.gravity = Vector2.zero;
+            var job = Physics2D.jobOptions; job.useMultithreading = true; Physics2D.jobOptions = job; // serbuan ratusan zombie dibagi ke beberapa inti prosesor
             for (int a = 8; a <= 13; a++) Physics2D.IgnoreLayerCollision(Layers.Trigger, a, a != Layers.Player);
 #if UNITY_EDITOR
             Application.runInBackground = true; // agar bisa diuji saat Editor tidak fokus

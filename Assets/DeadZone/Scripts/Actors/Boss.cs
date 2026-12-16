@@ -112,7 +112,7 @@ namespace DeadZone
             hb.layer = Layers.Enemy;
             hb.transform.SetParent(go.transform, false);
             b.hurtbox = hb.AddComponent<BoxCollider2D>();
-            b.hurtbox.isTrigger = true;
+            b.hurtbox.isTrigger = true; b.hurtbox.excludeLayers = ~0; // hanya dibaca raycast, tidak perlu laporan sentuhan
             b.hurtbox.size = new Vector2(3.6f, Height * 0.8f);
             b.hurtbox.offset = new Vector2(0, Feet + Height * 0.47f);
             var ds = go.AddComponent<DepthSort>();

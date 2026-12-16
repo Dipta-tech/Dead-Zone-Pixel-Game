@@ -18,7 +18,7 @@ namespace DeadZone
         readonly List<SpriteRenderer> flames = new List<SpriteRenderer>();
         readonly List<float> flameScale = new List<float>();
         readonly List<P> puffs = new List<P>(), embers = new List<P>();
-        float smokeT, emberT, seed, lift, gust;
+        float smokeT, emberT, seed, lift, gust, flick = 0.5f;
         static Material flameMat, flameUi, smokeMat;
         static Sprite quad, puff;
         internal static void ResetStatics() { flameMat = flameUi = smokeMat = null; quad = puff = null; }
@@ -88,8 +88,13 @@ namespace DeadZone
         {
             float dt = Time.deltaTime;
             if (dt <= 0) return;
-            float t = Time.time + seed;
-            float n1 = Mathf.PerlinNoise(t * 2.6f, seed), n2 = Mathf.PerlinNoise(seed, t * 6.1f), flick = 0.65f * n1 + 0.35f * n2;
+            if (glow.enabled) Flicker(Time.time + seed); // lampunya diistirahatkan FarCull = api ini jauh di luar layar
+            Puffs(dt);
+        }
+
+        void Flicker(float t)
+        {
+            float n1 = Mathf.PerlinNoise(t * 2.6f, seed), n2 = Mathf.PerlinNoise(seed, t * 6.1f); flick = 0.65f * n1 + 0.35f * n2;
             glow.intensity = 0.8f + flick * 0.75f;
             glow.pointLightOuterRadius = (3.6f + size * 3.4f) * (0.94f + flick * 0.12f);
             glow.transform.localPosition = new Vector3((n1 - 0.5f) * 0.25f, 0.5f * size + (n2 - 0.5f) * 0.2f, lift);
@@ -100,7 +105,10 @@ namespace DeadZone
                 flames[i].transform.localScale = new Vector3(flameScale[i] * (2f - w), flameScale[i] * w, 1);
                 flames[i].transform.localRotation = View.Upright; // api "berdiri" di kamera 3D
             }
+        }
 
+        void Puffs(float dt)
+        {
             bool near = CameraRig.I && (CameraRig.I.Focus - (Vector2)transform.position).sqrMagnitude < 24f * 24f;
             if (smoke && near)
             {
@@ -338,6 +346,7 @@ namespace DeadZone
             sc.castsShadows = true;
             sc.selfShadows = false;
             go.SetActive(true);
+            FarCull.Add(sc);
         }
 
         // Shader lampu URP 2D menggeser bayangan di kamera perspektif (lihat DZLight2D.shader). Material lampunya dibuat URP saat
@@ -369,6 +378,7 @@ namespace DeadZone
             var sc = go.AddComponent<ShadowCaster2D>();
             sc.castsShadows = true;
             sc.selfShadows = false;
+            FarCull.Add(sc);
         }
     }
 
