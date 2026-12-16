@@ -214,7 +214,7 @@ namespace DeadZone
         {
             if (b.v.Count <= 65000) return b.Build(name);
             var me = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            me.SetVertices(b.v); me.SetNormals(b.n); me.SetColors(b.c); me.SetUVs(0, b.uv); me.SetTriangles(b.t, 0); me.RecalculateBounds();
+            me.SetVertices(b.v); me.SetNormals(b.n); me.SetColors(b.c); me.SetUVs(0, b.uv); if (b.l.Count > 0) { b.Pad(); me.SetUVs(1, b.l); } me.SetTriangles(b.t, 0); me.RecalculateBounds();
             return me;
         }
 

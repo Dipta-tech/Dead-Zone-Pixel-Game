@@ -12,7 +12,7 @@ namespace DeadZone
         static Volume volume;
         static Camera cam;
         static Bloom bloomC; static FilmGrain grainC; static ChromaticAberration caC; static ColorAdjustments adjC;
-        static float baseScale = -1f; static bool hooked;
+        static float baseScale = -1f, baseLight = -1f; static bool hooked;
 
         // Menerapkan pengaturan grafis dari menu Settings: FPS, VSync, resolusi 3D, anti-aliasing, kecerahan, bloom, efek film.
         public static void Apply()
@@ -24,6 +24,7 @@ namespace DeadZone
             {
                 if (baseScale < 0f) { baseScale = urp.renderScale; Application.quitting += () => { if (urp) urp.renderScale = baseScale; }; } // aset proyek kembali seperti semula
                 urp.renderScale = Settings.ScaleOpt[Settings.ScaleIndex];
+                LightScale(urp, Settings.LightOpt[Settings.LightIndex]);
             }
             var data = cam ? cam.GetUniversalAdditionalCameraData() : null;
             if (data)
@@ -37,6 +38,19 @@ namespace DeadZone
             if (caC) caC.active = Settings.FilmFx;
             if (adjC) adjC.postExposure.Override(0.18f + (Settings.Brightness - 50) / 50f * 0.6f);
             FpsCounter.Ensure(Settings.ShowFps);
+        }
+
+        // Ketajaman cahaya & bayangan: URP hanya menyediakannya di aset Renderer2D, jadi nilainya diisi lewat refleksi.
+        // Aset proyek dikembalikan saat permainan berhenti.
+        static void LightScale(UniversalRenderPipelineAsset urp, float k)
+        {
+            var f = typeof(Renderer2DData).GetField("m_LightRenderTextureScale", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); if (f == null) return;
+            foreach (var d in urp.rendererDataList)
+            {
+                if (!(d is Renderer2DData r)) continue;
+                if (baseLight < 0f) { baseLight = (float)f.GetValue(r); Application.quitting += () => { if (r) f.SetValue(r, baseLight); }; }
+                f.SetValue(r, k);
+            }
         }
 
         public static void Setup(Camera cam)

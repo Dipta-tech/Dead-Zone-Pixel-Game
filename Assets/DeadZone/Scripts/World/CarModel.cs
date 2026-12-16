@@ -221,38 +221,8 @@ namespace DeadZone
         // data kabin untuk shader kaca: jenis (0 = dua baris, 1 = satu baris, 2 = bus), tinggi garis jendela, x tepi atap depan
         static float GlassData(Spec s) => (s == Coach ? 2 : s == Truck || s == Van ? 1 : 0) * 10000f + Mathf.Round(Interp(s.deck, s.wsA) * 100f) * 10f + s.wsA + 5f;
 
-        static readonly Dictionary<char, string> Font = new Dictionary<char, string>
-        {
-            { 'P', "111/101/111/100/100" }, { 'O', "111/101/101/101/111" }, { 'L', "100/100/100/100/111" }, { 'I', "111/010/010/010/111" }, { 'S', "111/100/111/001/111" },
-            { 'A', "010/101/111/101/101" }, { 'M', "10001/11011/10101/10001/10001" }, { 'B', "110/101/110/101/110" }, { 'U', "101/101/101/101/111" }, { 'N', "1001/1101/1011/1001/1001" },
-            { 'T', "111/010/010/010/010" }, { 'X', "101/101/010/101/101" }, { 'K', "101/101/110/101/101" }, { 'E', "111/100/110/100/111" }, { 'H', "101/101/111/101/101" }, { ' ', "00/00/00/00/00" }, { 'W', "10001/10001/10101/11011/10001" },
-            { 'R', "110/101/110/101/101" }, { 'V', "101/101/101/101/010" }, { 'C', "111/100/100/100/111" }, { 'D', "110/101/101/101/110" }, { 'G', "111/100/101/101/111" }, { 'F', "111/100/110/100/100" }, { 'Y', "101/101/010/010/010" },
-            { 'J', "001/001/001/101/111" }, { '0', "111/101/101/101/111" }, { '3', "111/001/111/001/111" }, { '4', "101/101/111/001/001" }, { '5', "111/100/111/001/111" }, { '6', "111/100/111/101/111" },
-            { '-', "000/000/111/000/000" }, { '1', "010/110/010/010/111" }, { '2', "111/001/111/100/111" }, { '7', "111/001/010/010/010" }, { '8', "111/101/111/101/111" }, { '9', "111/101/111/001/111" },
-            { 'Q', "111/101/101/111/001" }, { 'Z', "111/001/010/100/111" }, { '+', "000/010/111/010/000" },
-        };
-
-        // tulisan kotak-kotak di bidang datar: c = tengah, r = arah kanan pembaca, u = arah atas
-        // huruf yang tidak ada di font kecil ini digambar sebagai spasi (dulu KeyNotFoundException -> level gagal dibangun)
-        static string Glyph(char ch) => Font.TryGetValue(ch, out var g) ? g : Font[' '];
-        internal static void Text(MB b, string s, Vector3 c, Vector3 r, Vector3 u, float px, Color col, float mat = 0f)
-        {
-            int w = -1; foreach (char ch in s) w += Glyph(ch).IndexOf('/') + 1;
-            var o = c - r * (w * px * 0.5f) + u * (2.5f * px); var nor = Vector3.Cross(r, u); int f = b.v.Count, x = 0;
-            foreach (char ch in s)
-            {
-                var rows = Glyph(ch).Split('/');
-                for (int y = 0; y < 5; y++)
-                    for (int i = 0; i < rows[y].Length; i++)
-                    {
-                        if (rows[y][i] != '1') continue;
-                        var p = o + r * ((x + i) * px) - u * (y * px);
-                        b.Quad(p, p + r * px, p + r * px - u * px, p - u * px, col, false, nor);
-                    }
-                x += rows[0].Length + 1;
-            }
-            Tag(b, f, mat);
-        }
+        // tulisan di bidang datar (huruf halus, SignFont.cs): c = tengah, r = arah kanan pembaca, u = arah atas, px = 1/5 tinggi huruf
+        internal static void Text(MB b, string s, Vector3 c, Vector3 r, Vector3 u, float px, Color col, float mat = 0f) { int f = b.v.Count; SignFont.Draw(b, s, c, r, u, px, col); Tag(b, f, mat); }
         static void SideText(MB b, Spec s, string t, float x, float h, float px, Color col)
         {
             foreach (int sd in new[] { -1, 1 }) Text(b, t, P(x, sd * (s.W * 0.5f + 0.014f), h), Vector3.right * -sd, Vector3.back, px, col);
@@ -587,14 +557,16 @@ namespace DeadZone
         // gabungkan titik kembar (petak bertetangga) supaya mesh ringan
         internal static void Weld(MB b)
         {
-            var map = new Dictionary<(Vector3Int, Vector3Int, Color, Vector2), int>(); var to = new int[b.v.Count]; int n = 0;
+            bool hd = b.l.Count > 0; if (hd) b.Pad(); var map = new Dictionary<(Vector3Int, Vector3Int, Color, Vector2, Vector4), int>(); var to = new int[b.v.Count]; int n = 0;
+            var used = new bool[b.v.Count]; foreach (int i in b.t) used[i] = true; // titik tanpa segitiga dibuang
             for (int i = 0; i < b.v.Count; i++)
             {
-                var k = (Vector3Int.RoundToInt(b.v[i] * 4000f), Vector3Int.RoundToInt(b.n[i] * 60f), b.c[i], b.uv[i]);
-                if (!map.TryGetValue(k, out int j)) { j = n++; map[k] = j; b.v[j] = b.v[i]; b.n[j] = b.n[i]; b.c[j] = b.c[i]; b.uv[j] = b.uv[i]; }
+                if (!used[i]) continue;
+                var k = (Vector3Int.RoundToInt(b.v[i] * 4000f), Vector3Int.RoundToInt(b.n[i] * 60f), b.c[i], b.uv[i], hd ? b.l[i] : default);
+                if (!map.TryGetValue(k, out int j)) { j = n++; map[k] = j; b.v[j] = b.v[i]; b.n[j] = b.n[i]; b.c[j] = b.c[i]; b.uv[j] = b.uv[i]; if (hd) b.l[j] = b.l[i]; }
                 to[i] = j;
             }
-            b.v.RemoveRange(n, b.v.Count - n); b.n.RemoveRange(n, b.n.Count - n); b.c.RemoveRange(n, b.c.Count - n); b.uv.RemoveRange(n, b.uv.Count - n);
+            b.v.RemoveRange(n, b.v.Count - n); b.n.RemoveRange(n, b.n.Count - n); b.c.RemoveRange(n, b.c.Count - n); b.uv.RemoveRange(n, b.uv.Count - n); if (hd) b.l.RemoveRange(n, b.l.Count - n);
             int w = 0;
             for (int i = 0; i < b.t.Count; i += 3)
             {

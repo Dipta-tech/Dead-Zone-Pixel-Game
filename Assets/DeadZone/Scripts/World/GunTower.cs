@@ -116,14 +116,14 @@ namespace DeadZone
             for (int r = 0; r < 3; r++)
             {
                 float z = 0.12f + r * 0.22f;
-                for (int k = 0; k < 5; k++) { float t = -0.92f + k * 0.46f + (r % 2) * 0.2f; if (t > 1.0f) continue; float j = (float)rnd.NextDouble() * 0.04f; CarModel.Box(b, P(0.95f, t, z), new Vector3(0.3f, 0.44f + j, 0.22f), Mul(Sack, 0.86f + j * 3f), 0f, 0.82f); }
+                for (int k = 0; k < 5; k++) { float t = -0.92f + k * 0.46f + (r % 2) * 0.2f; if (t > 1.0f) continue; float j = (float)rnd.NextDouble() * 0.04f; Bag(b, P(0.95f, t, z), new Vector3(0.17f, 0.25f + j * 0.5f, 0.13f), Mul(Sack, 0.86f + j * 3f), 12); }
                 foreach (int s in new[] { -1, 1 })
-                    for (int k = 0; k < 3; k++) { float t = -0.3f + k * 0.46f + (r % 2) * 0.15f; if (t > 0.8f) continue; float j = (float)rnd.NextDouble() * 0.04f; CarModel.Box(b, P(t, s * 1.08f, z), new Vector3(0.44f + j, 0.3f, 0.22f), Mul(Sack, 0.86f + j * 3f), 0f, 0.82f); }
+                    for (int k = 0; k < 3; k++) { float t = -0.3f + k * 0.46f + (r % 2) * 0.15f; if (t > 0.8f) continue; float j = (float)rnd.NextDouble() * 0.04f; Bag(b, P(t, s * 1.08f, z), new Vector3(0.25f + j * 0.5f, 0.17f, 0.13f), Mul(Sack, 0.86f + j * 3f), 12); }
             }
             // tripod
             for (int i = 0; i < 3; i++) { float a = (i * 120f + 60f) * Mathf.Deg2Rad; Tube(b, P(0f, 0f, GateGunH - 0.3f), P(Mathf.Cos(a) * 0.55f, Mathf.Sin(a) * 0.55f, 0f), 0.035f, Steel, 6); }
             // kotak amunisi & selongsong berserakan
-            CarModel.Box(b, P(-0.35f, -0.65f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), Crate); CarModel.Box(b, P(-0.35f, 0.62f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), G(78, 88, 52));
+            WoodBox(b, P(-0.35f, -0.65f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), Crate); CarModel.Box(b, P(-0.35f, 0.62f, 0.11f), new Vector3(0.4f, 0.22f, 0.22f), G(78, 88, 52));
             for (int i = 0; i < 9; i++) CarModel.Box(b, P(-0.2f + (float)rnd.NextDouble() * 0.7f, -0.5f + (float)rnd.NextDouble(), 0.02f), i % 2 == 0 ? new Vector3(0.07f, 0.03f, 0.03f) : new Vector3(0.03f, 0.07f, 0.03f), G(176, 140, 64, 0.2f));
         });
         static Mesh GateGun() => GunMesh("GateGun", GateGunH - 0.3f, GateGunH);

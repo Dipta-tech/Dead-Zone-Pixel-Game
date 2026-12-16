@@ -113,7 +113,10 @@ namespace DeadZone
             BuildArmory(root, o); // rak & peti senjata hiasan di sekitar M60 (ArmoryModel.cs)
             Put(root, "PostSign", Board("POS MILITER", "KOTA TIMUR"), At(39.7f, 19.55f), 1f);
             Put(root, "MilitarySign", Sign("AREA", "MILITER"), At(54.0f, 16.0f), -3f); // papan kayu di luar gerbang, seperti papan kamp survivor
-            Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f); Glow(root, "PostGlow", At(21f, 12f), new Color(1f, 0.76f, 0.5f), 24f, 0.5f); Glow(root, "PostGlow", At(-6f, 16f), new Color(1f, 0.76f, 0.5f), 20f, 0.42f); Glow(root, "PostGlow", At(30f, 26f), new Color(0.86f, 0.88f, 1f), 18f, 0.4f);
+            Glow(root, "CampfireGlow", o + ArmyFire, new Color(1f, 0.56f, 0.22f), 7f, 1.3f);
+            // penerangan umum pos: lima lampu lebar yang rata (redup di tepi saja), supaya tank, tenda, dan truk terbaca tanpa senter
+            foreach (var q in new[] { new Vector4(20f, 11f, 19f, 0.50f), new Vector4(-6f, 15f, 19f, 0.50f), new Vector4(30f, 26f, 17f, 0.50f), new Vector4(36f, 9f, 14f, 0.46f), new Vector4(8f, 24f, 16f, 0.46f) })
+            { var l = Glow(root, "PostGlow", At(q.x, q.y), new Color(0.92f, 0.90f, 0.88f), q.z, q.w); l.falloffIntensity = 0.35f; l.pointLightInnerRadius = q.z * 0.35f; }
             Glow(root, "KeyGlow", At(4.5f, 12.5f), new Color(0.35f, 0.6f, 1f), 3.2f, 0.9f);
             // komandan pos yang gugur di samping kartu akses LV 2: seolah kartunya terlepas dari tangan pemiliknya
             var fallen = Body("korban_8");
@@ -156,8 +159,8 @@ namespace DeadZone
             {
                 var p = At(42.1f, i == 0 ? 9.9f : 18.9f); var t = Put(root, "Floodlight", Floodlight(), p, i == 0 ? 6f : -14f);
                 var l = LightKit.Make("FloodBeam", root, Light2D.LightType.Point); l.transform.position = p + new Vector2(0.6f, 0); l.transform.up = Quaternion.Euler(0, 0, i == 0 ? 6f : -14f) * Vector3.right;
-                l.color = new Color(0.86f, 0.93f, 1f); l.pointLightOuterRadius = 24f; l.pointLightInnerRadius = 2f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.55f; l.intensity = 0.8f; l.shadowsEnabled = true; l.shadowIntensity = 0.8f;
-                if (i == 1) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 0.8f; }
+                l.color = new Color(0.86f, 0.93f, 1f); l.pointLightOuterRadius = 24f; l.pointLightInnerRadius = 2f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.55f; l.intensity = 1.0f; l.shadowsEnabled = true; l.shadowIntensity = 0.8f;
+                if (i == 1) { var fx = l.gameObject.AddComponent<LampFX>(); fx.mode = LampFX.Mode.Neon; fx.a = l; fx.baseA = 1.0f; }
             }
 
             BuildTanks(root, o);    // dua tank tempur: satu di tengah jalan menghadap gerbang, satu di sisi utara (BattleTank.cs)
@@ -324,22 +327,23 @@ namespace DeadZone
             Sheet(b, (u, v) => P(Mathf.Lerp(0.36f, 1.44f, u), Mathf.Lerp(-0.88f, 0.88f, v), 1.93f + 0.10f * Mathf.Sin(v * Mathf.PI) + 0.015f * Mathf.Sin(u * 13f + v * 9f)), 8, 10, CanvasD, 21, 0f); CarModel.Box(b, P(0.90f, 0f, 1.94f), new Vector3(1.06f, 1.70f, 0.05f), CanvasD);
             if (kind == 3)
             {   // tangki bahan bakar elips, pita penguat, lubang isi, tangga, pipa & selang di belakang, rambu bahaya
-                var steel = G(92, 100, 64, 0.5f); float El(float a) => 1.48f + 0.56f * Mathf.Sin(a); const int N = 22; float[] xs = { -2.74f, -2.60f, 0.16f, 0.28f }, ks = { 0.80f, 1f, 1f, 0.80f };
+                var steel = G(92, 100, 64, 0.5f); int shell = b.t.Count; float El(float a) => 1.48f + 0.56f * Mathf.Sin(a); const int N = 22; float[] xs = { -2.74f, -2.60f, 0.16f, 0.28f }, ks = { 0.80f, 1f, 1f, 0.80f };
                 for (int j = 0; j < 3; j++) for (int i = 0; i < N; i++)
                     {
                         float a0 = i * Mathf.PI * 2f / N, a1 = (i + 1) * Mathf.PI * 2f / N; Vector3 Q(int k, float a) => P(xs[k], Mathf.Cos(a) * 0.96f * ks[k], 1.48f + (El(a) - 1.48f) * ks[k]); float am = (a0 + a1) * 0.5f;
                         b.Quad(Q(j, a0), Q(j, a1), Q(j + 1, a1), Q(j + 1, a0), Mul(steel, 0.86f + 0.12f * Mathf.PerlinNoise(i * 0.7f, j * 2f)), false, new Vector3(0, Mathf.Cos(am), -Mathf.Sin(am)));
                     }
+                Edges(b, shell, SteelMat, 5f); // tangki: bercak karat & cat terkelupas di sambungan
                 foreach (int e in new[] { 0, 3 }) for (int i = 0; i < N; i++) { float a0 = i * Mathf.PI * 2f / N, a1 = (i + 1) * Mathf.PI * 2f / N; var c = P(xs[e], 0, 1.48f); b.Quad(c, P(xs[e], Mathf.Cos(a0) * 0.77f, 1.48f + 0.448f * Mathf.Sin(a0)), P(xs[e], Mathf.Cos(a1) * 0.77f, 1.48f + 0.448f * Mathf.Sin(a1)), c, ArmyD, false, e == 0 ? Vector3.left : Vector3.right); }
                 foreach (float x in new[] { -2.3f, -1.24f, -0.2f }) for (int i = 0; i < N; i++) { float a0 = i * Mathf.PI * 2f / N, a1 = (i + 1) * Mathf.PI * 2f / N; Tube(b, P(x, Mathf.Cos(a0) * 0.975f, 1.48f + 0.575f * Mathf.Sin(a0)), P(x, Mathf.Cos(a1) * 0.975f, 1.48f + 0.575f * Mathf.Sin(a1)), 0.022f, Steel, 5); }
                 CarModel.Box(b, P(-1.24f, 0, 2.06f), new Vector3(2.5f, 0.36f, 0.04f), Steel); foreach (float x in new[] { -1.9f, -0.6f }) { CarModel.Cyl(b, P(x, 0, 2.06f), P(x, 0, 2.18f), 0.20f, 0.20f, ArmyD, 16, Army); CarModel.Box(b, P(x, 0.1f, 2.20f), new Vector3(0.06f, 0.24f, 0.04f), Steel); }
                 CarModel.Box(b, P(-1.24f, 0, 0.84f), new Vector3(3.0f, 1.3f, 0.14f), ArmyD); foreach (int s in new[] { -1, 1 }) { CarModel.Cyl(b, P(-2.4f, s * 0.86f, 0.80f), P(-0.2f, s * 0.86f, 0.80f), 0.07f, 0.07f, G(150, 44, 30), 8); Tube(b, P(-2.80f, s * 0.22f, 0.7f), P(-2.80f, s * 0.22f, 2.1f), 0.02f, Steel, 5); }
                 for (int i = 0; i < 6; i++) Tube(b, P(-2.80f, -0.22f, 0.8f + i * 0.24f), P(-2.80f, 0.22f, 0.8f + i * 0.24f), 0.016f, Steel, 5); for (int i = 0; i < 18; i++) { float a0 = i * 0.7f, a1 = (i + 1) * 0.7f; Tube(b, P(-2.78f - 0.012f * i, 0.62f + 0.20f * Mathf.Cos(a0), 0.95f + 0.20f * Mathf.Sin(a0)), P(-2.78f - 0.012f * (i + 1), 0.62f + 0.20f * Mathf.Cos(a1), 0.95f + 0.20f * Mathf.Sin(a1)), 0.035f, Black, 6); }
-                foreach (int s in new[] { -1, 1 }) { CarModel.Text(b, "BAHAN BAKAR", P(-1.24f, s * 0.985f, 1.50f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.036f, White); CarModel.Text(b, "AWAS API", P(-1.24f, s * 0.955f, 1.22f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.026f, G(236, 70, 40)); }
-                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "06", P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.036f, G(222, 216, 190)); return;
+                foreach (int s in new[] { -1, 1 }) { CarModel.Text(b, "BAHAN BAKAR", P(-1.24f, s * 1.005f, 1.52f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.044f, White); CarModel.Text(b, "AWAS API", P(-1.24f, s * 1.005f, 1.25f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.034f, G(255, 96, 60)); }
+                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "06", P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.050f, G(232, 226, 204)); Worn(b, 11, Army, ArmyD, Steel, G(150, 44, 30)); return;
             }
             // bak kayu berpapan
-            CarModel.Box(b, P(-1.24f, 0f, 0.96f), new Vector3(3.16f, 1.98f, 0.12f), ArmyD); for (int i = 0; i < 11; i++) CarModel.Box(b, P(-1.24f, -0.9f + i * 0.18f, 1.03f), new Vector3(3.12f, 0.165f, 0.03f), i % 2 == 0 ? Wood : WoodD);
+            CarModel.Box(b, P(-1.24f, 0f, 0.96f), new Vector3(3.16f, 1.98f, 0.12f), ArmyD); for (int i = 0; i < 11; i++) WoodBox(b, P(-1.24f, -0.9f + i * 0.18f, 1.03f), new Vector3(3.12f, 0.165f, 0.03f), i % 2 == 0 ? Wood : WoodD);
             foreach (int s in new[] { -1, 1 }) { for (int i = 0; i < 3; i++) CarModel.Box(b, P(-1.24f, s * 0.97f, 1.15f + i * 0.19f), new Vector3(3.14f, 0.045f, 0.155f), Army); for (int i = 0; i < 5; i++) CarModel.Box(b, P(-2.74f + i * 0.75f, s * 1.0f, 1.28f), new Vector3(0.07f, 0.035f, 0.62f), ArmyD); }
             CarModel.Box(b, P(0.31f, 0f, 1.30f), new Vector3(0.05f, 1.94f, 0.60f), Army);
             b.m = Matrix4x4.TRS(P(-2.82f, 0, 0.96f), Quaternion.Euler(0, kind == 0 ? 0f : 96f, 0), Vector3.one); CarModel.Box(b, new Vector3(-0.02f, 0, -0.26f), new Vector3(0.05f, 1.92f, 0.52f), Army); b.m = Matrix4x4.identity; // pintu belakang (terbuka di 1 & 2)
@@ -358,34 +362,36 @@ namespace DeadZone
                     float low = v < 0.06f || v > 0.94f ? 0.12f : 0f; return P(x, Wid(a) * (1.035f - sag * 0.6f), Top(a) + 0.03f - sag - low + 0.012f * Mathf.Sin(x * 21f + v * 15f));
                 }, 40, 30, Canvas, 31 + kind, 0.1f);
                 if (kind == 0) Sheet(b, (u, v) => { float y = Mathf.Lerp(-1f, 1f, u) * 1.0f; float a = Mathf.Acos(Mathf.Clamp(Mathf.Sign(y) * Mathf.Pow(Mathf.Abs(y), 1f / 0.55f), -1f, 1f)); return P(0.31f, y, Mathf.Lerp(1.3f, Top(a), v)); }, 14, 8, Mul(Canvas, 0.8f), 35, 0f);
-                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "LOGISTIK", P(-1.75f, s * 1.075f, 1.86f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.034f, G(222, 216, 190));
+                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "LOGISTIK", P(-1.75f, s * 1.075f, 1.86f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.052f, G(232, 226, 204));
             }
-            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "0" + (kind + 3), P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.036f, G(222, 216, 190));
+            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "0" + (kind + 3), P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.050f, G(232, 226, 204));
+            Worn(b, 13 + kind * 4, Army, ArmyD);
         });
 
         // ------------------------------------------------------------ benda kecil
         static Mesh Pallet(int kind) => Get("AmmoPallet" + kind, b =>
         {
-            for (int i = 0; i < 6; i++) CarModel.Box(b, P(0, -0.52f + i * 0.21f, 0.13f), new Vector3(2.2f, 0.17f, 0.04f), i % 2 == 0 ? Wood : WoodD); for (int i = -1; i <= 1; i++) CarModel.Box(b, P(i * 0.98f, 0, 0.06f), new Vector3(0.14f, 1.2f, 0.10f), WoodD);
+            for (int i = 0; i < 6; i++) WoodBox(b, P(0, -0.52f + i * 0.21f, 0.13f), new Vector3(2.2f, 0.17f, 0.04f), i % 2 == 0 ? Wood : WoodD); for (int i = -1; i <= 1; i++) WoodBox(b, P(i * 0.98f, 0, 0.06f), new Vector3(0.14f, 1.2f, 0.10f), WoodD);
             CrateAt(b, P(-0.62f, 0, 0.42f), new Vector3(0.86f, 0.95f, 0.52f), Crate); CrateAt(b, P(0.42f, 0.05f, 0.40f), new Vector3(1.0f, 0.86f, 0.48f), kind == 1 ? Wood : Crate); CrateAt(b, P(-0.35f, 0.05f, 0.90f), new Vector3(0.96f, 0.72f, 0.40f), kind == 2 ? Wood : Crate);
             for (int i = 0; i < 4; i++) { float x = 0.36f + (i % 2) * 0.36f, y = -0.12f + (i / 2) * 0.34f; CarModel.Box(b, P(x, y, 0.75f), new Vector3(0.30f, 0.17f, 0.20f), G(74, 84, 50, 0.6f)); CarModel.Box(b, P(x, y, 0.86f), new Vector3(0.12f, 0.03f, 0.03f), Steel); } // kotak peluru
-            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "AMMO", P(-0.35f, s * 0.43f, 0.90f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.026f, G(226, 208, 120));
+            foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "AMMO", P(-0.35f, s * 0.43f, 0.90f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.040f, G(236, 216, 124));
         });
 
         // peti senjata terbuka tempat M60 disimpan
         static Mesh GunCrate() => Get("GunCrate", b =>
         {
-            CarModel.Box(b, P(0, 0, 0.04f), new Vector3(1.5f, 0.6f, 0.06f), Crate); foreach (int s in new[] { -1, 1 }) { CarModel.Box(b, P(0, s * 0.29f, 0.22f), new Vector3(1.5f, 0.05f, 0.34f), Crate); CarModel.Box(b, P(s * 0.73f, 0, 0.22f), new Vector3(0.05f, 0.6f, 0.34f), Crate); }
+            WoodBox(b, P(0, 0, 0.04f), new Vector3(1.5f, 0.6f, 0.06f), Crate); foreach (int s in new[] { -1, 1 }) { WoodBox(b, P(0, s * 0.29f, 0.22f), new Vector3(1.5f, 0.05f, 0.34f), Crate); WoodBox(b, P(s * 0.73f, 0, 0.22f), new Vector3(0.05f, 0.6f, 0.34f), Crate); }
             Sheet(b, (u, v) => P(Mathf.Lerp(-0.7f, 0.7f, u), Mathf.Lerp(-0.26f, 0.26f, v), 0.20f + 0.05f * Mathf.PerlinNoise(u * 8f, v * 5f)), 14, 6, G(172, 150, 96), 4, 0f); // jerami
-            b.m = Matrix4x4.TRS(P(0, 0.32f, 0.39f), Quaternion.Euler(68f, 0, 0), Vector3.one); CarModel.Box(b, new Vector3(0, 0.30f, 0), new Vector3(1.5f, 0.6f, 0.05f), Crate); b.m = Matrix4x4.identity;
-            CarModel.Text(b, "M60", P(0, -0.322f, 0.22f), Vector3.right, Vector3.back, 0.032f, G(226, 208, 120));
+            b.m = Matrix4x4.TRS(P(0, 0.32f, 0.39f), Quaternion.Euler(68f, 0, 0), Vector3.one); WoodBox(b, new Vector3(0, 0.30f, 0), new Vector3(1.5f, 0.6f, 0.05f), Crate); b.m = Matrix4x4.identity;
+            CarModel.Text(b, "M60", P(0, -0.322f, 0.215f), Vector3.right, Vector3.back, 0.046f, G(226, 208, 120));
         });
 
         static Mesh Board(string a, string c) => Get("Board" + a, b =>
         {
             foreach (int s in new[] { -1, 1 }) Tube(b, P(s * 1.1f, 0.04f, 0), P(s * 1.1f, 0.04f, 1.95f), 0.04f, Steel, 7);
             CarModel.Box(b, P(0, 0, 1.45f), new Vector3(2.5f, 0.05f, 0.86f), Army); CarModel.Box(b, P(0, -0.03f, 1.45f), new Vector3(2.36f, 0.01f, 0.74f), ArmyD);
-            CarModel.Text(b, a, P(0, -0.045f, 1.60f), Vector3.right, Vector3.back, 0.046f, White); CarModel.Text(b, c, P(0, -0.045f, 1.28f), Vector3.right, Vector3.back, 0.038f, G(226, 178, 52));
+            CarModel.Text(b, a, P(0, -0.045f, 1.62f), Vector3.right, Vector3.back, 0.050f, White); CarModel.Text(b, c, P(0, -0.045f, 1.27f), Vector3.right, Vector3.back, 0.044f, G(226, 178, 52));
+            Worn(b, 17, Army, ArmyD);
         });
 
         // lampu sorot di tripod, menghadap +x
@@ -395,6 +401,7 @@ namespace DeadZone
             Tube(b, P(0, 0, 1.0f), P(0, 0, 1.72f), 0.03f, Steel, 7); CarModel.Box(b, P(0, 0, 1.72f), new Vector3(0.06f, 0.9f, 0.06f), Steel);
             foreach (int s in new[] { -1, 1 }) { CarModel.Box(b, P(0.08f, s * 0.26f, 1.86f), new Vector3(0.20f, 0.42f, 0.32f), G(196, 148, 34)); CarModel.Box(b, P(0.19f, s * 0.26f, 1.86f), new Vector3(0.02f, 0.36f, 0.26f), new Color(1.6f, 1.7f, 1.8f), 3f); }
             CarModel.Box(b, P(-0.55f, 0.1f, 0.22f), new Vector3(0.6f, 0.4f, 0.4f), G(150, 44, 30)); CarModel.Box(b, P(-0.55f, 0.1f, 0.45f), new Vector3(0.5f, 0.06f, 0.06f), Steel); // genset
+            Worn(b, 19, G(196, 148, 34), G(150, 44, 30));
         });
 
         static Mesh Scrap(int kind) => Get("Scrap" + kind, b =>

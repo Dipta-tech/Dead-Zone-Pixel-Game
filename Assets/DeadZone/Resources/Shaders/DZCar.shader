@@ -3,6 +3,8 @@ Shader "DeadZone/Car"
     // Mobil 3D (mesh dari World/CarModel.cs) di renderer 2D: diterangi cahaya 2D dari tanah di bawahnya + cahaya bulan.
     // Vertex color = warna bagian (a = kusam, 0 = logam). uv.x = bahan: 0 polos, 1 cat mobil, 2 kaca, 3 lampu.
     // uv.y = 1 -> bangkai terbakar (arang + karat).
+    // uv.x = 5..8: bahan HD pos militer (World/CampDetail.cs): 5 loreng baja, 6 kayu, 7 baja bercat usang, 8 karung goni. uv.y = benih,
+    // TEXCOORD1 = data bentuk (jarak ke tepi / posisi di papan / arah di karung). Polanya dihitung per piksel, jadi tajam dari dekat.
     // Kaca depan: uv.x = 2.3, uv.y = posisi sepanjang kaca (untuk retakan). Kaca: vertex a = data kabin (CarModel.GlassData),
     // dipakai menggambar jok, dasbor, dan setir di baliknya (ray vs kotak, tanpa mesh tambahan).
     // Senter pemain (_DZTorch) menyorot dari samping: sisi yang menghadapnya terang, sisi lain gelap, catnya mengilap.
@@ -28,7 +30,7 @@ Shader "DeadZone/Car"
             #pragma multi_compile_local _ DZ_HOLE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/ShapeLightShared.hlsl"
 
-            struct Attributes { float3 positionOS : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
+            struct Attributes { float3 positionOS : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; float4 shape : TEXCOORD1; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -38,6 +40,7 @@ Shader "DeadZone/Car"
                 float3 posOS      : TEXCOORD3;
                 float3 nWS        : TEXCOORD4;
                 float seed        : TEXCOORD5;
+                float4 shape      : TEXCOORD6;
                 float4 color      : COLOR;
             };
 
@@ -97,6 +100,88 @@ Shader "DeadZone/Car"
             TEXTURE2D(_NoiseTex); SAMPLER(sampler_NoiseTex);
             half3 Noise(float2 uv) { return SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv).rgb; }
 
+            static float dzPx; // lebar satu piksel layar di permukaan (unit dunia): dihitung di luar cabang supaya Detail tidak butuh turunan
+            half3 NoiseAt(float2 uv, float k) { return SAMPLE_TEXTURE2D_LOD(_NoiseTex, sampler_NoiseTex, uv, log2(max(256.0 * k * dzPx, 1e-4))).rgb; } // k = skala uv per unit
+            // tepi bercak selebar kira-kira satu piksel, sedekat apa pun kamera
+            half Cut(float v, float at) { float w = dzPx * 1.5 + 0.003; return smoothstep(at - w, at + w, v); }
+
+            // Bahan HD pos militer. q = posisi di model (tinggi = -q.z), s = TEXCOORD1. Mengubah warna, logam, dan kemiringan halus permukaan.
+            void Detail(float2 uv, float4 s, float3 q, half up, inout half3 albedo, inout half metal, inout half rough)
+            {
+                uv.y += 0.01; float h = -q.z, seed = floor(uv.y); int kind = (int)(uv.x + 0.5);
+                float2 p = float2(q.x + q.y * 0.6, q.y + h);              // bidang datar & tegak sama-sama terpetakan
+                half3 med = NoiseAt(p * 0.9 + seed * 0.173, 0.9), fine = NoiseAt(p * 2.3 + seed * 0.317, 2.3);
+                if (kind == 6)
+                {   // ---- kayu: s = (sepanjang serat, melintang, setengah panjang, setengah lebar)
+                    half painted = saturate((albedo.g - albedo.r) * 40.0 + 0.5); bool endCut = frac(uv.y) > 0.25;
+                    float n = max(1.0, round(s.w * 2.0 / 0.17)), bw = s.w * 2.0 / n, t = (s.y + s.w) / bw, id = min(floor(t), n - 1.0), e = (t - id) * bw;
+                    float r = frac(sin(id * 12.99 + seed * 7.13) * 437.5);
+                    float warp = (NoiseAt(float2(s.x * 0.16 + r, s.y * 0.5 + seed * 0.41), 0.5).b - 0.5) * 0.07;
+                    half3 g = NoiseAt(endCut ? float2(length(s.xy + 0.06) * 1.7, r) : float2(s.x * 0.11 + r * 3.1, (s.y + warp) * 1.55 + r * 5.7), 1.0);
+                    half3 g2 = NoiseAt(float2(s.x * 0.32 + r, (s.y + warp) * 3.4 + r * 2.3), 2.2);
+                    half grain = g.r * 0.55 + g2.g * 0.45;
+                    half3 raw = half3(0.205, 0.118, 0.058) * lerp(0.50, 1.45, smoothstep(0.30, 0.70, grain));
+                    half3 wood = lerp(albedo, raw * dot(albedo, 4.6), 0.25) * lerp(0.52, 1.42, smoothstep(0.32, 0.68, grain));
+                    half chip = smoothstep(0.54, 0.62, grain * 0.5 + fine.g * 0.28 + med.r * 0.22 + 0.05);      // cat hijau terkelupas mengikuti serat
+                    half3 c = lerp(wood, lerp(albedo * lerp(0.80, 1.14, grain), raw * 1.15, chip * 0.85), painted);
+                    c *= 0.86 + 0.28 * r;
+                    float edge = min(min(e, bw - e), s.z - abs(s.x));
+                    c = lerp(c, raw * 1.4, smoothstep(0.026, 0.012, edge) * smoothstep(0.48, 0.64, fine.r) * 0.65);   // sudut papan aus
+                    c *= lerp(0.34, 1.0, smoothstep(0.002, 0.011, edge));                                       // celah antar papan
+                    float2 nail = float2(s.z - abs(s.x) - 0.045, (abs(e - bw * 0.5) - bw * 0.22));
+                    half nd = smoothstep(0.017, 0.009, length(nail)) * step(0.1, s.z) * (endCut ? 0.0 : 1.0);
+                    albedo = lerp(c, half3(0.05, 0.045, 0.042), nd * 0.9); rough = 0.12; return;
+                }
+                if (kind == 8)
+                {   // ---- karung goni: s.xyz = arah di elips, s.w = setengah panjang
+                    float2 w = float2(s.x * s.w, s.y * s.w * 0.62) * 150.0; half vis = saturate(1.6 - dzPx * 135.0);
+                    half weave = (sin(w.x) * sin(w.y + step(0.0, sin(w.x)) * 1.57)) * vis;
+                    half3 c = albedo * (0.74 + 0.36 * med.r + 0.30 * fine.g) * (1.0 + 0.16 * weave);
+                    c = lerp(c, c * half3(0.52, 0.46, 0.40), smoothstep(0.52, 0.74, NoiseAt(p * 0.55 + seed * 0.61, 0.55).b) * 0.75);      // noda lembap
+                    float a = s.x * s.w, seam = abs(a - s.w * 0.80), run = abs(s.y - 0.10) * s.w * 0.55;
+                    half fold = smoothstep(0.030, 0.0, seam); c *= 1.0 - 0.45 * fold;                                     // mulut karung terlipat
+                    half st = smoothstep(0.009, 0.004, seam) * step(0.42, frac(s.y * s.w * 0.55 * 22.0));
+                    st = max(st, smoothstep(0.009, 0.004, run) * step(0.45, frac(a * 19.0)) * step(0.0, -s.z) * step(a, s.w * 0.78)); // jahitan jelujur
+                    c *= 1.0 - 0.30 * smoothstep(0.022, 0.004, run) * step(0.0, -s.z);
+                    albedo = lerp(c, half3(0.52, 0.46, 0.33), st * 0.8); rough = 0.26; return;
+                }
+                // ---- baja bercat: s = jarak ke empat tepi pelat
+                float d = min(min(s.x, s.y), min(s.z, s.w)); half mud = 0;
+                if (kind == 5)
+                {
+                    float2 b = float2(q.x - q.z * 0.6, q.y + q.z * 0.5); half j = (fine.r - 0.5) * 0.10 + (med.g - 0.5) * 0.10;
+                    half3 a1 = NoiseAt(b * 0.125 + seed * 0.137, 0.13), a2 = NoiseAt(b * 0.16 + seed * 0.291 + 0.37, 0.16), a3 = NoiseAt(b * 0.21 + seed * 0.083 + 0.71, 0.21);
+                    half3 c = half3(0.118, 0.140, 0.050);                                  // hijau zaitun
+                    c = lerp(c, half3(0.033, 0.047, 0.018), Cut(a1.b + j, 0.54));          // hijau tua
+                    c = lerp(c, half3(0.160, 0.098, 0.046), Cut(a2.b + j, 0.66));          // cokelat
+                    c = lerp(c, half3(0.012, 0.013, 0.011), Cut(a3.b + j, 0.78));          // hitam
+                    albedo = c; mud = frac(uv.y);
+                }
+                half side = 1.0 - up;
+                albedo *= 0.84 + 0.20 * med.r + 0.16 * fine.g;
+                albedo *= 1.0 - 0.42 * smoothstep(0.009, 0.003, abs(d - 0.052)) * step(0.0, 8.0 - d);                  // alur las di sekeliling pelat
+                half streak = NoiseAt(float2(p.x * 1.3 + seed * 0.21, h * 0.10 + q.y * 0.05), 1.0).g;
+                albedo = lerp(albedo, half3(0.072, 0.036, 0.018), smoothstep(0.56, 0.72, streak * 0.7 + med.r * 0.3) * side * 0.50);  // lelehan karat
+                half rust = smoothstep(kind == 7 ? 0.60 : 0.68, kind == 7 ? 0.70 : 0.76, med.r * 0.55 + fine.g * 0.45);
+                albedo = lerp(albedo, lerp(half3(0.085, 0.032, 0.013), half3(0.190, 0.078, 0.028), fine.g), rust * 0.85);
+                albedo = lerp(albedo, half3(0.150, 0.130, 0.100), up * 0.30 * smoothstep(0.35, 0.70, NoiseAt(p * 0.35 + seed * 0.4, 0.35).r)); // debu di atas
+                // goresan panjang tipis
+                float2 sc = float2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34);
+                half scr = smoothstep(0.685, 0.73, NoiseAt(float2(sc.x * 0.22, sc.y * 3.1) + seed * 0.57, 2.2).g) * smoothstep(0.50, 0.60, med.b);
+                // cat terkelupas di tepi pelat: cincin cat dasar lalu baja telanjang
+                float wear = 0.034 * saturate((fine.r * 0.55 + med.g * 0.45 - 0.49) * 4.5) * smoothstep(0.30, 0.62, med.b) + 0.0015;
+                half bare = max(smoothstep(wear, wear * 0.55, d), scr * 0.75), prime = smoothstep(wear * 1.8, wear * 1.1, d);
+                albedo = lerp(albedo, half3(0.070, 0.030, 0.018), prime * 0.45);
+                albedo = lerp(albedo, half3(0.185, 0.178, 0.160) * (0.7 + 0.5 * fine.g), bare * 0.75);
+                metal = saturate(metal + bare * 0.55 - rust * 0.3);
+                if (mud > 0.0)
+                {   // lumpur kering naik dari rantai, dengan cipratan
+                    half m = smoothstep(0.30, 0.62, (mud - h) / mud * 1.25 + (med.r - 0.5) * 1.5 + (fine.r - 0.5) * 0.9 + 0.12);
+                    albedo = lerp(albedo, half3(0.112, 0.078, 0.046) * (0.62 + 0.75 * fine.g), m * 0.9); metal *= 1.0 - m;
+                }
+                rough = kind == 5 ? 0.10 : 0.13;
+            }
+
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
@@ -104,7 +189,7 @@ Shader "DeadZone/Car"
                 o.positionCS = TransformWorldToHClip(o.posWS);
                 o.posOS = v.positionOS;
                 o.nWS = TransformObjectToWorldDir(v.normal);
-                o.uv = v.uv; o.color = v.color;
+                o.uv = v.uv; o.color = v.color; o.shape = v.shape;
                 float4x4 m = GetObjectToWorldMatrix();
                 o.seed = frac(dot(m._m03_m13, float2(0.137, 0.271))) * 40.0;
                 float4 g = TransformWorldToHClip(float3(o.posWS.xy, 0.0));
@@ -136,7 +221,8 @@ Shader "DeadZone/Car"
                 half metal = 1 - i.color.a;
                 bool paint = i.uv.x > 0.5 && i.uv.x < 1.5, glassy = i.uv.x > 1.5 && i.uv.x < 2.5, lamp = i.uv.x > 2.5 && i.uv.x < 3.5;
                 bool cloth = i.uv.x > 3.5 && i.uv.x < 4.5; // kain bercorak (karakter 3D): uv.y = jenis corak
-                float burnt = glassy || cloth ? 0 : i.uv.y, h = -i.posOS.z;
+                bool hd = i.uv.x > 4.5;
+                float burnt = glassy || cloth || hd ? 0 : i.uv.y, h = -i.posOS.z;
                 if (cloth)
                 {   // 1 garis, 2 kotak-kotak, 3 loreng hijau, 4 loreng gurun, 5 loreng gelap; ditambah kain kusam & lusuh
                     float pat = i.uv.y; float3 q = i.posOS;
@@ -172,7 +258,10 @@ Shader "DeadZone/Car"
                 if (dot(N, V) < 0) N = -N;
                 // permukaan tidak rata sempurna: penyok halus & kulit jeruk cat, lebih kasar di bangkai terbakar
                 half3 bump = Noise(float2(i.posOS.x * 2.7 + i.posOS.y * 1.3, i.posOS.y * 2.1 + h * 2.4) + i.seed * 0.53) - 0.5;
-                if (!glassy) N = normalize(N + (float3)bump * (i.uv.y > 0.5 ? 0.22 : paint ? 0.045 : 0.09));
+                half rough = burnt > 0.5 || cloth ? 0.22 : paint ? 0.045 : 0.09;
+                dzPx = max(length(ddx(i.posWS)), length(ddy(i.posWS)));
+                [branch] if (hd) Detail(i.uv, i.shape, i.posOS, saturate(-N.z), albedo, metal, rough);
+                if (!glassy) N = normalize(N + (float3)bump * rough);
                 half up = saturate(-N.z);
 
                 half gloss = 0, crack = 0;
@@ -221,7 +310,7 @@ Shader "DeadZone/Car"
 
                 float3 Lm = normalize(float3(-0.45, 0.10, -0.85));   // bulan: kiri atas
                 half nl = saturate(dot(N, Lm) * 0.75 + 0.25);
-                half ao = lerp(0.42, 1.0, smoothstep(0.0, 0.45, cloth || i.uv.x < 0.5 ? max(h, -i.posWS.z) : h)); // gelap menjelang tanah (karakter: tinggi dunia)
+                half ao = lerp(0.42, 1.0, smoothstep(0.0, 0.45, cloth || hd || i.uv.x < 0.5 ? max(h, -i.posWS.z) : h)); // gelap menjelang tanah (karakter: tinggi dunia)
                 half3 light = half3(0.42, 0.50, 0.64) * nl * nl * 0.95 + half3(0.055, 0.06, 0.075) + Lg * (0.42 + 0.36 * (1 - up) + 0.26 * up);
                 half3 c = albedo * light * ao;
                 if (glassy && burnt < 0.5)
