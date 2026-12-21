@@ -6,7 +6,7 @@ using Random = UnityEngine.Random;
 namespace DeadZone
 {
     // Dua tank tempur di tengah pos militer (mesh: CampHD.cs). Kubah berputar mengikuti sasaran, meriam utama menembakkan peluru
-    // ledak ke gerombolan terpadat, dan seorang prajurit berdiri di dalam lubang palka memegang senapan mesin berat
+    // ledak ke gerombolan terpadat, dan seorang prajurit di dalam lubang palka (dada ke atas) memegang senapan mesin berat
     // tank yang berputar di cincin palka. Meriam aktif setelah Commander bergabung; ledakannya tidak melukai pemain & sekutu.
     public static partial class CampModel
     {
@@ -22,9 +22,9 @@ namespace DeadZone
                 var mount = Piece(tur, "HatchMount", HatchMount(), Order.Wall + 3); mount.localPosition = HatchAt; var mg = Piece(mount, "TankMG", TankMG(), Order.Wall + 3);
                 var l = LightKit.Make("TankLamp", t, Light2D.LightType.Point); l.transform.localPosition = new Vector3(2.7f, 0f, 0f); l.transform.localRotation = Quaternion.Euler(0, 0, -90f);
                 l.color = new Color(1f, 0.95f, 0.82f); l.pointLightOuterRadius = 8f; l.pointLightInnerRadius = 0.8f; l.pointLightOuterAngle = 70f; l.pointLightInnerAngle = 30f; l.falloffIntensity = 0.6f; l.intensity = 0.7f;
-                Glow(root, "TankGlow", (Vector2)t.position + new Vector2(0f, -0.6f), new Color(1f, 0.86f, 0.62f), 5f, 0.45f);
+                Glow(root, "TankGlow", (Vector2)t.position + new Vector2(0f, -0.6f), new Color(1f, 0.90f, 0.74f), 6.5f, 0.80f);
                 var b = t.gameObject.AddComponent<BattleTank>(); b.turret = tur; b.gun = gun; b.mount = mount; b.mg = mg; b.index = i;
-                b.gunner = HighGunner.Create(root, SoldierLook.Soldiers[i == 0 ? 8 : 6], WeaponId.Rifle, HatchH);
+                b.gunner = HighGunner.Create(root, SoldierLook.Soldiers[i == 0 ? 8 : 6], WeaponId.Rifle, HatchH); b.gunner.Sink(HatchRim, 0.17f); // dada ke atas menyembul dari palka
             }
         }
     }

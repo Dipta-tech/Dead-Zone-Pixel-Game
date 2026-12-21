@@ -13,6 +13,8 @@ namespace DeadZone
             public readonly List<Color> c = new List<Color>();
             public readonly List<Vector2> uv = new List<Vector2>();
             public readonly List<int> t = new List<int>();
+            public readonly List<Vector4> l = new List<Vector4>(); // TEXCOORD1, hanya untuk bahan HD pos militer (CampDetail.cs); kosong = tidak dipakai
+            public void Pad() { while (l.Count < v.Count) l.Add(Vector4.zero); }
             public Matrix4x4 m = Matrix4x4.identity;
 
             public int Add(Vector3 p, Vector3 nor, Color col, bool paint = false)
@@ -111,7 +113,7 @@ namespace DeadZone
             public Mesh Build(string name)
             {
                 var me = new Mesh { name = name };
-                me.SetVertices(v); me.SetNormals(n); me.SetColors(c); me.SetUVs(0, uv); me.SetTriangles(t, 0); me.RecalculateBounds();
+                me.SetVertices(v); me.SetNormals(n); me.SetColors(c); me.SetUVs(0, uv); if (l.Count > 0) { Pad(); me.SetUVs(1, l); } me.SetTriangles(t, 0); me.RecalculateBounds();
                 return me;
             }
         }

@@ -428,27 +428,27 @@ namespace DeadZone
             // tab: AUDIO / GRAFIS / LAINNYA
             string[] tabs = { "AUDIO", "GRAFIS", "LAINNYA" };
             for (int i = 0; i < tabs.Length; i++) { int k = i; UIKit.Button(f, tabs[i], 62 + i * 66, 33, 64, 12, () => { settingsTab = k; ShowSettings(onBack); }, true, settingsTab == i ? UIKit.Amber : UIKit.Grey); }
-            float y = 52, rowH = settingsTab == 1 ? 13f : 14f;
+            bool tight = settingsTab == 1; float y = tight ? 48f : 52f, rowH = tight ? 11.8f : 14f, btnH = tight ? 10.8f : 12f, ty = tight ? 2.4f : 3f;
             void Volume(string label, Func<int> get, Action<int> set)
             {
-                UIKit.Text(f, label, 64, y + 3, 80, 8, UIKit.White);
-                UIKit.Button(f, "-", 156, y, 14, 12, () => { set(get() - 10); ShowSettings(onBack); });
-                UIKit.Text(f, get().ToString(), 172, y + 3, 40, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
-                UIKit.Button(f, "+", 214, y, 14, 12, () => { set(get() + 10); ShowSettings(onBack); });
+                UIKit.Text(f, label, 64, y + ty, 80, 8, UIKit.White);
+                UIKit.Button(f, "-", 156, y, 14, btnH, () => { set(get() - 10); ShowSettings(onBack); });
+                UIKit.Text(f, get().ToString(), 172, y + ty, 40, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
+                UIKit.Button(f, "+", 214, y, 14, btnH, () => { set(get() + 10); ShowSettings(onBack); });
                 y += rowH;
             }
             void Toggle(string label, Func<bool> get, Action<bool> set)
             {
-                UIKit.Text(f, label, 64, y + 3, 90, 8, UIKit.White);
-                UIKit.Button(f, get() ? "ON" : "OFF", 156, y, 72, 12, () => { set(!get()); ShowSettings(onBack); }, true, get() ? UIKit.Green : UIKit.Red);
+                UIKit.Text(f, label, 64, y + ty, 90, 8, UIKit.White);
+                UIKit.Button(f, get() ? "ON" : "OFF", 156, y, 72, btnH, () => { set(!get()); ShowSettings(onBack); }, true, get() ? UIKit.Green : UIKit.Red);
                 y += rowH;
             }
             void Cycle(string label, Func<string> show, Action<int> step, Color? col = null)
             {
-                UIKit.Text(f, label, 64, y + 3, 90, 8, UIKit.White);
-                UIKit.Button(f, "<", 156, y, 14, 12, () => { step(-1); ShowSettings(onBack); });
-                UIKit.Text(f, show(), 172, y + 3, 40, 8, col ?? UIKit.Amber, 1, TextAnchor.UpperCenter);
-                UIKit.Button(f, ">", 214, y, 14, 12, () => { step(1); ShowSettings(onBack); });
+                UIKit.Text(f, label, 64, y + ty, 90, 8, UIKit.White);
+                UIKit.Button(f, "<", 156, y, 14, btnH, () => { step(-1); ShowSettings(onBack); });
+                UIKit.Text(f, show(), 172, y + ty, 40, 8, col ?? UIKit.Amber, 1, TextAnchor.UpperCenter);
+                UIKit.Button(f, ">", 214, y, 14, btnH, () => { step(1); ShowSettings(onBack); });
                 y += rowH;
             }
             if (settingsTab == 0)
@@ -464,11 +464,12 @@ namespace DeadZone
                       d => { if (Settings.VSync) Settings.VSync = false; else Settings.FpsIndex += d; }, Settings.VSync ? UIKit.Grey : (Color?)null);
                 Toggle("VSYNC", () => Settings.VSync, v => Settings.VSync = v);
                 Cycle("RESOLUSI 3D", () => Mathf.RoundToInt(Settings.ScaleOpt[Settings.ScaleIndex] * 100f) + "%", d => Settings.ScaleIndex += d);
+                Cycle("MUTU CAHAYA", () => Settings.LightName[Settings.LightIndex], d => Settings.LightIndex += d);
                 Cycle("ANTI-ALIASING", () => Settings.AaOpt[Settings.AaIndex], d => Settings.AaIndex += d);
                 Volume("KECERAHAN", () => Settings.Brightness, v => Settings.Brightness = v);
                 Toggle("BLOOM (PENDAR)", () => Settings.Bloom, v => Settings.Bloom = v);
                 Toggle("EFEK FILM", () => Settings.FilmFx, v => Settings.FilmFx = v);
-                UIKit.Text(f, "FPS RENDAH? KECILKAN RESOLUSI 3D", 50, y + 3, 220, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
+                UIKit.Text(f, "FPS RENDAH? KECILKAN RESOLUSI/CAHAYA", 50, y + 1.5f, 220, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
             }
             else
             {

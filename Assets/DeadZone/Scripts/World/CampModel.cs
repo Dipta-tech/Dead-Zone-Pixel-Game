@@ -150,17 +150,17 @@ namespace DeadZone
                 {
                     var c = P((i - (n - 1) * 0.5f + (r % 2) * 0.5f) * 0.54f, R() * 0.06f - 0.03f, 0.10f + r * 0.165f); var q = Mul(Sack, 0.82f + 0.3f * R());
                     b.m = Matrix4x4.TRS(c, Quaternion.Euler(0, 0, R() * 12f - 6f), Vector3.one);
-                    CarModel.Ball(b, Vector3.zero, new Vector3(0.31f, 0.17f, 0.105f), q, 0f, 12); CarModel.Ball(b, P(0.30f, 0, 0), new Vector3(0.05f, 0.06f, 0.04f), Mul(q, 0.8f), 0f, 6);
+                    Bag(b, Vector3.zero, new Vector3(0.31f, 0.17f, 0.105f), q, 12); CarModel.Ball(b, P(0.30f, 0, 0), new Vector3(0.05f, 0.06f, 0.04f), Mul(q, 0.8f), 0f, 6);
                 }
             b.m = Matrix4x4.identity;
         });
 
         static void CrateAt(MB b, Vector3 c, Vector3 s, Color col)
         {
-            CarModel.Box(b, c, s, Mul(col, 0.82f));
-            foreach (int x in new[] { -1, 1 }) foreach (int y in new[] { -1, 1 }) CarModel.Box(b, c + new Vector3(x * s.x * 0.5f, y * s.y * 0.5f, 0), new Vector3(0.06f, 0.06f, s.z + 0.02f), col);
-            foreach (int y in new[] { -1, 1 }) foreach (int z in new[] { -1, 1 }) CarModel.Box(b, c + new Vector3(0, y * s.y * 0.5f, z * s.z * 0.46f), new Vector3(s.x, 0.05f, 0.07f), col);
-            for (int i = 0; i < 5; i++) CarModel.Box(b, c + new Vector3((i - 2) * s.x / 5f, 0, -s.z * 0.5f), new Vector3(s.x / 5f - 0.015f, s.y, 0.025f), i % 2 == 0 ? col : Mul(col, 0.9f));
+            WoodBox(b, c, s, Mul(col, 0.82f));
+            foreach (int x in new[] { -1, 1 }) foreach (int y in new[] { -1, 1 }) WoodBox(b, c + new Vector3(x * s.x * 0.5f, y * s.y * 0.5f, 0), new Vector3(0.06f, 0.06f, s.z + 0.02f), col);
+            foreach (int y in new[] { -1, 1 }) foreach (int z in new[] { -1, 1 }) WoodBox(b, c + new Vector3(0, y * s.y * 0.5f, z * s.z * 0.46f), new Vector3(s.x, 0.05f, 0.07f), col);
+            for (int i = 0; i < 5; i++) WoodBox(b, c + new Vector3((i - 2) * s.x / 5f, 0, -s.z * 0.5f), new Vector3(s.x / 5f - 0.015f, s.y, 0.025f), i % 2 == 0 ? col : Mul(col, 0.9f));
             CarModel.Box(b, c + new Vector3(0, -s.y * 0.5f - 0.012f, 0), new Vector3(0.16f, 0.02f, 0.09f), Steel);
         }
         static Mesh Supplies() => Get("Supplies", b =>
@@ -169,12 +169,14 @@ namespace DeadZone
             CarModel.Cyl(b, P(0.42f, 0.2f, 0.5f), P(0.42f, 0.2f, 0.78f), 0.13f, 0.13f, G(58, 92, 130), 12); CarModel.Cyl(b, P(0.42f, 0.2f, 0.78f), P(0.42f, 0.2f, 0.86f), 0.06f, 0.05f, White, 10); // galon air
             for (int i = 0; i < 4; i++) { float x = 0.68f + (i % 2) * 0.13f, y = 0.12f + (i / 2) * 0.14f; CarModel.Cyl(b, P(x, y, 0.5f), P(x, y, 0.64f), 0.052f, 0.052f, i % 2 == 0 ? G(160, 60, 42) : G(184, 176, 160, 0.3f), 9); } // kaleng
             for (int i = 0; i < 2; i++) { float y = -0.32f + i * 0.5f; CarModel.Box(b, P(-1.0f, y, 0.23f), new Vector3(0.16f, 0.34f, 0.42f), G(150, 34, 28)); CarModel.Box(b, P(-1.0f, y, 0.46f), new Vector3(0.05f, 0.2f, 0.05f), G(110, 24, 20)); } // jeriken
+            Worn(b, 21, G(150, 34, 28), G(110, 24, 20), Steel);
         });
         static Mesh Drum(int kind) => Get("CampDrum" + kind, b =>
         {
-            var c = kind == 0 ? G(52, 84, 112, 0.6f) : G(120, 66, 40, 0.8f); var lid = kind == 0 ? G(24, 40, 48, 0.1f) : G(30, 24, 20);
+            var c = kind == 0 ? G(52, 84, 112, 0.6f) : G(120, 66, 40, 0.8f); var lid = kind == 0 ? G(24, 40, 48, 0.1f) : G(92, 54, 36, 0.8f);
             CarModel.Cyl(b, P(0, 0, 0.02f), P(0, 0, 0.92f), 0.30f, 0.30f, c, 18, lid);
             foreach (float h in new[] { 0.03f, 0.32f, 0.62f, 0.92f }) CarModel.Cyl(b, P(0, 0, h - 0.02f), P(0, 0, h + 0.02f), 0.316f, 0.316f, Mul(c, 0.8f), 18, h > 0.9f ? lid : (Color?)null);
+            Worn(b, 3 + kind * 9, c, Mul(c, 0.8f), lid); // cat mengelupas & berkarat
         });
 
         // papan nama dari bilah kayu di samping gerbang
@@ -198,7 +200,7 @@ namespace DeadZone
         internal static Mesh Sign(string top, string bottom) => Get("Sign" + top + bottom, b =>
         {
             foreach (int s in new[] { -1, 1 }) Tube(b, P(s * 0.92f, 0.04f, 0), P(s * 0.90f, 0.04f, 1.95f), 0.045f, WoodD, 7);
-            for (int i = 0; i < 4; i++) CarModel.Box(b, P(0.03f * Mathf.Sin(i * 2.1f), -0.03f, 1.12f + i * 0.215f), new Vector3(2.14f - 0.07f * (i % 3), 0.05f, 0.20f), i % 2 == 0 ? Wood : Color.Lerp(Wood, WoodD, 0.45f));
+            for (int i = 0; i < 4; i++) WoodBox(b, P(0.03f * Mathf.Sin(i * 2.1f), -0.03f, 1.12f + i * 0.215f), new Vector3(2.14f - 0.07f * (i % 3), 0.05f, 0.20f), i % 2 == 0 ? Wood : Color.Lerp(Wood, WoodD, 0.45f));
             CarModel.Text(b, top, P(0, -0.062f, 1.64f), Vector3.right, Vector3.back, 0.068f, White); CarModel.Text(b, bottom, P(0, -0.062f, 1.25f), Vector3.right, Vector3.back, 0.052f, G(226, 178, 52));
         });
 

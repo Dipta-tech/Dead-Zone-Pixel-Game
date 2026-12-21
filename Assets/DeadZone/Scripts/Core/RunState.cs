@@ -178,12 +178,27 @@ namespace DeadZone
         public static readonly int[] FpsOpt = { 30, 60, 90, 120, 144, 240, -1 };         // -1 = tanpa batas
         public static readonly float[] ScaleOpt = { 0.5f, 0.67f, 0.75f, 0.85f, 1f };      // resolusi render dunia 3D
         public static readonly string[] AaOpt = { "OFF", "FXAA", "SMAA" };
+        public static readonly string[] LightName = { "NORMAL", "TINGGI", "ULTRA" };
+        public static readonly float[] LightOpt = { 0.5f, 0.75f, 1f };                    // resolusi cahaya & bayangan terhadap resolusi 3D
         static int Idx(string k, int def, int n) => Mathf.Clamp(PlayerPrefs.GetInt(k, def), 0, n - 1);
         static void SetIdx(string k, int v, int n) { PlayerPrefs.SetInt(k, ((v % n) + n) % n); Changed(); }
         public static int FpsIndex { get => Idx("dz_fps", 3, FpsOpt.Length); set => SetIdx("dz_fps", value, FpsOpt.Length); }
         public static bool VSync { get => PlayerPrefs.GetInt("dz_vsync", 1) == 1; set { PlayerPrefs.SetInt("dz_vsync", value ? 1 : 0); Changed(); } }
         public static int ScaleIndex { get => Idx("dz_rscale", ScaleOpt.Length - 1, ScaleOpt.Length); set => SetIdx("dz_rscale", value, ScaleOpt.Length); }
         public static int AaIndex { get => Idx("dz_aa", 2, AaOpt.Length); set => SetIdx("dz_aa", value, AaOpt.Length); }
+        public static int LightIndex { get => Idx("dz_light", AutoLight, LightOpt.Length); set => SetIdx("dz_light", value, LightOpt.Length); }
+        // bawaan: kartu grafis terpisah langsung ULTRA; grafis bawaan prosesor (Intel Iris/UHD, Radeon Graphics) tetap NORMAL supaya lancar
+        static int autoLight = -1;
+        static int AutoLight
+        {
+            get
+            {
+                if (autoLight >= 0) return autoLight;
+                string g = (SystemInfo.graphicsDeviceName ?? "").ToLowerInvariant();
+                bool weak = g.Contains("intel") && !g.Contains("arc") || g.Contains("radeon(tm) graphics") || g.Contains("radeon graphics") || g.Contains("vega") || SystemInfo.graphicsMemorySize < 1500;
+                return autoLight = weak ? 0 : 2;
+            }
+        }
         public static int Brightness { get => PlayerPrefs.GetInt("dz_bright", 50); set { PlayerPrefs.SetInt("dz_bright", Mathf.Clamp(value, 0, 100)); Changed(); } }
         public static bool Bloom { get => PlayerPrefs.GetInt("dz_bloom", 1) == 1; set { PlayerPrefs.SetInt("dz_bloom", value ? 1 : 0); Changed(); } }
         public static bool FilmFx { get => PlayerPrefs.GetInt("dz_film", 1) == 1; set { PlayerPrefs.SetInt("dz_film", value ? 1 : 0); Changed(); } }
