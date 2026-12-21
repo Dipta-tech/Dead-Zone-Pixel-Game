@@ -175,7 +175,9 @@ namespace DeadZone
             if (o.type == "bossroom" && level.bossTrigger) to = level.bossTrigger.zone.center;
             if (o.type == "rescue" && Survivor.All.Count > 0 && Survivor.All[0]) to = Survivor.All[0].transform.position;
             if (guide == null) guide = new GuidePath(level);
-            return guide.Next(Player.I.transform.position, to, out gate);
+            Vector2 at = Player.I.transform.position; var next = guide.Next(at, to, out gate);
+            if (level.massacre.width > 1f && level.massacre.Contains(at)) { var cg = CampModel.GateWay(at, to); if (cg.HasValue) { gate = true; return cg; } } // jalan tol -> pos militer: lewat gerbang dulu
+            return next;
         }
 
         void Update()

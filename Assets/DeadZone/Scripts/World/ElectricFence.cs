@@ -30,7 +30,7 @@ namespace DeadZone
         // ---- rute serbuan zombie (Enemy.Raid / Enemy.Rush). Celah kawat & karung pasir luar ada di v RushGaps.
         static Vector2 fenceO; static bool fenceOn;
         static readonly float[] RushGaps = { 4.6f, 19.4f, 24.4f, 29.4f };
-        internal static void ResetFence() { fenceOn = false; }
+        internal static void ResetFence() { fenceOn = false; gateWayOn = false; gateSide = 1f; }
         internal static bool InsideGate(Vector2 p) { float u = p.x - fenceO.x, v = p.y - fenceO.y; return fenceOn && u < LineU - 1f && u > LineU - 14f && v > 0f && v < 34f; }
         // titik serbuan di dalam pos: di depan moncong tank tengah, atau (Siege.Deep) menembus sampai ke sisi & belakang tank
         static readonly Vector2[] Goals = { new Vector2(37.7f, 10.7f), new Vector2(37.6f, 13.7f), new Vector2(37.5f, 12.7f), new Vector2(37.9f, 9.2f) }, DeepGoals = { new Vector2(35.4f, 13.3f), new Vector2(33.2f, 12.9f), new Vector2(31.6f, 12.8f), new Vector2(35.9f, 7.7f), new Vector2(33.4f, 7.3f), new Vector2(36.9f, 8.0f) };
@@ -65,6 +65,25 @@ namespace DeadZone
             return (new Vector2(fenceO.x + LineU + (through ? 0.3f : 9.4f), gv) - p).normalized;
         }
         internal static bool FenceOn => fenceOn;
+
+        // ---- panah objektif: selama pemain masih di luar pagar (jalan tol) & tujuannya di dalam pos, panah menuntun lewat gerbang tengah
+        // dulu: lajur di samping turret gerbang -> lewat turret -> masuk celah pagar listrik. Tidak lagi menunjuk lurus ke kartu sehingga
+        // pemain menabrak kawat berduri, karung pasir, atau pagar. Sesudah melewati pagar, panah kembali menunjuk tujuan aslinya.
+        static float gateSide = 1f; static Vector2 gateWay; static bool gateWayOn;
+        internal static Vector2? GateWay(Vector2 p, Vector2 to)
+        {
+            gateWayOn = false; if (!fenceOn) return null;
+            float u = p.x - fenceO.x - LineU, v = p.y - fenceO.y, tu = to.x - fenceO.x - LineU, tv = to.y - fenceO.y;
+            if (u < -0.4f || tu > -0.4f || tv < -1f || tv > 35f || v < -1f || v > 35f) return null; // sudah di dalam pos, atau tujuannya di luar
+            if (Mathf.Abs(v - 12f) > 0.8f) gateSide = v > 12f ? 1f : -1f; // lajur kiri / kanan turret: yang lebih dekat, tidak bolak-balik di tengah
+            float lane = 12f + gateSide * 1.95f; Vector2 W(float a, float b) => fenceO + new Vector2(LineU + a, b);
+            Vector2 w;
+            if (u > 8.3f) w = Mathf.Abs(v - 12f) < 2.9f && u < 11f ? W(3.6f, lane) : W(9.4f, lane);  // di jalan tol: ke mulut gerbang di depan kawat berduri
+            else if (Mathf.Abs(v - 12f) > 2.8f) w = W(Mathf.Max(u, 3.6f), lane);                     // terselip di antara barisan karung pasir: menyamping ke lajur gerbang
+            else w = u > 4.4f ? W(3.6f, lane) : W(-1.8f, 12f);                                        // lewat samping turret, lalu masuk celah pagar
+            gateWay = w; gateWayOn = true; return w;
+        }
+        internal static bool IsGateWay(Vector2 at) => gateWayOn && (at - gateWay).sqrMagnitude < 0.01f;
         internal static bool FarRoad(Vector2 p) => fenceOn && p.x > fenceO.x + LineU + 10.3f; // masih di jalan tol, belum sampai kawat berduri
 
         static void BuildFence(Transform root, Vector2 o)

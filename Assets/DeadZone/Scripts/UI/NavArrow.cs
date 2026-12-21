@@ -41,6 +41,7 @@ namespace DeadZone
         static string NameOf(Vector2 at, bool gate)
         {
             if (Boss.I && Boss.I.Awake && !Boss.I.IsDead) return "BOSS ZOMBIE"; // sedang bertarung melawan boss
+            if (gate && CampModel.IsGateWay(at)) return "MASUK GERBANG POS MILITER";
             if (Card) return "AMBIL KARTU AKSES LV 2";
             if (!gate) return "TUJUAN";
             foreach (var d in Level.I.doors) if ((d.Center - at).sqrMagnitude < 0.5f) return !string.IsNullOrEmpty(d.mark) ? "GERBANG " + d.mark : "GERBANG";

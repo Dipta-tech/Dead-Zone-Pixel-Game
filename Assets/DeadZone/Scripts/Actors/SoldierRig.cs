@@ -267,6 +267,9 @@ namespace DeadZone
         const float FlashTime = 0.075f;
 
         public void Flash() { flashT = 0.08f; motion.Hurt(); foreach (var r in all) r.sharedMaterial = Art.Flash; }
+        Material baseMat; // bahan gambar tokoh (null = Art.LitStand); penembak tank memakai salinan yang memotong badan di bawah bibir palka
+        Material BaseMat => baseMat ? baseMat : Art.LitStand;
+        public void UseMaterial(Material m) { baseMat = m; foreach (var r in all) r.sharedMaterial = BaseMat; }
         public void SetVisible(bool on)
         {
             if (on == visible) return;
@@ -354,7 +357,7 @@ namespace DeadZone
             turn = SoftTurn ? Mathf.MoveTowards(turn, Left ? -1f : 1f, dt * 13f) : Left ? -1f : 1f;
             Apply();
             Drive3D(dt, aimGround, vel);
-            if (flashT > 0f) { flashT -= dt; if (flashT <= 0f) foreach (var r in all) r.sharedMaterial = Art.LitStand; }
+            if (flashT > 0f) { flashT -= dt; if (flashT <= 0f) foreach (var r in all) r.sharedMaterial = BaseMat; }
         }
 
         void Apply()
@@ -403,7 +406,7 @@ namespace DeadZone
             if (headK) head.sprite = headK;
             flip.localScale = new Vector3(Left ? -1f : 1f, 1f, 1f); if (itemN) itemN.enabled = itemF.enabled = false;
             SetVisible(true); Lamp(0f, 0f);
-            foreach (var r in all) r.sharedMaterial = Art.LitStand;
+            foreach (var r in all) r.sharedMaterial = BaseMat;
         }
 
         void LateUpdate()

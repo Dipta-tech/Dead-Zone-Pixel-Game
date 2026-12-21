@@ -75,7 +75,7 @@ namespace DeadZone
     // mengikuti larasnya. Keduanya mengganti sabuk peluru saat habis.
     public class HighGunner : MonoBehaviour
     {
-        SoldierRig rig; float h, yaw, yawV, scanT, cd, pauseT, beltT, aimedT, duckT, duck, recoil, fireT, hip, t; int burst = 12, shots; Enemy target; bool left, placed;
+        SoldierRig rig; float h, sink, yaw, yawV, scanT, cd, pauseT, beltT, aimedT, duckT, duck, recoil, fireT, hip, t; int burst = 12, shots; Enemy target; bool left, placed;
         Vector2 posS, posV, velS;
         static readonly List<RaycastHit2D> hits = new List<RaycastHit2D>();
         const float Range = 26f, Dmg = 26f, Rate = 9.5f, BeltTime = 2.5f; const int Belt = 130;
@@ -89,6 +89,14 @@ namespace DeadZone
             g.hip = (look.h - look.hipY) / look.ppu; g.rig.HideGun(true); g.rig.motion.pose.gesture = SoldierPose.Gesture.Grip;
             var glow = go.transform.Find("NpcGlow"); if (glow) { glow.localPosition = new Vector3(0f, -height * 1.48f, 0f); var l = glow.GetComponent<Light2D>(); l.pointLightOuterRadius = 1.2f; l.intensity = 0.5f; } // cahaya gambar tokoh diambil di titik tanah di balik badannya (Art.LitStand)
             return g;
+        }
+        // Masuk ke dalam palka tank: badan diturunkan (dada ke atas yang menyembul) dan semua yang lebih rendah dari bibir cincin
+        // palka (rimH) tidak digambar, jadi tidak lagi tampak berdiri di atas kubah. Kaki tidak perlu digambar sama sekali.
+        static Material hatchMat; static float hatchH;
+        public void Sink(float rimH, float depth)
+        {
+            if (!hatchMat || !Mathf.Approximately(hatchH, rimH)) { hatchMat = new Material(Art.LitStand) { name = "DZSpriteStandHatch" }; hatchMat.SetFloat("_ClipH", rimH); hatchH = rimH; }
+            rig.UseMaterial(hatchMat); rig.HideLegs(); sink = depth;
         }
         static Vector2 Dir(float a) => new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
         static float Sm(float a, float b, float v) { v = Mathf.Clamp01((v - a) / (b - a)); return v * v * (3f - 2f * v); }
@@ -134,7 +142,7 @@ namespace DeadZone
         void InHatch(Vector2 c, float down)
         {
             var up = View.Upright * Vector3.up; var fwd = View.Upright * Vector3.forward; float lean = 0.03f * Mathf.Sin(t * 1.7f) * (1f - rig.motion.brace);
-            transform.position = new Vector3(c.x + lean * 0.5f, c.y, -(h - 0.05f)) - up * (hip + down) - fwd * 0.12f;
+            transform.position = new Vector3(c.x + lean * 0.5f, c.y, -(h - 0.05f)) - up * (hip + sink + down) - fwd * 0.12f;
         }
 
         // tank: membidik & menembak sendiri. p = tengah lubang palka, armed = Commander sudah bergabung (jangkauan & tembus peluru penuh)

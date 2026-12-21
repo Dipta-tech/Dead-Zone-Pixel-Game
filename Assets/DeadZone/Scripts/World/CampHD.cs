@@ -42,7 +42,7 @@ namespace DeadZone
         static Color Lin(Color c) { var l = QualitySettings.activeColorSpace == ColorSpace.Linear ? c.linear : c; l.a = c.a; return l; }
 
         // ------------------------------------------------------------ TANK TEMPUR. Badan menghadap +x, kubah berputar di TurretAt
-        internal const float TankL = 6.3f, TankW = 3.3f, GunH = 1.50f, HatchH = 1.98f;
+        internal const float TankL = 6.3f, TankW = 3.3f, GunH = 1.50f, HatchH = 1.98f, HatchRim = 1.97f; // HatchRim: tinggi cincin palka, batas badan penembak yang tampak
         internal static readonly Vector2 TurretAt = new Vector2(0.10f, 0f), HatchAt = new Vector2(-0.42f, 0.44f);
         internal static Mesh TankHull(int id) => Get("TankHull" + id, b =>
         {
