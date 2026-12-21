@@ -12,9 +12,9 @@ namespace DeadZone
         internal static void ResetStatics() { I = null; }
         RectTransform rt;
         UIKit.Bar hp, ar, boss, reload;
-        PixelText hpText, objective, credits, kills, weaponName, ammo, grenades, banner, hint, roomText, prompt, bossName, reloadLabel;
+        PixelText hpText, objective, credits, kills, weaponName, ammo, grenades, banner, roomText, prompt, bossName, reloadLabel;
         Image weaponIcon, cardR, cardB, vignette, crossImg;
-        RectTransform crosshair, bossRoot; NavArrow arrow;
+        RectTransform crosshair, bossRoot; NavArrow arrow; ControlHint hint;
         Image crossReloadBg, crossReloadFill;
         readonly List<(PixelText t, float life)> toasts = new List<(PixelText, float)>();
         // tanda bahaya penyergapan: segitiga merah berlogo tengkorak + tulisan WARNING, berdenyut bersama tepi layar
@@ -149,9 +149,9 @@ namespace DeadZone
             cardR = UIKit.Img(br, Art.Frame("pickups", 4), 280, 164, 16, 16);
             cardB = UIKit.Img(br, Art.Frame("pickups", 5), 298, 164, 16, 16);
 
-            // tengah bawah: toast, banner, hint
-            var bc = Corner("BottomCenter", new Vector2(0.5f, 0));
-            hint = UIKit.Text(bc, "", 10, 112, 300, 20, UIKit.White, 1, TextAnchor.UpperCenter);
+            // tengah bawah: toast, diagram kontrol; atas: banner
+            Corner("BottomCenter", new Vector2(0.5f, 0)); // induk toast
+            hint = ControlHint.Create(rt);
             banner = UIKit.Text(rt, "", 0, 0, 320, 8, UIKit.Red, 1, TextAnchor.UpperCenter);
             banner.rectTransform.anchorMin = banner.rectTransform.anchorMax = banner.rectTransform.pivot = new Vector2(0.5f, 1f);
 
@@ -241,7 +241,7 @@ namespace DeadZone
         // nama area setelah melewati gerbang; kalau berbarengan dengan WARNING / banner lain, ditampilkan sesudahnya
         string areaName, areaNext;
         public void Area(string s) { areaNext = s; }
-        public void Hint(string s) { hint.Text = s; hintT = 9f; }
+        public void ShowControls() { hintT = 9f; } // diagram tombol di tengah bawah (ControlHint)
         public void RoomName(string s) { roomText.Text = s; roomT = 2.2f; }
         public void Hurt() { hurtT = 0.15f; }
 
@@ -386,7 +386,9 @@ namespace DeadZone
                 var c = t.color; c.a = Mathf.Clamp01(life / 0.4f); t.color = c;
             }
 
-            float toastY = ToastBottom;
+            hintT -= dt;
+            hint.Tick(quiet ? 0f : Mathf.Clamp01(hintT / 1f), rt.rect.size);
+            float toastY = Mathf.Min(ToastBottom, 180f - hint.Top - 3f); // toast naik ke atas diagram kontrol selama diagram tampil
             for (int i = toasts.Count - 1; i >= 0; i--)
             {
                 var (t, life) = toasts[i];
@@ -406,8 +408,6 @@ namespace DeadZone
             UpdateToll(dt, quiet);
             UpdateRadio(dt, quiet);
             PlaceTop(evac);
-            hintT -= dt;
-            hint.color = new Color(1, 1, 1, quiet ? 0f : Mathf.Clamp01(hintT / 1f));
             roomT -= dt;
             roomText.color = new Color(UIKit.Grey.r, UIKit.Grey.g, UIKit.Grey.b, Mathf.Clamp01(roomT / 0.5f));
         }

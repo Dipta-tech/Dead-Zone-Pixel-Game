@@ -12,7 +12,7 @@ namespace DeadZone
         {
             Game.ResetStatics(); AudioManager.ResetStatics(); CameraRig.ResetStatics(); View.ResetStatics();
             Mission.ResetStatics(); Settings.ResetStatics(); HUD.ResetStatics(); UIRoot.ResetStatics();
-            PixelText.ResetStatics(); MapUI.ResetStatics(); NavArrow.ResetStatics(); MenuKit.ResetStatics(); Art.ResetStatics(); SoldierArt.ResetStatics(); LightKit.ResetStatics();
+            PixelText.ResetStatics(); MapUI.ResetStatics(); NavArrow.ResetStatics(); ControlHint.ResetStatics(); MenuKit.ResetStatics(); Art.ResetStatics(); SoldierArt.ResetStatics(); LightKit.ResetStatics();
             Player.ResetStatics(); PlayerBar.ResetStatics(); Enemy.ResetStatics(); Boss.ResetStatics(); BossHazard.ResetStatics(); Survivor.ResetStatics(); LaserSight.ResetStatics();
             Level.ResetStatics(); Siege.ResetStatics(); AirStrike.ResetStatics(); SpawnDoors.ResetStatics(); ShadowKit.ResetStatics(); FarCull.ResetStatics(); CityBuilder.ResetStatics(); CarModel.ResetStatics(); StreetModel.ResetStatics(); CampModel.ResetStatics(); Body3DKit.ResetStatics(); Gun3D.ResetStatics(); Corpse3D.ResetStatics(); Item3D.ResetStatics(); Fire.ResetStatics(); RescueHeli.ResetStatics(); GunTower.ResetStatics(); SearchLight.ResetStatics(); BattleTank.ResetStatics(); Patient.ResetStatics(); Medic.ResetStatics(); PoliceStandoff.ResetStatics(); Cop.ResetStatics(); Civilian.ResetStatics();
             FX.ResetStatics(); Pickup.ResetStatics(); IntroCutscene.ResetStatics(); CutsceneKit.ResetStatics(); MenuWorld.ResetStatics(); PostFX.ResetStatics(); NightVision.ResetStatics();
