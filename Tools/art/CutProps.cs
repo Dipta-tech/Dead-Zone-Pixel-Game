@@ -600,6 +600,17 @@ public static class CutProps
         K.Text(g, "CHAPTER 1", "Bahnschrift", 76, FontStyle.Regular, K.C(236, 228, 220), 600, 6, 18, true);
         K.Text(g, "KOTA HANCUR", "Bahnschrift", 40, FontStyle.Regular, K.C(200, 60, 50), 600, 120, 16, true);
         g.Dispose(); K.Png(c, "t_chapter"); c.Dispose();
+        Chapter2();
+    }
+
+    // judul chapter 2 (UI/Chapter2Intro.cs): sama gayanya dengan chapter 1
+    public static void Chapter2()
+    {
+        var c = K.New(1200, 200); var g = K.G(c);
+        K.Rect(g, K.C(170, 150, 20, 20), 300, 96, 600, 3);
+        K.Text(g, "CHAPTER II", "Bahnschrift", 76, FontStyle.Regular, K.C(236, 228, 220), 600, 6, 18, true);
+        K.Text(g, "RUMAH SAKIT", "Bahnschrift", 40, FontStyle.Regular, K.C(200, 60, 50), 600, 120, 16, true);
+        g.Dispose(); K.Png(c, "t_chapter2"); c.Dispose();
     }
 
     public static void All() { Titles(); Floor(); Wall(); Tubes(); Console_(); Knife(); }

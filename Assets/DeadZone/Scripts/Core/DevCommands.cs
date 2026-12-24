@@ -52,6 +52,7 @@ namespace DeadZone
             g.run = new RunState { nextMission = int.Parse(n), hasShotgun = true, hasRifle = true, hasSmg = true, hasSniper = true, hasM60 = true, hasScar = true, m60Reserve = 200, scarReserve = 300, shotgunReserve = 60, rifleReserve = 300, smgReserve = 280, sniperReserve = 40, grenades = 9, credits = 500 };
             g.StartMission();
             g.BeginPlay();
+            if (Level.I && Level.I.Hospital) Chapter2Intro.Retry(); // uji cepat chapter 2: sisa gerombolan di atap
             return Status();
         }
 

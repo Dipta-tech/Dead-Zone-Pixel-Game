@@ -1,104 +1,249 @@
 {
  "id": 2,
- "name": "LAB KONTAINMEN",
- "theme": "lab",
- "briefing": "SAYAP LABORATORIUM PENUH MAKHLUK YANG LEBIH CEPAT. KARTU MERAH ADA DI GUDANG SAMPEL, KARTU BIRU DI RUANG SERVER. HATI-HATI: ADA SESUATU YANG BESAR DI DALAM. TITIK JEMPUT ADA DI BARAK.",
- "width": 88,
- "height": 50,
+ "name": "RUMAH SAKIT",
+ "theme": "hospital",
+ "briefing": "HELIKOPTER MENURUNKANMU DI ATAP RUMAH SAKIT. SENDIRIAN. TURUN LEWAT LIFT DAN CARI TANGGA DARURAT.",
+ "width": 112,
+ "height": 96,
  "rooms": [
   {
-   "id": "R1",
-   "name": "LOBI",
-   "x": 2,
-   "y": 2,
-   "w": 22,
-   "h": 18
-  },
-  {
-   "id": "R2",
-   "name": "LAB A",
-   "x": 30,
-   "y": 2,
-   "w": 26,
-   "h": 18
-  },
-  {
-   "id": "R3",
-   "name": "GUDANG SAMPEL",
-   "x": 62,
-   "y": 2,
-   "w": 24,
-   "h": 18
-  },
-  {
-   "id": "R4",
-   "name": "BARAK",
-   "x": 2,
-   "y": 30,
-   "w": 22,
-   "h": 18
-  },
-  {
-   "id": "R5",
-   "name": "RUANG KONTAINMEN",
-   "x": 30,
-   "y": 30,
-   "w": 26,
-   "h": 18
-  },
-  {
-   "id": "R6",
-   "name": "RUANG SERVER",
-   "x": 62,
-   "y": 30,
-   "w": 24,
-   "h": 18
-  }
- ],
- "ambush": [
-  {
    "id": "A1",
-   "room": "R3",
-   "walkers": 6,
-   "runners": 6,
-   "tanks": 0
+   "name": "ATAP HELIPAD",
+   "x": 28,
+   "y": 2,
+   "w": 57,
+   "h": 31,
+   "kind": "roof"
   },
   {
-   "id": "A2",
-   "room": "R5",
-   "walkers": 6,
-   "runners": 6,
-   "tanks": 1
+   "id": "L1",
+   "name": "ICU",
+   "x": 2,
+   "y": 44,
+   "w": 24,
+   "h": 13,
+   "kind": "icu"
+  },
+  {
+   "id": "L2",
+   "name": "RUANG RAWAT 501",
+   "x": 25,
+   "y": 44,
+   "w": 14,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "L3",
+   "name": "RUANG RAWAT 502",
+   "x": 38,
+   "y": 44,
+   "w": 13,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "L4",
+   "name": "LOBI LIFT",
+   "x": 50,
+   "y": 44,
+   "w": 14,
+   "h": 13,
+   "kind": "lobby"
+  },
+  {
+   "id": "L5",
+   "name": "RUANG RAWAT 503",
+   "x": 63,
+   "y": 44,
+   "w": 14,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "L6",
+   "name": "RUANG RAWAT 504",
+   "x": 76,
+   "y": 44,
+   "w": 14,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "L7",
+   "name": "RUANG DOKTER",
+   "x": 89,
+   "y": 44,
+   "w": 21,
+   "h": 13,
+   "kind": "staff"
+  },
+  {
+   "id": "KA",
+   "name": "KORIDOR A",
+   "x": 2,
+   "y": 56,
+   "w": 108,
+   "h": 8,
+   "kind": "hall",
+   "mark": "A"
+  },
+  {
+   "id": "M1",
+   "name": "AULA BARAT",
+   "x": 2,
+   "y": 63,
+   "w": 12,
+   "h": 13,
+   "kind": "hallv"
+  },
+  {
+   "id": "M2",
+   "name": "RUANG OPERASI",
+   "x": 13,
+   "y": 63,
+   "w": 22,
+   "h": 13,
+   "kind": "or"
+  },
+  {
+   "id": "M3",
+   "name": "RADIOLOGI",
+   "x": 34,
+   "y": 63,
+   "w": 17,
+   "h": 13,
+   "kind": "radio"
+  },
+  {
+   "id": "M4",
+   "name": "RUANG TUNGGU",
+   "x": 50,
+   "y": 63,
+   "w": 14,
+   "h": 13,
+   "kind": "wait"
+  },
+  {
+   "id": "M5",
+   "name": "FARMASI",
+   "x": 63,
+   "y": 63,
+   "w": 16,
+   "h": 13,
+   "kind": "pharm"
+  },
+  {
+   "id": "M6",
+   "name": "GUDANG MEDIS",
+   "x": 78,
+   "y": 63,
+   "w": 14,
+   "h": 13,
+   "kind": "store"
+  },
+  {
+   "id": "M7",
+   "name": "LABORATORIUM",
+   "x": 91,
+   "y": 63,
+   "w": 19,
+   "h": 13,
+   "kind": "lab"
+  },
+  {
+   "id": "KB",
+   "name": "KORIDOR B",
+   "x": 2,
+   "y": 75,
+   "w": 108,
+   "h": 8,
+   "kind": "hall",
+   "mark": "B"
+  },
+  {
+   "id": "S1",
+   "name": "RUANG RAWAT 505",
+   "x": 2,
+   "y": 82,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "S2",
+   "name": "RUANG RAWAT 506",
+   "x": 17,
+   "y": 82,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "S3",
+   "name": "KAMAR JENAZAH",
+   "x": 32,
+   "y": 82,
+   "w": 18,
+   "h": 13,
+   "kind": "morgue"
+  },
+  {
+   "id": "S4",
+   "name": "RUANG RAWAT 507",
+   "x": 49,
+   "y": 82,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "S5",
+   "name": "RUANG ISOLASI",
+   "x": 64,
+   "y": 82,
+   "w": 18,
+   "h": 13,
+   "kind": "iso"
+  },
+  {
+   "id": "S6",
+   "name": "RUANG RAWAT 508",
+   "x": 81,
+   "y": 82,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "S7",
+   "name": "TANGGA DARURAT",
+   "x": 96,
+   "y": 82,
+   "w": 14,
+   "h": 13,
+   "kind": "stairs"
   }
  ],
+ "ambush": [],
  "objectives": [
   {
-   "type": "key",
-   "param": "red",
-   "text": "CARI KARTU AKSES LV1",
-   "target": ""
-  },
-  {
-   "type": "key",
-   "param": "blue",
-   "text": "CARI KARTU AKSES LV2",
-   "target": ""
-  },
-  {
-   "type": "extract",
-   "text": "KE HELIPAD, SURVIVE 60 SECOND",
+   "type": "lift",
    "param": "",
-   "target": ""
+   "text": "MASUK KE LIFT DI ATAP"
+  },
+  {
+   "type": "stairs",
+   "param": "S7",
+   "text": "CARI TANGGA DARURAT"
   }
+ ],
+ "goals": [
+  "TURUN LEWAT LIFT",
+  "CARI TANGGA DARURAT"
  ],
  "hasBoss": false,
  "bossRoom": "",
- "summon66": [
-  0,
-  0
- ],
- "summon33": [
-  0,
-  0
- ]
+ "summon66": [],
+ "summon33": []
 }

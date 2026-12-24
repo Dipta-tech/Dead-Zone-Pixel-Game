@@ -55,7 +55,7 @@ namespace DeadZone
         Vector2 home, wanderTo;
         float wanderT;
         bool wandering;
-        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); cellTime = -1f; skins.Clear(); animOf.Clear(); animCache.Clear(); root = null; }
+        internal static void ResetStatics() { Alive.Clear(); pools.Clear(); cellTime = -1f; skins.Clear(); skinIx.Clear(); animOf.Clear(); animCache.Clear(); root = null; }
 
         // Frame 2x resolusi asli + gutter 8 px, rata tengah, telapak kaki 12 piksel dari dasar.
         static Sprite[] AnimStrip(string n, float ppu)
@@ -87,29 +87,46 @@ namespace DeadZone
         // Untuk zombie di menu utama: satu skin acak, gambarnya dimuat di latar belakang supaya menu tidak tersendat.
         internal static IEnumerator RandomAnims(string id, System.Action<Anims> done)
         {
-            string n = "v3/zs_" + id + "_" + Random.Range(0, Mathf.Max(1, SkinCount(id)));
+            string n = "v3/zs_" + id + "_" + Random.Range(0, Mathf.Max(1, id == "walker" ? Ch1Walkers : SkinCount(id)));
             if (!animCache.ContainsKey(n))
                 foreach (var part in new[] { "_walk", "_idle", "_attack" }) yield return Resources.LoadAsync<Texture2D>("Art/hd/" + n + part);
             done(LoadAnims(n, AnimPpu(id)));
         }
 
         // jumlah penampilan tiap jenis (daftar di Tools/art/ZombieSDF.cs, Cast); dihitung tanpa memuat gambarnya
-        static int SkinCount(string id) { switch (id) { case "walker": return 12; case "runner": return 6; case "tank": return 4; case "bloater": return 2; case "crawler": return 3; default: return 0; } }
+        static int SkinCount(string id) { switch (id) { case "walker": return 19; case "runner": return 6; case "tank": return 4; case "bloater": return 2; case "crawler": return 3; default: return 0; } }
+
+        // penampilan walker 12-18 = zombie rumah sakit (suster, satpam, dokter, dokter bedah, pasien): hanya dimuat di chapter 2
+        const int Ch1Walkers = 12;
+        static readonly int[] HospWalk = { 12, 12, 13, 13, 14, 14, 15, 16, 16, 17, 17, 18, 18, 18, 5, 5, 6, 6, 1, 2, 8, 9 }; // + dokter & polisi chapter 1, sedikit warga
+        static readonly Dictionary<string, int[]> skinIx = new Dictionary<string, int[]>();
+        static bool Hosp => Level.I && Level.I.Hospital;
+
+        static Sprite PickSkin(string id, Sprite[] pool)
+        {
+            if (pool.Length == 0) return null;
+            var ix = skinIx[id + (Hosp ? "+" : "")];
+            if (Hosp && id == "walker") { int k = System.Array.IndexOf(ix, HospWalk[Random.Range(0, HospWalk.Length)]); if (k >= 0) return pool[k]; }
+            if (Hosp && id == "runner" && Random.value < 0.5f) { int k = System.Array.IndexOf(ix, 4); if (k >= 0) return pool[k]; } // pasien kabur
+            return pool[Random.Range(0, pool.Length)];
+        }
 
         static Sprite[] Skins(string id)
         {
-            if (skins.TryGetValue(id, out var s)) return s;
-            var list = new List<Sprite>();
-            for (int i = 0, c = SkinCount(id); i < c; i++)
+            string key = id + (Hosp ? "+" : "");
+            if (skins.TryGetValue(key, out var s)) return s;
+            var list = new List<Sprite>(); var ixs = new List<int>();
+            for (int i = 0, c = id == "walker" && !Hosp ? Ch1Walkers : SkinCount(id); i < c; i++)
             {
                 string n = "v3/zs_" + id + "_" + i;
                 var a = LoadAnims(n, AnimPpu(id));
                 if (a == null) continue;
                 var dead = AnimStrip(n + "_dead", AnimPpu(id));
                 var pose = dead != null ? dead[0] : a.idle[0];
-                list.Add(pose); animOf[pose] = a;
+                list.Add(pose); animOf[pose] = a; ixs.Add(i);
             }
-            return skins[id] = list.ToArray();
+            skinIx[key] = ixs.ToArray();
+            return skins[key] = list.ToArray();
         }
 
         void Play(string a, float fps, bool loop = true, bool restart = false)
@@ -217,7 +234,7 @@ namespace DeadZone
             sr.transform.localScale = Vector3.one; if (bb) { bb.roll = 0f; bb.lay = 0f; }
             visual.localPosition = visAt = new Vector3(0, feetY, 0); At = pos; thinkN = 0; fresh = true; sep = Vector2.zero; sees = false;
             var pool = Skins(def.id);
-            skin = pool.Length > 0 ? pool[Random.Range(0, pool.Length)] : null; // semua zombie memakai skin v3 beranimasi penuh
+            skin = PickSkin(def.id, pool); // semua zombie memakai skin v3 beranimasi penuh
             an = skin && animOf.TryGetValue(skin, out var ao) ? ao : null;
             anim.enabled = !skin;
             if (skin) sr.sprite = an != null ? an.idle[0] : skin;

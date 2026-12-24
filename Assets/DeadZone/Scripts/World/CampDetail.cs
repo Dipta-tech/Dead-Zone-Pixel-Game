@@ -10,11 +10,11 @@ namespace DeadZone
     // Data bentuknya dititipkan di MB.l (TEXCOORD1): jarak ke tepi untuk 5 & 7, posisi di papan untuk 6, arah di karung untuk 8.
     public static partial class CampModel
     {
-        const float CamoMat = 5f, WoodMat = 6f, SteelMat = 7f, SackMat = 8f;
+        internal const float CamoMat = 5f, WoodMat = 6f, SteelMat = 7f, SackMat = 8f;
 
         // Segitiga sejak `tri` (yang warnanya lolos `pick`) diberi bahan `mat`, dan tiap titiknya menyimpan jarak ke 4 tepi terdekat
         // dari bidangnya: dipakai shader untuk cat terkelupas tepat di tepi pelat.
-        static void Edges(MB b, int tri, float mat, float code, Func<Color, bool> pick = null)
+        internal static void Edges(MB b, int tri, float mat, float code, Func<Color, bool> pick = null)
         {
             var list = new List<int>(); int keep = tri;
             for (int i = tri; i < b.t.Count; i += 3)
@@ -71,14 +71,14 @@ namespace DeadZone
         static void Paint(MB b, int tri, float seed, float mudH) => Edges(b, tri, CamoMat, Mathf.Round(seed) + Mathf.Clamp(mudH, 0f, 0.95f));
 
         // baja bercat usang untuk semua bagian yang warnanya salah satu dari `cols`
-        static void Worn(MB b, int seed, params Color[] cols)
+        internal static void Worn(MB b, int seed, params Color[] cols)
         {
             var lin = new Color[cols.Length]; for (int i = 0; i < cols.Length; i++) lin[i] = Lin(cols[i]);
             Edges(b, 0, SteelMat, seed, c => { foreach (var q in lin) if (Mathf.Abs(c.r - q.r) + Mathf.Abs(c.g - q.g) + Mathf.Abs(c.b - q.b) < 0.002f) return true; return false; });
         }
 
         // balok / bilah kayu: serat mengikuti sisi terpanjang, bidang lebar terbagi jadi papan-papan
-        static void WoodBox(MB b, Vector3 c, Vector3 s, Color col)
+        internal static void WoodBox(MB b, Vector3 c, Vector3 s, Color col)
         {
             b.Pad(); int f = b.v.Count; var m = b.m; b.m = Matrix4x4.identity; b.Box(Vector3.zero, s, col); b.m = m;
             int a = s.x >= s.y && s.x >= s.z ? 0 : s.y >= s.z ? 1 : 2; var w = m.MultiplyPoint3x4(c); float seed = Mathf.Floor(Mathf.Repeat(w.x * 12.9f + w.y * 37.7f + w.z * 71.3f + s.x * 9f, 60f));

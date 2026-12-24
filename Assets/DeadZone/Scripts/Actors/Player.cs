@@ -9,7 +9,11 @@ namespace DeadZone
     public class Player : MonoBehaviour, IDamageable
     {
         public static Player I;
-        internal static void ResetStatics() { I = null; hitBuf.Clear(); hitDone.Clear(); }
+        internal static void ResetStatics() { I = null; hitBuf.Clear(); hitDone.Clear(); Cine = false; CineTo = null; }
+        // adegan chapter 2 (helikopter mendarat, lift): pemain dipegang skrip, tidak bisa dikendalikan & kebal
+        public static bool Cine;
+        public static Vector2? CineTo; // bila diisi, pemain berjalan sendiri ke titik ini
+        bool hidden;
         Rigidbody2D rb;
         Transform visual;
         SoldierRig rig; // badan, kepala, kaki, kedua tangan & senjata (lihat SoldierRig.cs)
@@ -148,6 +152,20 @@ namespace DeadZone
                 if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) FinishReload(); }
                 aimPoint = PoliceStandoff.I.Center; var sd = aimPoint - GunPivot; if (sd.sqrMagnitude > 0.3f) aimDir = sd.normalized;
                 rig.Face(aimDir.x < 0); rig.motion.aiming = true; rig.Tick(dt, aimPoint, rb.linearVelocity, Reloading ? ReloadProgress : -1f, 0f);
+                UpdateTorch(dt); return;
+            }
+            if (Cine)
+            {
+                moveInput = Vector2.zero; sprinting = false; bufferT = 0f;
+                if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) FinishReload(); }
+                if (hidden) return;
+                if (CineTo.HasValue)
+                {
+                    var cd = CineTo.Value - rb.position;
+                    if (cd.magnitude > 0.12f) { moveInput = cd.normalized * Mathf.Clamp01(cd.magnitude * 1.6f + 0.35f); aimDir = cd.normalized; }
+                }
+                var cl = rb.position + aimDir * 4f;
+                rig.Face(aimDir.x < 0); rig.motion.aiming = false; rig.Tick(dt, cl, rb.linearVelocity, Reloading ? ReloadProgress : -1f, 0f);
                 UpdateTorch(dt); return;
             }
 
@@ -460,7 +478,7 @@ namespace DeadZone
         // ------------------------------------------------------- health & pickup
         public void TakeDamage(DamageInfo d)
         {
-            if (Dead || Evacuated || invulnT > 0 || PoliceStandoff.Scene || AirStrike.On) return; // kebal selama adegan: kamera sedang jauh
+            if (Dead || Evacuated || invulnT > 0 || PoliceStandoff.Scene || AirStrike.On || Cine) return; // kebal selama adegan: kamera sedang jauh
             float absorbed = Mathf.Min(armor, d.amount * 0.5f);
             armor -= absorbed;
             hp = Mathf.Max(0, hp - (d.amount - absorbed));
@@ -477,6 +495,24 @@ namespace DeadZone
             if (bar) bar.Hit();
             if (hp <= 0) Die();
         }
+
+        // adegan chapter 2: sembunyikan pemain (masih di dalam helikopter / lift gelap) dan pindahkan seketika
+        public void CineHide(bool h)
+        {
+            hidden = h;
+            visual.gameObject.SetActive(!h);
+            var shadow = transform.Find("shadow"); if (shadow) shadow.gameObject.SetActive(!h);
+            torch.enabled = spill.enabled = aura.enabled = !h;
+            if (h) { rig.Lamp(0f, 0f); Shader.SetGlobalVector(TorchPos, Vector4.zero); }
+            rb.simulated = !h;
+            if (bar) bar.gameObject.SetActive(!h);
+        }
+        public void Teleport(Vector2 p)
+        {
+            rb.position = p; transform.position = p; rb.linearVelocity = Vector2.zero; walkVel = Vector2.zero; knockVel = Vector2.zero;
+            CameraRig.I?.Snap(p);
+        }
+        public void Face(Vector2 dir) { if (dir.sqrMagnitude > 0.01f) aimDir = dir.normalized; }
 
         // Naik ke helikopter: pemain berlari ke pintu lalu menghilang ke dalam kabin.
         public void Board(Vector2 door)

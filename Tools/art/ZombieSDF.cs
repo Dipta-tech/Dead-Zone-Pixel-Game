@@ -17,6 +17,7 @@ public class ZSpec // satu jenis penampilan
     public string bottom = "jeans"; // jeans shorts cargo skirt torn
     public string hair = "short";   // bald short long messy helmet cap hard hood pony
     public bool shoes = true, pack, mask, boil, crawl;
+    public bool steth, badge, ncap, surg; // rumah sakit: stetoskop, kartu pengenal, topi perawat, masker bedah turun ke leher
     public int[] skin = { 128, 140, 104 }, topC = { 120, 46, 40 }, top2 = { 190, 186, 176 }, pants = { 50, 62, 88 }, shoe = { 40, 34, 32 }, hairC = { 44, 32, 24 }, eye = { 255, 214, 96 };
     public int pat;             // corak baju: 0 polos, 1 garis, 2 kotak-kotak, 3 loreng
 }
@@ -173,6 +174,19 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
 
         // ---- rambut / penutup kepala
         Hair(m, s, o, hp, hz, rnd, HS);
+        var hf = (hp(V(1, 0, 0)) - ho).N;
+        if (s.ncap)
+        {   // topi perawat putih terlipat di atas sanggul, dijepit di kedua sisi
+            m.Layer(4); m.Cap(hp(V(-0.06, 0.36, -0.17)), hp(V(-0.06, 0.36, 0.17)), 0.085 * HS, 0.085 * HS, TOP2, 0.02, 0, 0.15, 2.4, hf);
+            m.Cap(hp(V(0.02, 0.40, -0.15)), hp(V(0.02, 0.40, 0.15)), 0.05 * HS, 0.05 * HS, TOP2, 0.015, 0, 0.1, 2.0, hf);
+            m.Layer(9); foreach (int q in new[] { 1, -1 }) m.Ball(hp(V(-0.02, 0.30, q * 0.18)), 0.016 * HS, METAL, 0.005);
+            m.Cap(hp(V(-0.30, 0.16, -0.06)), hp(V(-0.30, 0.16, 0.06)), 0.11 * HS, 0.11 * HS, HAIR, 0.03); // sanggul
+        }
+        if (s.surg)
+        {   // masker bedah melorot ke leher, talinya ke telinga
+            m.Layer(9); m.Cap(hp(V(0.20, -0.36, -0.10)), hp(V(0.20, -0.36, 0.10)), 0.10 * HS, 0.10 * HS, TOP2, 0.02, 0, 0.6, 1.9, hf);
+            foreach (int q in new[] { 1, -1 }) m.Cap(hp(V(0.20, -0.34, q * 0.15)), hp(V(-0.04, 0.02, q * 0.225)), 0.010, 0.010, TOP2, 0.004);
+        }
 
         // ---- luka terbuka di perut/dada: rusuk dan isi perut terlihat menembus baju
         if (s.ribs)
@@ -183,7 +197,7 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
         }
 
         // ---- lengan
-        var tops = new List<Action>(); bool longS = tp == "plaid" || tp == "suit" || tp == "hoodie" || tp == "armor" || tp == "coat", shortS = tp == "tee" || tp == "hivis" || dress; int sleeveM = tp == "hivis" ? TOP2 : TOP, jackL = tp == "armor" || tp == "hivis" || tp == "tee" || dress ? 1 : 3;
+        var tops = new List<Action>(); bool longS = tp == "plaid" || tp == "suit" || tp == "hoodie" || tp == "armor" || tp == "coat" || tp == "guard", shortS = tp == "tee" || tp == "hivis" || tp == "scrubs" || dress; int sleeveM = tp == "hivis" ? TOP2 : TOP, jackL = tp == "armor" || tp == "hivis" || tp == "tee" || tp == "guard" || tp == "scrubs" || dress ? 1 : 3;
         for (int n = 0; n < 2; n++)
         {
             int q = n == 0 ? 1 : -1; double ar = 0.165 * s.arm * (s.fem ? 0.85 : 1), l0 = 0.82 * Math.Sqrt(s.sh), l1 = 0.80 * Math.Sqrt(s.sh); var sh = up(V(0.0, 1.14 + br, q * SW)); var hd = sh + (n == 0 ? o.h0 : o.h1) * Math.Sqrt(s.sh); var el = BossHD.Ik(sh, ref hd, l0, l1, V(-0.7, -0.35, q * 0.55)); bool cut = s.stump == n;
@@ -224,6 +238,21 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
             for (int i = 0; i < 11; i++) { double a = i * 0.571 + 0.2 * R(), rx = 0.33 * bk + g * 0.8, ln = 0.06 + 0.20 * R(); var b0 = lo(V(0.01 + rx * Math.Cos(a), 0.02 - hem * 1.2, rx * 1.2 * Math.Sin(a))); m.Cap(b0, b0 + V(-0.02 + o.sway * 0.1, -ln, 0), 0.075, 0.016, mat, 0.05, 0, 1); }
         };
         if (tp == "tee" || tp == "hivis") torso(1, tp == "hivis" ? TOP2 : TOP, 0.045, 0.10, 0.12);
+        else if (tp == "scrubs")
+        {   // baju jaga: lengan pendek, kerah V, saku dada, ujung baju menutup pinggul
+            torso(1, TOP, 0.05, 0.16, 0.12); m.Carve(up(V(0.50, 1.20, 0)), 0.17, 0.02, 2);
+            m.Layer(9); m.Cap(up(V(0.43 * bk + 0.3 * ft, 0.92, 0.19)), up(V(0.43 * bk + 0.3 * ft, 0.78, 0.19)), 0.075, 0.075, TOP, 0.015, 0, 0.3, 2.2, V(1, 0, 0));
+            foreach (int q in new[] { 1, -1 }) m.Cap(up(V(0.30, 1.30, q * 0.13)), up(V(0.47, 1.06, q * 0.015)), 0.035, 0.03, TOP, 0.01, 0, 0.2, 1.6, zz); // tepi kerah V
+        }
+        else if (tp == "guard")
+        {   // seragam satpam: kemeja lengan panjang, kerah, tutup bahu, lencana, sabuk & pentungan
+            torso(1, TOP, 0.05, 0.06, 0.12); m.Layer(3);
+            foreach (int q in new[] { 1, -1 }) { m.Cap(up(V(0.05, 1.40, q * 0.15)), up(V(0.33, 1.22, q * 0.13)), 0.07, 0.05, TOP, 0.03, 0, 0.2, 1.8, zz); m.Cap(up(V(0.16, 1.17 + br, q * SW * 0.62)), up(V(-0.16, 1.18 + br, q * SW * 0.62)), 0.055, 0.055, TOP2, 0.02, 0, 0.2, 2.2, zz); }
+            m.Layer(9); m.Ball(up(V(0.46 * bk + 0.3 * ft, 0.98, 0.20)), 0.055, METAL, 0.01); m.Cap(up(V(0.45 * bk + 0.3 * ft, 0.92, -0.20)), up(V(0.45 * bk + 0.3 * ft, 0.84, -0.20)), 0.06, 0.06, TOP2, 0.015, 0, 0.3, 2.2, V(1, 0, 0));
+            for (int i = 0; i < 5; i++) m.Ball(up(V(0.47 * bk + 0.3 * ft, 0.42 + i * 0.19, 0.0)), 0.022, METAL, 0.005);
+            for (int i = 0; i < 14; i++) { double a0 = i * 0.4488, a1 = a0 + 0.4488; m.Cap(lo(V(0.02 + 0.38 * bk + 0.3 * ft * Math.Max(0, Math.Cos(a0)), 0.18, 0.46 * bk * Math.Sin(a0))), lo(V(0.02 + 0.38 * bk + 0.3 * ft * Math.Max(0, Math.Cos(a1)), 0.18, 0.46 * bk * Math.Sin(a1))), 0.05, 0.05, SOLE, 0.02); }
+            m.Ball(lo(V(0.40 * bk + 0.3 * ft, 0.18, 0)), 0.06, METAL, 0.01); m.Cap(lo(V(0.0, 0.14, -0.50 * bk)), lo(V(0.06, -0.50, -0.56 * bk)), 0.042, 0.038, SOLE, 0.01);
+        }
         else if (tp == "tank") { m.Layer(1); m.Cap(up(V(0.02, 0.64, 0)), up(V(0.03, 0.94 + br, 0)), tr * 0.99 + 0.04, tr * 0.98 + 0.04, TOP, 0.12, 0, BL, 1.30 * bw * Math.Sqrt(s.sh), zz); m.Cap(lo(V(0.01, -0.08, 0)), up(V(0.03, 0.56, 0)), 0.385 * bk, 0.385 * bk, TOP, 0.12, 0, BL, 1.24, zz); if (ft > 0.01) m.Cap(lo(V(0.10 + 0.30 * ft, 0.30, 0)), up(V(0.10 + 0.30 * ft, 0.66, 0)), 0.40 + 0.62 * ft, 0.38 + 0.56 * ft + br, TOP, 0.15, 0, BL, 1.08, zz);
             foreach (int q in new[] { 1, -1 }) { m.Cap(up(V(0.28 * bk, 1.12, q * 0.24)), up(V(-0.02, 1.36, q * 0.26)), 0.06, 0.06, TOP, 0.04, 0, 0.3, 1.6, zz); m.Cap(up(V(-0.02, 1.36, q * 0.26)), up(V(-0.28 * bk, 1.1, q * 0.24)), 0.06, 0.06, TOP, 0.04, 0, 0.3, 1.6, zz); }
             for (int i = 0; i < 9; i++) { double a = i * 0.7 + R(), rx = 0.36 * bk + 0.3 * ft; var b0 = lo(V(0.02 + 0.3 * ft + rx * Math.Cos(a), -0.16, rx * 1.2 * Math.Sin(a))); m.Cap(b0, b0 + V(0, -0.08 - 0.2 * R(), 0), 0.07, 0.014, TOP, 0.05, 0, 1); } }
@@ -258,6 +287,23 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
             m.Carve(up(V(0.10 + 0.95 * ft + 0.2, 0.36, 0.16)), 0.24, 0.05, 1 | 2); m.Cap(up(V(0.30 + 0.5 * ft, 0.28, 0.12)), up(V(0.30 + 0.5 * ft, 0.46, 0.20)), 0.27, 0.27, GUM, 0.02);
         }
 
+        if (s.steth)
+        {   // stetoskop melingkar di leher, ujungnya menggantung di dada
+            m.Layer(9); V3 q0 = up(V(-0.12, 1.40, 0));
+            foreach (int q in new[] { 1, -1 })
+            {
+                var a = up(V(0.08, 1.34, q * 0.21)); var b = up(V(0.38 * bk, 1.10, q * 0.20)); var c = up(V(0.46 * bk + 0.3 * ft, q > 0 ? 0.70 : 0.86, q * 0.14));
+                m.Cap(q0, a, 0.022, 0.022, SOLE, 0.01); m.Cap(a, b, 0.022, 0.022, SOLE, 0.01); m.Cap(b, c, 0.022, 0.02, SOLE, 0.01);
+                if (q > 0) { m.Cap(c, c + V(0.01, -0.04, 0), 0.06, 0.06, METAL, 0.01, 0, 0, 1.8, V(1, 0, 0)); } else m.Ball(c, 0.03, METAL, 0.01);
+            }
+        }
+        if (s.badge)
+        {   // kartu pengenal bertali
+            m.Layer(9); var k = up(V(0.47 * bk + 0.3 * ft, 0.80, -0.08));
+            foreach (int q in new[] { 1, -1 }) m.Cap(up(V(0.10, 1.36, q * 0.17)), k + V(0, 0.09, q * 0.03), 0.015, 0.015, GEAR, 0.005);
+            m.Cap(k + V(0, 0.08, 0), k - V(0, 0.08, 0), 0.06, 0.06, TOP2, 0.01, 0, 0.2, 2.6, V(1, 0, 0));
+        }
+
         // ---- kaki
         if (s.crawl) { Stub(m, s, o, P, rnd); m.Done(); return m; }
         for (int n = 0; n < 2; n++)
@@ -268,7 +314,7 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
             if (s.shoes) { m.Layer(5); m.Cap(he, tb, 0.125 * fs, 0.105 * fs, SHOE, 0.06, 0, 0.3, 1.12, V(0, 0, 1)); m.Cap(an + V(-0.01, 0.10, 0), an + V(-0.01, -0.03, 0), 0.125 * fs, 0.13 * fs, SHOE, 0.06); m.Layer(9); m.Cap(he + V(0, -0.095 * fs, 0), tb + V(0.01, -0.075 * fs, 0), 0.05 * fs, 0.045 * fs, SOLE, 0.01, 0, 0, 2.3, V(0, 0, 1)); for (int i = 0; i < 3; i++) { var lc = V3.Lerp(he, tb, 0.55 + i * 0.13) + V(0, 0.115 * fs, 0); m.Cap(lc + V(0, 0, -0.05), lc + V(0, 0, 0.05), 0.013, 0.013, TOP2, 0.01); } }
             else { m.Layer(0); m.Cap(he, tb, 0.095 * fs, 0.08 * fs, SKIN, 0.05, RW, BL, 1.25, V(0, 0, 1)); for (int i = 0; i < 5; i++) { double z = (i - 2) * 0.042 * fs; m.Cap(tb + V(0, 0, z), tb + td * ((0.10 - Math.Abs(i - 1) * 0.012) * fs) + V(0, -0.02, z * 1.2), 0.034 * fs, 0.028 * fs, SKIN, 0.015, RW, 0.4); } }
             // celana
-            if (s.bottom == "jeans" || s.bottom == "cargo" || s.bottom == "torn" || s.bottom == "shorts")
+            if (s.bottom == "jeans" || s.bottom == "cargo" || s.bottom == "torn" || s.bottom == "shorts" || s.bottom == "slacks")
             {
                 double g = s.bottom == "cargo" ? 0.075 : 0.045, en = s.bottom == "torn" ? (n == 0 ? 0.45 : 0.92) : 0.92; m.Layer(2); m.Cap(hip + V(0, 0.05, 0), V3.Lerp(hip, kn, 0.6), 0.235 * lr + g, 0.205 * lr + g, PANTS, 0.12, 0, BL * 0.4); V3 e0, e1; double rr;
                 if (s.bottom == "shorts") { e0 = V3.Lerp(hip, kn, 0.6); e1 = V3.Lerp(hip, kn, 0.92); rr = 0.20 * lr + g; m.Cap(e0, e1, 0.205 * lr + g, rr, PANTS, 0.10, 0, BL * 0.4); }
@@ -285,13 +331,13 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
     static void Hair(Model m, ZSpec s, ZPose o, Func<V3, V3> hp, V3 hz, Random rnd, double HS)
     {
         Func<double> R = () => rnd.NextDouble(); string h = s.hair; if (h == "bald") return;
-        if (h == "helmet" || h == "hard" || h == "cap")
+        if (h == "helmet" || h == "hard" || h == "cap" || h == "scrub")
         {
-            int mt = h == "cap" ? TOP2 : HELM; double g = h == "cap" ? 0.030 : 0.062; m.Layer(4); m.Cap(hp(V(-0.10, 0.175, 0)), hp(V(0.07, 0.185, 0)), (0.262 + g) * HS, (0.250 + g) * HS, mt, 0.04, 0, 0.3, h == "cap" ? 0.9 : 0.98, hz);
+            int mt = h == "cap" ? TOP2 : h == "scrub" ? TOP : HELM; double g = h == "cap" ? 0.030 : h == "scrub" ? 0.028 : 0.062; m.Layer(4); m.Cap(hp(V(-0.10, 0.175, 0)), hp(V(0.07, 0.185, 0)), (0.262 + g) * HS, (0.250 + g) * HS, mt, 0.04, 0, 0.3, (h == "cap" || h == "scrub") ? 0.9 : 0.98, hz);
             m.Carve(hp(V(0.36, -0.17, 0)), 0.33 * HS, 0.02, 16); m.Carve(hp(V(0.06, -0.30, 0)), 0.36 * HS, 0.02, 16); m.Carve(hp(V(-0.26, -0.30, 0)), 0.34 * HS, 0.02, 16); m.Layer(9);
             if (h == "cap") m.Cap(hp(V(0.26, 0.155, 0)), hp(V(0.47, 0.115, 0)), 0.028 * HS, 0.020 * HS, mt, 0.01, 0, 0.2, 7.0, hz);
             else if (h == "hard") { m.Cap(hp(V(0.24, 0.135, 0)), hp(V(0.40, 0.11, 0)), 0.030 * HS, 0.022 * HS, HELM, 0.01, 0, 0, 7.5, hz); m.Cap(hp(V(-0.30, 0.36, 0)), hp(V(0.24, 0.40, 0)), 0.05 * HS, 0.05 * HS, HELM, 0.01); }
-            else { m.Cap(hp(V(0.30, 0.27, -0.045)), hp(V(0.30, 0.27, 0.045)), 0.05 * HS, 0.05 * HS, METAL, 0.01); foreach (int q in new[] { 1, -1 }) m.Cap(hp(V(0.02, 0.06, q * 0.245)), hp(V(0.22, -0.26, q * 0.08)), 0.016, 0.016, GEAR, 0.01); }
+            else if (h == "helmet") { m.Cap(hp(V(0.30, 0.27, -0.045)), hp(V(0.30, 0.27, 0.045)), 0.05 * HS, 0.05 * HS, METAL, 0.01); foreach (int q in new[] { 1, -1 }) m.Cap(hp(V(0.02, 0.06, q * 0.245)), hp(V(0.22, -0.26, q * 0.08)), 0.016, 0.016, GEAR, 0.01); }
             if (s.mask) { m.Cap(hp(V(0.30, -0.06, 0)), hp(V(0.46, -0.10, 0)), 0.11 * HS, 0.08 * HS, SOLE, 0.02); foreach (int q in new[] { 1, -1 }) m.Cap(hp(V(0.36, -0.13, q * 0.10)), hp(V(0.42, -0.17, q * 0.19)), 0.065 * HS, 0.065 * HS, METAL, 0.01); } return;
         }
         if (h == "hood")
@@ -515,6 +561,14 @@ public static partial class ZombieSDF // bagian manusia hidup (polisi & warga): 
                 l.Add(new ZSpec { name = "kakek kaos kutang", style = 3, skin = Pale, top = "tank", topC = I(192, 186, 166), bottom = "shorts", pants = I(98, 88, 66), hair = "short", hairC = I(168, 164, 158), shoes = false, blood = 0.6, ribs = true });
                 l.Add(new ZSpec { name = "tentara", style = 2, skin = Green, top = "armor", pat = 3, topC = I(96, 106, 70), bottom = "cargo", pants = I(90, 98, 66), hair = "helmet", pack = true, shoe = I(58, 46, 34), stump = 0 });
                 l.Add(new ZSpec { name = "anak punk", style = 0, skin = Blue, top = "plaid", topC = I(40, 38, 42), top2 = I(130, 44, 46), bottom = "torn", pants = I(40, 42, 50), hair = "messy", hairC = I(58, 132, 74), noNose = true });
+                // 12-18: zombie chapter 2 (rumah sakit). Chapter 1 hanya memakai 0-11 (Enemy.cs)
+                l.Add(new ZSpec { name = "suster jaga", style = 2, fem = true, skin = Pale, top = "scrubs", topC = I(214, 140, 160), top2 = I(226, 228, 222), bottom = "slacks", pants = I(206, 132, 152), shoe = I(214, 212, 204), hair = "pony", hairC = I(36, 26, 22), badge = true, blood = 0.85 });
+                l.Add(new ZSpec { name = "suster seragam putih", style = 0, fem = true, skin = Blue, top = "dress", topC = I(222, 224, 216), top2 = I(232, 232, 226), bottom = "none", shoe = I(220, 218, 210), hair = "short", hairC = I(28, 22, 20), ncap = true, badge = true, blood = 0.95, ribs = true });
+                l.Add(new ZSpec { name = "satpam", style = 2, skin = Grey, top = "guard", topC = I(40, 48, 74), top2 = I(26, 30, 48), bottom = "slacks", pants = I(30, 34, 46), hair = "cap", hairC = I(26, 22, 20), blood = 0.7, fat = 0.10 });
+                l.Add(new ZSpec { name = "satpam kemeja putih", style = 1, skin = Brown, top = "guard", topC = I(214, 212, 200), top2 = I(36, 42, 66), bottom = "slacks", pants = I(36, 42, 66), hair = "cap", hairC = I(26, 22, 20), blood = 0.9, stump = 1 });
+                l.Add(new ZSpec { name = "dokter perempuan", style = 3, fem = true, skin = Yel, top = "coat", topC = I(222, 224, 218), top2 = I(120, 150, 186), bottom = "slacks", pants = I(54, 58, 72), hair = "long", hairC = I(34, 24, 20), steth = true, badge = true, blood = 0.9 });
+                l.Add(new ZSpec { name = "dokter bedah", style = 0, skin = Green, top = "scrubs", topC = I(70, 128, 112), top2 = I(150, 196, 200), bottom = "slacks", pants = I(66, 122, 106), shoe = I(206, 208, 204), hair = "scrub", surg = true, blood = 1.0, jawless = true });
+                l.Add(new ZSpec { name = "pasien rawat inap", style = 1, skin = Pale, top = "dress", pat = 1, topC = I(150, 178, 196), top2 = I(206, 220, 226), bottom = "none", hair = "messy", hairC = I(70, 60, 52), shoes = false, raw = 0.35, blood = 0.75, stump = 0 });
                 break;
             case "korban": // warga sipil yang tewas: kulit manusia, mata terpejam, tanpa luka busuk. style = cara tergeletak
                 var sa = I(190, 140, 106); var sb = I(150, 106, 78); var sc = I(206, 164, 134);

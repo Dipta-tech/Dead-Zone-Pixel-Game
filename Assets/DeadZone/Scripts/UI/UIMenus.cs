@@ -408,10 +408,11 @@ namespace DeadZone
             };
             int score = (r.accuracy >= 0.6f ? 2 : r.accuracy >= 0.4f ? 1 : 0) + (r.time <= 720f ? 2 : r.time <= 1200f ? 1 : 0) + (r.kills >= 150 ? 2 : r.kills >= 80 ? 1 : 0);
             string rank = score >= 5 ? "S" : score >= 4 ? "A" : score >= 2 ? "B" : "C";
-            bool last = r.number >= Balance.LastMission;
-            Ending(last ? "KAMU SELAMAT" : "MISI " + r.number + " SELESAI",
-                last ? "HELIKOPTER MEMBAWAMU DAN PARA SURVIVOR MENINGGALKAN KOTA. DI BAWAH SANA, DEAD ZONE BELUM BERAKHIR." : "ZONA INI SUDAH BERSIH. SIAPKAN DIRI UNTUK MISI BERIKUTNYA.",
-                lines, rank, last && r.number < 3, r.number >= 3 ? "LANJUT" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r));
+            bool ch1 = r.number == 1, last = r.number >= Balance.LastMission, next = ch1 && Balance.LastMission >= 2; // chapter 1 tamat -> langsung chapter 2
+            Ending(ch1 ? "KAMU SELAMAT" : last ? "CHAPTER II SELESAI" : "MISI " + r.number + " SELESAI",
+                ch1 ? "HELIKOPTER MEMBAWAMU DAN PARA SURVIVOR MENINGGALKAN KOTA. DI BAWAH SANA, DEAD ZONE BELUM BERAKHIR."
+                    : last ? "KAMU MENEMUKAN TANGGA DARURAT DAN MENINGGALKAN LANTAI 5. RUMAH SAKIT INI MASIH MENYIMPAN BANYAK RAHASIA." : "ZONA INI SUDAH BERSIH. SIAPKAN DIRI UNTUK MISI BERIKUTNYA.",
+                lines, rank, ch1, r.number >= 3 ? "LANJUT" : next ? "CHAPTER II" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r));
         }
 
         public void ShowVictory(RunState run)
@@ -470,7 +471,7 @@ namespace DeadZone
                     // ---- chapter berikutnya
                     var nx = UIKit.TL(f, "Next", 246, 60, 60, ph);
                     MenuKit.Photo(nx, MenuKit.Tex("chapter_2"), 0, 0, 60, ph, new Color(0.85f, 0.9f, 0.9f)); MenuKit.Raw(nx, MenuKit.FadeUp, 0, 20, 60, ph - 20, new Color(0.01f, 0.015f, 0.02f, 1f)); MenuKit.Border(nx, 0, 0, 60, ph, MenuKit.Edge);
-                    MenuKit.Txt(nx, "BERIKUTNYA", 0, ph - 34, 60, 6, MenuKit.Soft, 0.5f, TextAnchor.UpperCenter); MenuKit.Txt(nx, "RUMAH SAKIT", 0, ph - 27, 60, 8, MenuKit.Bone, 0.75f, TextAnchor.UpperCenter); MenuKit.Txt(nx, "SEGERA HADIR", 0, ph - 14, 60, 6, MenuKit.Gold, 0.55f, TextAnchor.UpperCenter);
+                    MenuKit.Txt(nx, "BERIKUTNYA", 0, ph - 34, 60, 6, MenuKit.Soft, 0.5f, TextAnchor.UpperCenter); MenuKit.Txt(nx, "RUMAH SAKIT", 0, ph - 27, 60, 8, MenuKit.Bone, 0.75f, TextAnchor.UpperCenter); MenuKit.Txt(nx, Balance.LastMission >= 2 ? "CHAPTER II" : "SEGERA HADIR", 0, ph - 14, 60, 6, MenuKit.Gold, 0.55f, TextAnchor.UpperCenter);
                     MenuIntro.On(nx, 2.4f, new Vector2(14, 0));
                 }
             }

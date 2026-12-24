@@ -105,6 +105,7 @@ namespace DeadZone
                 case "bossroom": return bossTriggered || bossDead;
                 case "boss": return bossDead;
                 case "rescue": return Survivor.Rescued;
+                case "lift": return HospitalLift.Down; // lift atap -> lantai 5 (HospitalLift.cs)
                 default: return false; // extract: selesai lewat Extract()
             }
         }
@@ -155,6 +156,8 @@ namespace DeadZone
                         return level.bossTrigger ? (Vector2?)level.bossTrigger.zone.center : null;
                     }
                 case "boss": return level.boss ? (Vector2?)level.boss.transform.position : null;
+                case "lift": return HospitalLift.Roof ? (Vector2?)HospitalLift.Roof.Front : null;
+                case "stairs": return HospitalWorld.Exit;
                 case "extract": if (bossTriggered && !bossDead && level.boss) return level.boss.transform.position; return level.extraction ? (Vector2?)level.extraction.transform.position : null;
             }
             return null;
@@ -193,7 +196,7 @@ namespace DeadZone
                 lastRoom = room;
                 HUD.I?.RoomName(room.name);
                 // baru saja melewati gerbangnya: tulisan besar seperti di jalan tol
-                string area = room.id == "R7" ? "CORRIDOR A" : room.id == "R8" ? "CORRIDOR B" : room.id == "R6" ? "AREA HELIPAD" : null;
+                string area = level.Hospital ? null : room.id == "R7" ? "CORRIDOR A" : room.id == "R8" ? "CORRIDOR B" : room.id == "R6" ? "AREA HELIPAD" : null;
                 if (area != null) HUD.I?.Area(area);
             }
             int active = 0;

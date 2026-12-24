@@ -6,7 +6,7 @@ using UnityEngine.Tilemaps;
 
 namespace DeadZone
 {
-    [Serializable] public class RoomJson { public string id, name, mark; /* mark = huruf besar di gerbang menuju ruangan ini */ public int x, y, w, h; }
+    [Serializable] public class RoomJson { public string id, name, mark, kind; /* kind = jenis ruangan rumah sakit (HospitalWorld) */ /* mark = huruf besar di gerbang menuju ruangan ini */ public int x, y, w, h; }
     [Serializable] public class AmbushJson { public string id, room; public int walkers, runners, tanks, alive; }
     [Serializable] public class ObjectiveJson { public string type, param, text, target; }
     [Serializable]
@@ -55,6 +55,7 @@ namespace DeadZone
         public Rect massacre; // zona pembantaian
         public bool Apocalypse; // serbuan kiamat sedang berjalan (TollRush) (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
         public Rect field; // lapangan rumput helipad (World/HeliField.cs)
+        public bool Hospital; // chapter 2: gedung rumah sakit (World/HospitalWorld.cs), 1 karakter denah = 1 unit
         Vector2? sergeantSpot;
         Tilemap floorTM, shadowTM, decorTM, wallTM, coverTM, trackTM;
         float flowTimer;
@@ -79,7 +80,8 @@ namespace DeadZone
             var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}");
             var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}_meta");
             data = JsonUtility.FromJson<LevelJson>(js.text);
-            if (City && data.ambush != null)
+            Hospital = data.theme == "hospital";
+            if (City && !Hospital && data.ambush != null)
                 foreach (var a in data.ambush)
                 {
                     a.walkers = Mathf.CeilToInt(a.walkers * Balance.AmbushMul);
@@ -87,7 +89,7 @@ namespace DeadZone
                 }
             // Peta ASCII diperbesar MapScale kali: tiap petak jadi SxS (dinding/void/cover/X penuh,
             // pintu satu lapis, objek di sub-petak kiri-bawah, sisanya lantai).
-            int S = Mathf.Max(1, Balance.MapScale);
+            int S = Hospital ? 1 : Mathf.Max(1, Balance.MapScale);
             int rw = data.width, rh = data.height;
             var lines = txt.text.Replace("\r", "").Split('\n');
             var raw = new char[rw, rh];
@@ -125,9 +127,10 @@ namespace DeadZone
                 var rect = new Rect(r.x * S, H - (r.y + r.h) * S, r.w * S, r.h * S);
                 rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
-            if (City) { OpenRoad(); SpawnDoors.Clear(); CampModel.PlanField(this); CampModel.PlanStart(this); }
+            if (Hospital) { SpawnDoors.Clear(); HospitalWorld.Plan(this); }
+            else if (City) { OpenRoad(); SpawnDoors.Clear(); CampModel.PlanField(this); CampModel.PlanStart(this); }
             BuildTiles();
-            if (City) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); CampModel.BuildField(this, transform); CampModel.BuildStart(this, transform); }
+            if (City && !Hospital) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); CampModel.BuildField(this, transform); CampModel.BuildStart(this, transform); }
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
@@ -231,6 +234,7 @@ namespace DeadZone
             var gridGo = new GameObject("Grid");
             gridGo.transform.SetParent(transform, false);
             gridGo.AddComponent<Grid>();
+            if (Hospital) { HospitalWorld.Build(this, gridGo.transform); return; }
             if (City) { CityBuilder.BuildTiles(this, gridGo.transform); return; }
             floorTM = NewTilemap(gridGo.transform, "Floor", Order.Floor, false);
             trackTM = NewTilemap(gridGo.transform, "DoorTracks", Order.Track, false);
@@ -290,9 +294,10 @@ namespace DeadZone
         void BuildLights()
         {
             globalLight = LightKit.Make("Global Light", transform, Light2D.LightType.Global);
-            globalLight.intensity = City ? 0.16f : 0.22f;
+            globalLight.intensity = Hospital ? 0.13f : City ? 0.16f : 0.22f;
             globalLight.color = City ? new Color(0.52f, 0.6f, 0.86f) : (Color)new Color32(0x8A, 0xA0, 0xC8, 255);
             Color roomCol = data.theme == "lab" ? new Color(0.75f, 0.85f, 1f) : data.theme == "reactor" ? new Color(1f, 0.55f, 0.35f) : new Color(0.7f, 0.8f, 1f);
+            if (Hospital) { HospitalWorld.Lights(this, transform); return; }
             foreach (var r in rooms)
             {
                 var l = LightKit.Make("RoomLight " + r.id, transform, Light2D.LightType.Point);
@@ -325,7 +330,7 @@ namespace DeadZone
                     switch (c)
                     {
                         case 'P': start = pos; break;
-                        case 'X': if (xMin == null || x < xMin.Value.x || (x == xMin.Value.x && y < xMin.Value.y)) xMin = new Vector2Int(x, y); break;
+                        case 'X': if (Hospital) break; if (xMin == null || x < xMin.Value.x || (x == xMin.Value.x && y < xMin.Value.y)) xMin = new Vector2Int(x, y); break;
                         case 'r': keycards.Add(Keycard.Create(ents, pos, true)); redCard = pos; break;
                         case 'b': keycards.Add(Keycard.Create(ents, pos, false)); break;
                         case 'S': vents.Add(SpawnVent.Create(ents, pos)); break;
@@ -383,12 +388,13 @@ namespace DeadZone
             }
 
             ScatterLoot(ents);
-            if (City) SpawnHorde();
+            if (City && !Hospital) SpawnHorde();
             player = Player.Create(transform, start);
+            if (Hospital) HospitalWorld.Populate(this, ents);
             for (int i = 0; i < survivorSpots.Count; i++) Survivor.Create(ents, survivorSpots[i], i);
             // Commander Gazz berjaga di tengah gerbang pos, sedikit maju, tepat di belakang turret senapan mesin
             if (sergeantSpot.HasValue) Survivor.Create(ents, massacre.width > 1f ? CampModel.GatePost(this) : sergeantSpot.Value, Survivor.Sergeant);
-            if (City && redCard.HasValue) Feast(ents, redCard.Value);
+            if (City && !Hospital && redCard.HasValue) Feast(ents, redCard.Value);
             if (massacre.width > 1f) CampStock(ents);
         }
 

@@ -12,7 +12,7 @@ namespace DeadZone
     {
         const float Every = 0.2f, Margin = 5f;
         static readonly HashSet<string> Names = new HashSet<string> { "CampGlow", "CampfireGlow", "DoorLamp", "DoorSpill", "FenceGlow", "FireCore", "FireGlow", "FloodBeam", "GateLamp",
-            "Headlight", "Headlights", "KeyLight", "NeonLight", "NpcGlow", "PadLight", "PostGlow", "ShopLight", "SignLight", "StreetLight", "Taillight", "TankGlow", "TentLamp", "TowerBeacon", "GateBeacon" };
+            "Headlight", "Headlights", "KeyLight", "NeonLight", "NpcGlow", "PadLight", "PostGlow", "ShopLight", "SignLight", "StreetLight", "Taillight", "TankGlow", "TentLamp", "TowerBeacon", "GateBeacon", "HospLight", "HospGlow" };
         static readonly List<Light2D> lights = new List<Light2D>(), casting = new List<Light2D>();
         static readonly List<ShadowCaster2D> casters = new List<ShadowCaster2D>();
         static readonly HashSet<Object> off = new HashSet<Object>(); // hanya yang dimatikan di sini yang boleh dinyalakan lagi di sini

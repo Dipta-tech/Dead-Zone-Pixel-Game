@@ -123,8 +123,9 @@ namespace DeadZone
         {
             var saved = RunState.Load();
             if (saved == null) { UIRoot.I.ShowNoSave(); return; }
-            if (saved.nextMission > Balance.LastMission) { UIRoot.I.ShowComingSoon(saved.nextMission); return; } // chapter 1 tamat, lanjutannya belum dibuat
+            if (saved.nextMission > Balance.LastMission) { UIRoot.I.ShowComingSoon(saved.nextMission); return; } // chapter terakhir tamat, lanjutannya belum dibuat
             run = saved;
+            if (run.nextMission == 2) { StartChapter2(); return; }
             ShowArmory();
         }
 
@@ -143,6 +144,22 @@ namespace DeadZone
             SetState(GameState.Briefing);
             AudioManager.I.PlayMusic("mus_armory");
             UIRoot.I.ShowBriefing(run.nextMission, level.data);
+        }
+
+        // Chapter 2: langsung sesudah chapter 1 tamat. Mulai lagi dengan pistol saja (upgrade & kredit tetap), adegan helikopter
+        // mendarat di atap rumah sakit, lalu bermain (tanpa toko senjata & layar briefing).
+        public void StartChapter2()
+        {
+            run.nextMission = 2;
+            run.hasShotgun = run.hasRifle = run.hasSmg = run.hasSniper = run.hasM60 = run.hasScar = false;
+            run.shotgunReserve = run.rifleReserve = run.smgReserve = run.sniperReserve = run.m60Reserve = run.scarReserve = 0;
+            run.pistolReserve = Mathf.Max(run.pistolReserve, 200); run.grenades = Balance.StartGrenades;
+            run.Save();
+            snapshot = run.Clone();
+            HospitalLift.ReachedFloor = false;
+            Build(2);
+            SetState(GameState.Playing);
+            Chapter2Intro.Play();
         }
 
         void Build(int n)
@@ -202,6 +219,7 @@ namespace DeadZone
             snapshot = run.Clone();
             Build(run.nextMission);
             BeginPlay();
+            if (level.Hospital) Chapter2Intro.Retry();
         }
 
         public void MissionComplete(MissionResult r)
@@ -216,6 +234,7 @@ namespace DeadZone
         public void AfterMissionComplete(MissionResult r)
         {
             if (r.number >= 3) ShowVictory();
+            else if (r.number == 1 && Balance.LastMission >= 2) StartChapter2(); // chapter 1 tamat: langsung adegan chapter 2
             else if (r.number >= Balance.LastMission) ShowMainMenu();
             else ShowArmory();
         }
@@ -248,7 +267,7 @@ namespace DeadZone
 
         void Update()
         {
-            if (IntroCutscene.Active) return; // Esc/Spasi dipakai untuk melewati cutscene
+            if (IntroCutscene.Active || Chapter2Intro.Active) return; // Esc/Spasi dipakai untuk melewati cutscene
             if (Controls.Pause)
             {
                 if (State == GameState.Playing) Pause();
