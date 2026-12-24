@@ -228,7 +228,7 @@ namespace DeadZone
             AudioManager.I?.PlayMusic("mus_mission", true);
             AudioManager.I?.Ambience(true);
             HUD.I?.Banner("CHAPTER II  -  RUMAH SAKIT", UIKit.Amber);
-            HUD.I?.Hint("SENJATA HANYA PISTOL  -  CARI PINTU LIFT DI ATAP");
+            HUD.I?.Toast("SENJATA HANYA PISTOL  -  CARI PINTU LIFT DI ATAP", UIKit.White);
             Destroy(gameObject);
         }
 
