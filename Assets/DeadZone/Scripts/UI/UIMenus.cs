@@ -412,7 +412,8 @@ namespace DeadZone
             Ending(ch1 ? "KAMU SELAMAT" : last ? "CHAPTER II SELESAI" : "MISI " + r.number + " SELESAI",
                 ch1 ? "HELIKOPTER MEMBAWAMU DAN PARA SURVIVOR MENINGGALKAN KOTA. DI BAWAH SANA, DEAD ZONE BELUM BERAKHIR."
                     : last ? "KAMU MENEMUKAN TANGGA DARURAT DAN MENINGGALKAN LANTAI 5. RUMAH SAKIT INI MASIH MENYIMPAN BANYAK RAHASIA." : "ZONA INI SUDAH BERSIH. SIAPKAN DIRI UNTUK MISI BERIKUTNYA.",
-                lines, rank, ch1, r.number >= 3 ? "LANJUT" : next ? "CHAPTER II" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r));
+                lines, rank, ch1, r.number >= 3 ? "LANJUT" : next ? "CHAPTER II" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r),
+                next ? "MENU UTAMA" : null, Game.I.ShowMainMenu); // progres tersimpan: LANJUTKAN di menu membuka chapter 2
         }
 
         public void ShowVictory(RunState run)
@@ -421,7 +422,7 @@ namespace DeadZone
                 new (string, string)[] { ("TOTAL KILLS", run.kills.ToString()), ("TOTAL UANG", "$" + run.creditsEarnedTotal), ("TOTAL WAKTU", Clock(run.timeSeconds)) }, null, false, "MAIN MENU", Game.I.ShowMainMenu);
         }
 
-        void Ending(string title, string story, (string, string)[] lines, string rank, bool teaser, string button, Action act)
+        void Ending(string title, string story, (string, string)[] lines, string rank, bool teaser, string button, Action act, string button2 = null, Action act2 = null)
         {
             var s = NewScreen();
             MenuKit.Backdrop(s, "menu_dawn", Color.white, true);
@@ -475,7 +476,12 @@ namespace DeadZone
                     MenuIntro.On(nx, 2.4f, new Vector2(14, 0));
                 }
             }
-            MenuIntro.On(MenuKit.Btn(f, button, 105, 157, 110, 13, act, true), 2.8f, new Vector2(0, -8));
+            if (button2 == null) MenuIntro.On(MenuKit.Btn(f, button, 105, 157, 110, 13, act, true), 2.8f, new Vector2(0, -8));
+            else
+            {   // dua pilihan: lanjut (utama, kanan) atau kembali ke lobby
+                MenuIntro.On(MenuKit.Btn(f, button2, 48, 157, 104, 13, act2), 2.8f, new Vector2(0, -8));
+                MenuIntro.On(MenuKit.Btn(f, button, 168, 157, 104, 13, act, true), 2.8f, new Vector2(0, -8));
+            }
             StartCoroutine(FromBlack(s, 1.6f));
             back = null;
         }

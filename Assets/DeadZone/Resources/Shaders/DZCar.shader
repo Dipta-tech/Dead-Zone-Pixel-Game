@@ -12,13 +12,14 @@ Shader "DeadZone/Car"
     // Senter pemain (_DZTorch) menyorot dari samping: sisi yang menghadapnya terang, sisi lain gelap, catnya mengilap.
     // Kedalaman: di kamera miring karakter adalah billboard yang condong, jadi mobil menulis kedalaman titik tanah di
     // bawah pikselnya. Siapa pun yang berdiri di depan mobil tampil utuh, yang di belakang tertutup bodinya.
-    Properties { _NoiseTex("Noise (R kasar, G halus, B lembut)", 2D) = "gray" {} }
+    // _ZWrite = 0: bidang lantai rumah sakit (digambar paling awal, tidak boleh bertabrakan kedalaman dengan mayat/darah di atasnya).
+    Properties { _NoiseTex("Noise (R kasar, G halus, B lembut)", 2D) = "gray" {} [Enum(Off, 0, On, 1)] _ZWrite("ZWrite", Float) = 1 }
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" }
         Blend Off
         Cull Off
-        ZWrite On
+        ZWrite [_ZWrite]
         ZTest LEqual
 
         Pass

@@ -21,6 +21,10 @@ namespace DeadZone
         public static Rect RoofRect, FloorRect;             // batas kamera tiap zona (termasuk dinding)
         public static Vector2 Pad, RoofLift, FloorLift;     // titik turun helikopter, depan lift atap, depan lift lantai 5
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
+        // bidang lantai: tidak menulis kedalaman. Kedalaman DZCar = titik tanah di bawah piksel, jadi lantai sama dalamnya dengan
+        // mayat & darah yang tergeletak di atasnya (berkedip), dan bidang kota 30 unit di bawah atap bisa menimpa atap (area hitam).
+        static Material flat;
+        static Material Flat { get { if (!flat) { flat = new Material(CarModel.Mat) { name = "HospFloor" }; flat.SetFloat("_ZWrite", 0f); } return flat; } }
         static readonly List<Item> items = new List<Item>();
         static readonly List<Gap> gaps = new List<Gap>();
         static readonly HashSet<Vector3Int> skipFace = new HashSet<Vector3Int>(); // (x, y, arah) muka dinding yang dilubangi pintu lift
@@ -206,8 +210,8 @@ namespace DeadZone
                     Quad(r ? roof : b, P(x, y, 0), P(x1 + 1, y, 0), P(x1 + 1, y + 1, 0), P(x, y + 1, 0), Vector3.back, c, r ? ConcreteMat : FloorMat, k.Length * 7 + 3);
                     x = x1;
                 }
-            Put(root, "Floor5", StreetModel.Build(b, "HospFloor"), Vector2.zero, 0f, false, null, Order.Floor);
-            Put(root, "RoofDeck", StreetModel.Build(roof, "HospRoofDeck"), Vector2.zero, 0f, false, null, Order.Floor);
+            Put(root, "Floor5", StreetModel.Build(b, "HospFloor"), Vector2.zero, 0f, false, Flat, Order.Floor);
+            Put(root, "RoofDeck", StreetModel.Build(roof, "HospRoofDeck"), Vector2.zero, 0f, false, Flat, Order.Floor);
         }
 
         // ---- dinding: muka per sel yang menghadap lantai, pita warna (plint, cat bawah, bumper troli, cat atas), tutup atas gelap
@@ -476,8 +480,8 @@ namespace DeadZone
             int p0 = pad.v.Count;
             CarModel.Text(pad, "RS BAKTI HUSADA", P(Pad.x, Pad.y - 4.6f, 0.004f), Vector3.right, Vector3.up, 0.11f, wht);
             for (int i = p0; i < pad.uv.Count; i++) pad.uv[i] = new Vector2(ConcreteMat, 5f);
-            Put(root, "FloorMarks", StreetModel.Build(b, "HospMarks"), Vector2.zero, 0f, false, null, Order.Floor + 1);
-            Put(root, "Helipad", StreetModel.Build(pad, "HospPad"), Vector2.zero, 0f, false, null, Order.Floor + 1);
+            Put(root, "FloorMarks", StreetModel.Build(b, "HospMarks"), Vector2.zero, 0f, false, Flat, Order.Floor + 1);
+            Put(root, "Helipad", StreetModel.Build(pad, "HospPad"), Vector2.zero, 0f, false, Flat, Order.Floor + 1);
         }
         static void Ring(MB b, Vector2 c, float r0, float r1, Color col, int seg = 64, bool dashed = false)
         {
@@ -509,7 +513,7 @@ namespace DeadZone
                 float x = x0 + (float)r.NextDouble() * (x1 - x0), y = y0 + (float)r.NextDouble() * (y1 - y0); float s = 0.8f + (float)r.NextDouble();
                 Quad(b, P(x - s, y - s, -depth + 0.03f), P(x + s, y - s, -depth + 0.03f), P(x + s, y + s, -depth + 0.03f), P(x - s, y + s, -depth + 0.03f), Vector3.back, G(255, 110, 30, 1f), LampMat, 0f);
             }
-            Put(root, "CityBelow", StreetModel.Build(b, "HospCityBelow"), Vector2.zero, 0f, false, null, Order.Floor - 5);
+            Put(root, "CityBelow", StreetModel.Build(b, "HospCityBelow"), Vector2.zero, 0f, false, Flat, Order.Floor - 5);
         }
 
         // ------------------------------------------------------------ cahaya

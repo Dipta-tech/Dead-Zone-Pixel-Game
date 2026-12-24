@@ -283,13 +283,13 @@ namespace DeadZone
             torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
             var hit = Physics2D.Raycast(rb.position, torch.transform.up, 6.5f, Layers.WallMask);
             torchOut = Mathf.MoveTowards(torchOut, hit ? Mathf.Max(1.2f, hit.distance + 0.6f) : 6.5f, dt * 18f);
-            // ikut pemain & dekat dengannya: sorot Commander diredupkan (tidak dimatikan) supaya tidak terlalu silau bertumpuk
-            // dengan senter pemain; lampu di senjatanya tetap menyala
-            var pl = Player.I; bool near = following && pl && !pl.Dead && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 9f * 9f;
-            torchK = Mathf.MoveTowards(torchK, near ? 0.55f : 1f, dt * 2.5f);
-            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = true;
+            // dekat pemain (ikut atau berjaga di helipad): sorot Commander padam pelan supaya tidak tampak senter dobel
+            // bertumpuk dengan senter pemain; tinggal titik lampu kecil di senjatanya
+            var pl = Player.I; bool near = pl && !pl.Dead && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 12f * 12f;
+            torchK = Mathf.MoveTowards(torchK, near ? 0f : 1f, dt * 2.5f);
+            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = torchK > 0.01f;
             rig.BeamSide = Mathf.Clamp01((Mathf.Abs(Mathf.Cos(aimAng * Mathf.Deg2Rad)) - 0.2f) / 0.3f);
-            rig.Lamp(0.75f, Mathf.Min(1.6f, torchOut * 0.3f));
+            rig.Lamp(0.75f * Mathf.Lerp(0.35f, 1f, torchK), Mathf.Min(1.6f, torchOut * 0.3f) * torchK);
         }
 
         bool walking;
