@@ -13,7 +13,7 @@ namespace DeadZone
         static readonly Color Steel = G(156, 160, 164, 0.35f), SteelD = G(92, 96, 100, 0.4f), Chrome = G(196, 200, 204, 0.15f), Lam = G(206, 198, 180),
             Sheet = G(226, 228, 222), Blue = G(70, 112, 150), Vinyl = G(58, 92, 128), Black = G(24, 24, 26), Rubber = G(34, 34, 36), RedC = G(176, 30, 28),
             Plastic = G(222, 222, 216), Green = G(60, 132, 96), Yellow = G(226, 184, 36), Blood = G(96, 8, 8);
-        static Rect pit; // lubang tangga darurat: lantai tidak digambar di sini
+        static readonly List<Rect> pits = new List<Rect>(); // lubang tangga darurat: lantai tidak digambar di sini
 
         static void Bx(MB b, float x, float y, float h, float sx, float sy, float sz, Color c, float mat = 0f) => CarModel.Box(b, P(x, y, h), new Vector3(sx, sy, sz), c, mat);
         static void Cy(MB b, float x0, float y0, float h0, float x1, float y1, float h1, float r, Color c, int seg = 8, float r1 = -1f) => CarModel.Cyl(b, P(x0, y0, h0), P(x1, y1, h1), r, r1 < 0f ? r : r1, c, seg);
@@ -97,12 +97,31 @@ namespace DeadZone
                     case "lab": Lab(it); break;
                     case "staff": Staff(it); break;
                     case "morgue": Morgue(it); break;
-                    case "lobby": Lobby(it); break;
+                    case "lobby": if (room.id == "1L") MainLobby(it); else Lobby(it); break;
+                    case "foyer": Foyer(it); break;
                     case "stairs": Stairs(it); break;
+                    case "svc": Service(it); break;
+                    case "tech": Tech(it); break;
+                    case "vhall": VHall(it); break;
+                    case "elec": Elec(it); break;
+                    case "gen": Gen(it); break;
                     case "hall": Hall(it); break;
                     case "hallv": HallV(it); break;
                     case "roof": Roof(it); break;
                 }
+                if (k != "roof" && k != "stairs") Litter(it, k);
+            }
+        }
+
+        // sampah medis di lantai: kertas, botol obat, kasa berdarah, pecahan kaca, kantong infus, suntikan (tanpa collider)
+        static void Litter(Rect r, string k)
+        {
+            int n = Mathf.RoundToInt(r.width * r.height / (k == "hall" ? 5f : 8f));
+            for (int i = 0, t = 0; i < n && t < n * 6; t++)
+            {
+                var p = new Vector2(Rf(r.xMin + 0.4f, r.xMax - 0.4f), Rf(r.yMin + 0.4f, r.yMax - 0.4f));
+                var q = Level.Cell(p); if (!Plain(q.x, q.y) || InPit(q.x, q.y)) continue;
+                items.Add(new Item { kind = "debris", pos = p, rot = Rf(0f, 360f), solid = false, seed = rnd.Next(1000) }); i++;
             }
         }
 
@@ -113,6 +132,9 @@ namespace DeadZone
             Place("cab", head + s * 0.95f, rot, new Vector2(0.55f, 0.5f));
             if (icu) { Place("monitor", head - s * 1.0f, rot, new Vector2(0.5f, 0.5f)); Place("vent", head - s * 1.0f + f * 0.85f, rot, new Vector2(0.6f, 0.6f)); }
             else Place("iv", head - s * 0.85f + f * 0.25f, rot, new Vector2(0.4f, 0.4f), false);
+            if (R01() < 0.8f) Place("overbed", c + f * 0.75f + s * 0.92f, rot, new Vector2(0.95f, 0.5f));          // meja makan pasien
+            if (!icu && R01() < 0.6f) Place("chair", c - s * 1.05f + f * 0.9f, rot + Rf(-40f, 40f), new Vector2(0.55f, 0.55f), false); // kursi penunggu
+            if (icu && R01() < 0.7f) Place("oxy1", c + f * 0.2f + s * 0.95f, rot, new Vector2(0.4f, 0.4f));
         }
 
         static void Ward(Rect r, bool icu, bool iso)
@@ -129,6 +151,12 @@ namespace DeadZone
             else { Place("wheelchair", new Vector2(r.xMax - 0.8f, r.center.y), 90f + Rf(-30f, 30f), new Vector2(0.7f, 0.95f)); Place("chair", new Vector2(r.xMin + 0.7f, r.center.y - 0.6f), Rf(0f, 360f), new Vector2(0.55f, 0.55f), false); }
             OnWall("clock", new Vector2(r.center.x, r.yMax), 180f);
             if (icu) Place("crash", new Vector2(r.xMin + 0.7f, r.center.y + 0.6f), -90f, new Vector2(0.75f, 0.6f));
+            // wastafel & lemari obat di dinding samping, troli obat & sekat di lorong tengah antar-ranjang
+            Place("sink", new Vector2(r.xMin + 0.26f, r.center.y + 1.3f), -90f, new Vector2(0.7f, 0.5f));
+            OnWall("medcab", new Vector2(r.xMax, r.center.y + 0.9f), 90f);
+            Place("pilltrolley", new Vector2(r.center.x + Rf(-2f, 2f), r.center.y + Rf(-0.4f, 0.4f)), Rf(-20f, 20f), new Vector2(0.75f, 0.55f));
+            if (!iso) Place("screen", new Vector2(r.center.x + Rf(-4f, 4f), r.center.y + Rf(-0.5f, 0.5f)), Rf(-30f, 30f), new Vector2(1.6f, 0.5f));
+            if (R01() < 0.5f) Place("boxes", new Vector2(r.xMax - 0.5f, r.center.y - 1.4f), 90f, new Vector2(0.9f, 0.9f));
         }
 
         static void Operating(Rect r)
@@ -144,6 +172,10 @@ namespace DeadZone
             }
             for (float x = r.xMin + 1.4f; x < r.xMax - 1f; x += 2.6f) Place("glasscab", new Vector2(x, r.yMax - 0.3f), 180f, new Vector2(2.2f, 0.5f));
             Place("bin", new Vector2(r.xMin + 0.5f, r.yMin + 0.5f), 0f, new Vector2(0.45f, 0.45f));
+            Place("sink", new Vector2(r.xMin + 0.26f, r.center.y), -90f, new Vector2(0.7f, 0.5f)); Place("sink", new Vector2(r.xMin + 0.26f, r.center.y + 0.9f), -90f, new Vector2(0.7f, 0.5f));
+            Place("crash", new Vector2(r.xMax - 0.4f, r.center.y - 1.2f), 90f, new Vector2(0.75f, 0.6f));
+            Place("oxy1", new Vector2(r.xMax - 0.4f, r.center.y + 0.3f), 90f, new Vector2(0.4f, 0.4f));
+            Place("boxes", new Vector2(r.xMax - 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
         }
 
         static void Radiology(Rect r)
@@ -153,10 +185,18 @@ namespace DeadZone
             Place("desk", new Vector2(r.xMin + 1.2f, r.center.y - 1.5f), -90f, new Vector2(1.7f, 0.8f));
             OnWall("xray", new Vector2(r.xMin + 2.5f, r.yMax), 180f); OnWall("xray", new Vector2(r.xMax - 2.5f, r.yMax), 180f);
             Place("shelf", new Vector2(r.xMax - 0.3f, r.center.y), 90f, new Vector2(2.2f, 0.55f));
+            Place("chair", new Vector2(r.xMin + 2.2f, r.center.y - 1.4f), 100f, new Vector2(0.55f, 0.55f), false);
+            Place("pilltrolley", new Vector2(r.center.x + 2.4f, r.center.y - 1.5f), 0f, new Vector2(0.75f, 0.55f));
+            Place("boxes", new Vector2(r.xMax - 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("wheelchair", new Vector2(r.center.x - 2.6f, r.yMin + 0.9f), Rf(-30f, 30f), new Vector2(0.7f, 0.95f));
         }
 
         static void Waiting(Rect r)
         {
+            var desk = new Vector2(r.center.x, r.yMax - 0.95f);
+            if (Place("reception", desk, 180f, new Vector2(4.5f, 1.3f), true, "INFORMASI")) items.Add(new Item { kind = "hsign", pos = desk + Vector2.down * 0.2f, solid = false, text = "INFORMASI" });
+            Place("table", new Vector2(r.center.x, r.yMin + 2.4f), 0f, new Vector2(1.2f, 0.6f));
+            Place("plant", new Vector2(r.xMin + 0.5f, r.yMin + 2.6f), 0f, new Vector2(0.55f, 0.55f));
             for (float y = r.yMax - 3.2f; y > r.yMin + 3.5f; y -= 2.1f)
                 for (int s = -1; s <= 1; s += 2) Place("seats", new Vector2(r.center.x + s * 2.6f, y), 180f, new Vector2(2.6f, 0.75f));
             Place("vending", new Vector2(r.xMin + 0.8f, r.yMax - 0.45f), 180f, new Vector2(1.0f, 0.85f));
@@ -170,7 +210,16 @@ namespace DeadZone
         {
             for (float x = r.xMin + 1.3f; x < r.xMax - 1f; x += 2.4f) Place("shelf", new Vector2(x, r.yMax - 0.3f), 180f, new Vector2(2.2f, 0.55f));
             for (float y = r.yMax - 2.4f; y > r.yMin + 1.5f; y -= 2.4f) { Place("shelf", new Vector2(r.xMin + 0.3f, y), -90f, new Vector2(2.2f, 0.55f)); Place("shelf", new Vector2(r.xMax - 0.3f, y), 90f, new Vector2(2.2f, 0.55f)); }
-            Place("counter", new Vector2(r.center.x - 1.5f, r.center.y - 1.6f), 0f, new Vector2(4.2f, 0.75f));
+            var ctr = new Vector2(r.center.x - 1.5f, r.center.y - 1.6f);
+            if (Place("counter", ctr, 0f, new Vector2(4.2f, 0.75f))) items.Add(new Item { kind = "hsign", pos = ctr + Vector2.up * 0.1f, solid = false, text = "APOTEK" });
+            // rak obat dua sisi di tengah, troli obat, kardus kiriman obat
+            Place("island", new Vector2(r.center.x - 2.4f, r.center.y + 1.2f), 0f, new Vector2(2.2f, 1.05f));
+            Place("island", new Vector2(r.center.x + 2.2f, r.center.y + 1.2f), 0f, new Vector2(2.2f, 1.05f));
+            Place("pilltrolley", new Vector2(r.center.x + 2.6f, r.center.y - 1.5f), 15f, new Vector2(0.75f, 0.55f));
+            Place("pilltrolley", new Vector2(r.xMin + 1.5f, r.yMin + 0.6f), 0f, new Vector2(0.75f, 0.55f));
+            Place("boxes", new Vector2(r.xMax - 1.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("boxes", new Vector2(r.xMax - 2.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("fridge", new Vector2(r.center.x + 0.9f, r.yMin + 0.45f), 0f, new Vector2(0.9f, 0.75f));
         }
 
         static void Storage(Rect r)
@@ -179,6 +228,9 @@ namespace DeadZone
                 for (float x = r.xMin + 1.4f; x < r.xMax - 1.2f; x += 2.5f) Place("shelf", new Vector2(x, y), 180f, new Vector2(2.2f, 0.55f));
             Place("oxygen", new Vector2(r.xMax - 0.6f, r.yMin + 1.2f), 0f, new Vector2(0.9f, 0.6f));
             Place("linen", new Vector2(r.xMin + 0.8f, r.yMin + 1.3f), 0f, new Vector2(0.9f, 0.6f));
+            for (int i = 0; i < 6; i++) Place("boxes", new Vector2(Rf(r.xMin + 0.8f, r.xMax - 0.8f), Rf(r.yMin + 0.8f, r.yMax - 1f)), Rf(-20f, 20f), new Vector2(0.9f, 0.9f));
+            Place("pilltrolley", new Vector2(r.center.x, r.yMin + 0.6f), 0f, new Vector2(0.75f, 0.55f));
+            Place("wheelchair", new Vector2(r.xMin + 2.2f, r.yMin + 0.9f), Rf(-20f, 20f), new Vector2(0.7f, 0.95f));
         }
 
         static void Lab(Rect r)
@@ -188,6 +240,10 @@ namespace DeadZone
             Place("labbench", new Vector2(r.center.x + 1.3f, r.center.y - 0.4f), 0f, new Vector2(2.6f, 0.8f));
             Place("fridge", new Vector2(r.xMax - 0.45f, r.center.y - 1.5f), 90f, new Vector2(0.9f, 0.75f));
             Place("biobin", new Vector2(r.xMin + 0.5f, r.yMin + 0.8f), 0f, new Vector2(0.6f, 0.6f));
+            Place("sink", new Vector2(r.xMin + 0.26f, r.center.y + 1.2f), -90f, new Vector2(0.7f, 0.5f));
+            Place("pilltrolley", new Vector2(r.center.x, r.yMin + 0.6f), 0f, new Vector2(0.75f, 0.55f));
+            Place("boxes", new Vector2(r.xMax - 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("chair", new Vector2(r.center.x - 1.3f, r.center.y - 1.3f), Rf(0f, 360f), new Vector2(0.55f, 0.55f), false);
         }
 
         static void Staff(Rect r)
@@ -199,6 +255,10 @@ namespace DeadZone
             Place("table", new Vector2(r.center.x - 1.5f, r.yMin + 2.5f), 0f, new Vector2(1.2f, 0.6f));
             Place("water", new Vector2(r.xMax - 0.5f, r.yMin + 0.6f), 0f, new Vector2(0.45f, 0.45f));
             OnWall("board", new Vector2(r.xMax - 3.3f, r.yMax), 180f);
+            Place("fridge", new Vector2(r.xMax - 0.45f, r.center.y), 90f, new Vector2(0.9f, 0.75f));
+            Place("sink", new Vector2(r.xMax - 0.26f, r.center.y + 1.4f), 90f, new Vector2(0.7f, 0.5f));
+            Place("boxes", new Vector2(r.xMin + 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("chair", new Vector2(r.xMax - 4.5f, r.yMax - 2.4f), Rf(150f, 210f), new Vector2(0.55f, 0.55f), false);
         }
 
         static void Morgue(Rect r)
@@ -208,6 +268,9 @@ namespace DeadZone
             Place("autopsy", new Vector2(r.center.x + 3f, r.center.y - 0.8f), 0f, new Vector2(0.85f, 2.2f));
             Place("gurney", new Vector2(r.xMax - 0.7f, r.center.y - 1f), 0f, new Vector2(0.75f, 2.2f), true, "bag");
             Place("gurney", new Vector2(r.xMin + 0.7f, r.center.y - 1.6f), 0f, new Vector2(0.75f, 2.2f), true, "sheet");
+            for (int i = 0; i < 4; i++) Place("bodybag", new Vector2(Rf(r.xMin + 1.5f, r.xMax - 1.5f), Rf(r.yMin + 1.2f, r.center.y - 2f)), Rf(-30f, 30f) + (i % 2) * 90f, new Vector2(0.7f, 2.0f), false);
+            Place("sink", new Vector2(r.xMax - 0.26f, r.center.y + 1.6f), 90f, new Vector2(0.7f, 0.5f));
+            Place("trolley", new Vector2(r.center.x, r.center.y - 0.8f), 0f, new Vector2(0.9f, 0.5f));
         }
 
         static void Lobby(Rect r)
@@ -216,31 +279,179 @@ namespace DeadZone
             Place("plant", new Vector2(r.xMin + 0.5f, r.yMax - 0.5f), 0f, new Vector2(0.55f, 0.55f));
             Place("plant", new Vector2(r.xMax - 0.5f, r.yMax - 0.5f), 0f, new Vector2(0.55f, 0.55f));
             Place("seats", new Vector2(r.xMin + 1.8f, r.yMin + 1.6f), 0f, new Vector2(2.6f, 0.75f));
+            Place("seats", new Vector2(r.xMin + 0.42f, r.center.y), -90f, new Vector2(2.6f, 0.75f));
+            Place("wheelchair", new Vector2(r.xMin + 2.6f, r.center.y + 1.6f), Rf(-40f, 40f), new Vector2(0.7f, 0.95f));
+            Place("bin", new Vector2(r.xMax - 0.4f, r.yMax - 1.4f), 0f, new Vector2(0.45f, 0.45f));
+            OnWall("board", new Vector2(r.xMin + 2.4f, r.yMax), 180f);
+        }
+
+        // lobi utama lantai dasar: meja informasi di tengah, deret kursi tunggu, pot tanaman, mesin minuman, papan petunjuk,
+        // barikade darurat & kantong mayat dari hari pertama wabah
+        static void MainLobby(Rect r)
+        {
+            var desk = new Vector2(r.center.x, r.center.y + 1.5f);
+            if (Place("reception", desk, 180f, new Vector2(4.5f, 1.3f), true, "INFORMASI")) items.Add(new Item { kind = "hsign", pos = desk + Vector2.down * 0.2f, solid = false, text = "INFORMASI" });
+            Place("chair", desk + new Vector2(-1f, 1.1f), Rf(150f, 210f), new Vector2(0.55f, 0.55f), false);
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (int row = 0; row < 3; row++)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        var at = new Vector2(r.center.x + s * (9f + c * 3.4f), r.yMin + 3.5f + row * 2.6f);
+                        if (R01() < 0.18f) Place("seats", at, 180f + Rf(-35f, 35f), new Vector2(2.6f, 0.75f)); else Place("seats", at, 180f, new Vector2(2.6f, 0.75f));
+                    }
+                Place("vending", new Vector2(r.center.x + s * 22f, r.yMax - 0.45f), 180f, new Vector2(1.0f, 0.85f));
+                Place("vending", new Vector2(r.center.x + s * 23.2f, r.yMax - 0.45f), 180f, new Vector2(1.0f, 0.85f));
+                Place("plant", new Vector2(r.center.x + s * 6f, r.yMin + 0.6f), 0f, new Vector2(0.55f, 0.55f));
+                Place("plant", new Vector2(r.center.x + s * 5f, r.yMax - 0.6f), 0f, new Vector2(0.55f, 0.55f));
+                Place("barricade", new Vector2(r.center.x + s * Rf(3f, 6f), r.yMin + Rf(1.5f, 3f)), Rf(-30f, 30f), new Vector2(2.6f, 1.3f));
+                for (int i = 0; i < 3; i++) Place("bodybag", new Vector2(r.center.x + s * Rf(12f, 24f), Rf(r.center.y + 3f, r.yMax - 2.5f)), Rf(-30f, 30f) + (i % 2) * 90f, new Vector2(0.7f, 2.0f), false);
+                Place("gurney", new Vector2(r.center.x + s * Rf(14f, 20f), r.center.y + Rf(-1f, 1f)), Rf(-40f, 40f), new Vector2(0.75f, 2.2f), true, R01() < 0.5f ? "bag" : "sheet");
+                Place("wheelchair", new Vector2(r.center.x + s * Rf(2f, 8f), r.center.y - Rf(2f, 4f)), Rf(0f, 360f), new Vector2(0.7f, 0.95f));
+                OnWall("board", new Vector2(r.center.x + s * 10f, r.yMax), 180f);
+            }
+            Place("island", new Vector2(r.center.x, r.yMin + 5f), 0f, new Vector2(2.2f, 1.05f));
+            Place("screen", new Vector2(r.center.x + Rf(-4f, 4f), r.center.y - 3f), Rf(-30f, 30f), new Vector2(1.6f, 0.5f));
+        }
+
+        // ruang depan pintu utama: bangku, pot, barikade bangku & meja yang ditumpuk ke pintu kaca, rambu lantai basah
+        static void Foyer(Rect r)
+        {
+            foreach (int s in new[] { -1, 1 })
+            {
+                Place("seats", new Vector2(r.center.x + s * (r.width * 0.5f - 0.42f), r.center.y + 0.5f), s < 0 ? -90f : 90f, new Vector2(2.6f, 0.75f));
+                Place("plant", new Vector2(r.center.x + s * (r.width * 0.5f - 0.5f), r.yMax - 0.6f), 0f, new Vector2(0.55f, 0.55f));
+                Place("plant", new Vector2(r.center.x + s * (r.width * 0.5f - 0.5f), r.yMin + 0.6f), 0f, new Vector2(0.55f, 0.55f));
+                Place("barricade", new Vector2(r.center.x + s * Rf(5f, 8f), r.yMin + Rf(1.2f, 2.2f)), Rf(-25f, 25f), new Vector2(2.6f, 1.3f));
+            }
+            Place("wet", new Vector2(r.center.x + Rf(-3f, 3f), r.center.y + 1f), Rf(0f, 360f), new Vector2(0.5f, 0.5f), false);
+            Place("bodybag", new Vector2(r.xMin + 3f, r.center.y + 2f), 90f, new Vector2(0.7f, 2.0f), false);
         }
 
         static void Stairs(Rect r)
         {
-            if (!Exit.HasValue) return;
-            var e = Exit.Value; pit = new Rect(Mathf.Floor(e.x) - 1f, Mathf.Floor(e.y) - 2f, 4f, 5f);
+            // tangga darurat lantai 4 (keluar) atau lantai 3 (tempat tiba): lubang tangga di penanda yang ada di ruangan ini
+            Vector2 e; var rr = new Rect(r.xMin - 1f, r.yMin - 1f, r.width + 2f, r.height + 2f);
+            if (Exit.HasValue && rr.Contains(Exit.Value)) e = Exit.Value; else if (F3Stairs != Vector2.zero && rr.Contains(F3Stairs)) e = F3Stairs; else return;
+            var pit = new Rect(Mathf.Floor(e.x) - 1f, Mathf.Floor(e.y) - 2f, 4f, 5f); pits.Add(pit);
             for (int x = (int)pit.xMin; x < (int)pit.xMax; x++) for (int y = (int)pit.yMin; y < (int)pit.yMax; y++) if (x >= 0 && y >= 0) keep[x, y] = true;
-            items.Add(new Item { kind = "stairs", pos = pit.center, size = pit.size, solid = false, seed = 1 });
+            items.Add(new Item { kind = "stairs", pos = pit.center, size = pit.size, solid = InF3(e), seed = 1 }); // lantai 3: lubang tangga berpagar (tidak bisa diinjak)
             Place("bin", new Vector2(r.xMin + 0.5f, r.yMax - 0.5f), 0f, new Vector2(0.45f, 0.45f));
+        }
+
+        // lobi lift barang lantai 5: palet kardus, troli linen, brankar, rambu lantai basah, kotak sampah medis
+        static void Service(Rect r)
+        {
+            for (int i = 0; i < 4; i++) Place("boxes", new Vector2(r.xMin + 0.8f + i * 1.05f, r.yMin + 0.7f), Rf(-12f, 12f), new Vector2(0.9f, 0.9f));
+            Place("linen", new Vector2(r.xMax - 0.8f, r.yMin + 1.3f), 0f, new Vector2(0.9f, 0.6f));
+            Place("gurney", new Vector2(r.xMin + 0.7f, r.center.y), 0f, new Vector2(0.75f, 2.2f), true, "sheet");
+            Place("biobin", new Vector2(r.xMax - 0.5f, r.center.y - 1f), 90f, new Vector2(0.6f, 0.6f));
+            Place("wet", new Vector2(r.center.x - 1.5f, r.center.y - 1.5f), Rf(0f, 360f), new Vector2(0.5f, 0.5f), false);
+            Place("pilltrolley", new Vector2(r.center.x + 1.2f, r.yMin + 0.6f), 0f, new Vector2(0.75f, 0.55f));
+        }
+
+        // ---- lantai 3
+        static void Tech(Rect r)
+        {   // ruang teknisi: meja kerja (fuse cadangan tergeletak di salah satunya), lemari perkakas, rak suku cadang, gulungan kabel
+            if (FusePos != Vector2.zero) Place("workbench", FusePos + Vector2.up * 0.15f, 0f, new Vector2(2.0f, 0.8f), true, null, 0.05f);
+            for (float x = r.xMin + 1.3f; x < r.xMax - 1f; x += 2.5f) Place(R01() < 0.5f ? "shelf" : "toolcab", new Vector2(x, r.yMax - 0.35f), 180f, new Vector2(2.2f, 0.6f));
+            Place("workbench", new Vector2(r.xMin + 0.5f, r.center.y), -90f, new Vector2(2.0f, 0.8f));
+            Place("drum", new Vector2(r.xMax - 0.8f, r.yMin + 0.9f), 0f, new Vector2(1.1f, 1.1f));
+            Place("drum", new Vector2(r.xMax - 2.1f, r.yMin + 0.8f), 0f, new Vector2(1.1f, 1.1f));
+            Place("boxes", new Vector2(r.xMin + 1.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+            Place("chair", new Vector2(FusePos.x - 0.4f, FusePos.y - 0.8f), Rf(150f, 210f), new Vector2(0.55f, 0.55f), false);
+            OnWall("hvsign", new Vector2(r.center.x + 3f, r.yMax), 180f);
+        }
+
+        static void VHall(Rect r)
+        {   // koridor tegak panjang: barang di sepanjang dinding barat & timur, barikade dan brankar terguling di tengah
+            string[] pool = { "gurney", "gurney", "bed", "wheelchair", "iv", "bin", "seats", "linen", "crash", "gurney", "pilltrolley", "oxy1", "boxes", "screen", "wet" };
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float x = s < 0 ? r.xMin : r.xMax; float rot = s < 0 ? -90f : 90f;
+                for (float y = r.yMin + 1.6f + Rf(0f, 2f); y < r.yMax - 1.6f; y += Rf(2.4f, 4.4f))
+                {
+                    switch (pool[rnd.Next(pool.Length)])
+                    {
+                        case "gurney": Place("gurney", new Vector2(x - s * 0.45f, y), Rf(-8f, 8f), new Vector2(0.75f, 2.2f), true, R01() < 0.4f ? "bag" : R01() < 0.5f ? "sheet" : null); break;
+                        case "bed": Place("bed", new Vector2(x - s * 0.62f, y), 0f, new Vector2(1.15f, 2.45f), true, R01() < 0.5f ? "3" : "1"); break;
+                        case "seats": Place("seats", new Vector2(x - s * 0.42f, y), rot, new Vector2(2.6f, 0.75f)); break;
+                        case "wheelchair": Place("wheelchair", new Vector2(x - s * 0.6f, y), rot + Rf(-50f, 50f), new Vector2(0.7f, 0.95f)); break;
+                        case "linen": Place("linen", new Vector2(x - s * 0.4f, y), rot, new Vector2(0.9f, 0.6f)); break;
+                        case "crash": Place("crash", new Vector2(x - s * 0.35f, y), rot, new Vector2(0.75f, 0.6f)); break;
+                        case "bin": Place("bin", new Vector2(x - s * 0.3f, y), rot, new Vector2(0.45f, 0.45f)); break;
+                        case "pilltrolley": Place("pilltrolley", new Vector2(x - s * 0.33f, y), rot, new Vector2(0.75f, 0.55f)); break;
+                        case "oxy1": Place("oxy1", new Vector2(x - s * 0.25f, y), rot, new Vector2(0.4f, 0.4f)); break;
+                        case "boxes": Place("boxes", new Vector2(x - s * 0.5f, y), rot + Rf(-15f, 15f), new Vector2(0.9f, 0.9f)); break;
+                        case "screen": Place("screen", new Vector2(x - s * 0.3f, y), rot, new Vector2(1.6f, 0.5f)); break;
+                        case "wet": Place("wet", new Vector2(x - s * 1.2f, y), Rf(0f, 360f), new Vector2(0.5f, 0.5f), false); break;
+                        default: Place("iv", new Vector2(x - s * 0.35f, y), rot, new Vector2(0.4f, 0.4f), false); break;
+                    }
+                    if (R01() < 0.3f) { double w = rnd.NextDouble(); OnWall(w < 0.4 ? "extinguisher" : w < 0.75 ? "poster" : "medcab", new Vector2(x, y + 1.3f), s < 0 ? -90f : 90f); }
+                }
+            }
+            for (int i = 0; i < 3; i++) Place("barricade", new Vector2(r.center.x + Rf(-1f, 1f), Rf(r.yMin + 8f, r.yMax - 8f)), 90f + Rf(-25f, 25f), new Vector2(2.6f, 1.3f));
+        }
+
+        static void Elec(Rect r)
+        {   // lorong panel listrik: deret panel MCB di dinding utara, trafo & lemari kontrol di selatan, rak kabel di kedua dinding
+            for (float x = r.xMin + 0.9f; x < r.xMax - 0.6f; x += 1.15f)
+            {
+                if (PanelPos != Vector2.zero && Mathf.Abs(x - PanelPos.x) < 1.6f) continue; // tempat panel fuse utama
+                items.Add(new Item { kind = "breaker", pos = new Vector2(x, r.yMax), rot = 180f, solid = false, seed = rnd.Next(1000), text = R01() < 0.12f ? "x" : null });
+            }
+            for (float x = r.xMin + 1.4f; x < r.xMax - 1.4f; x += Rf(3.6f, 5.2f))
+            {
+                double q = rnd.NextDouble();
+                if (q < 0.45) Place("xformer", new Vector2(x, r.yMin + 0.6f), 0f, new Vector2(1.6f, 1.0f));
+                else if (q < 0.75) Place("toolcab", new Vector2(x, r.yMin + 0.35f), 0f, new Vector2(2.2f, 0.6f), true, "e");
+                else Place("drum", new Vector2(x, r.yMin + 0.7f), 0f, new Vector2(1.1f, 1.1f));
+            }
+            foreach (int s in new[] { -1, 1 }) items.Add(new Item { kind = "tray", pos = new Vector2(r.center.x, s < 0 ? r.yMin + 0.15f : r.yMax - 0.15f), size = new Vector2(r.width, 0.3f), rot = s < 0 ? 0f : 180f, solid = false, seed = s < 0 ? 0 : 1 });
+            for (float x = r.xMin + 4f; x < r.xMax - 2f; x += 11f) OnWall("hvsign", new Vector2(x, r.yMax), 180f);
+        }
+
+        static void Gen(Rect r)
+        {   // ruang generator: genset diesel utama (mati) & cadangan rusak, tangki solar, meja kontrol, drum oli, pipa knalpot ke plafon
+            if (GenPos != Vector2.zero) Place("genset", GenPos + new Vector2(2.6f, 0f), 0f, new Vector2(6.0f, 2.4f), true, "main");
+            Place("genset", new Vector2(r.center.x + 8f, r.center.y), 0f, new Vector2(6.0f, 2.4f), true, "dead");
+            Place("fueltank", new Vector2(r.xMax - 2.2f, r.yMax - 1.0f), 0f, new Vector2(3.4f, 1.4f));
+            Place("fueltank", new Vector2(r.xMin + 2.2f, r.yMin + 1.0f), 0f, new Vector2(3.4f, 1.4f));
+            Place("genpanel", new Vector2(r.center.x - 4f, r.yMax - 0.45f), 180f, new Vector2(2.6f, 0.8f));
+            for (int i = 0; i < 5; i++) Place("drum", new Vector2(r.xMax - 1f - i * 1.15f, r.yMin + 0.7f), 0f, new Vector2(1.1f, 1.1f));
+            Place("xformer", new Vector2(r.center.x + 2f, r.yMin + 0.6f), 0f, new Vector2(1.6f, 1.0f));
+            for (float x = r.xMin + 6f; x < r.xMax - 3f; x += 12f) OnWall("hvsign", new Vector2(x, r.yMax), 180f);
         }
 
         static void Hall(Rect r)
         {
+            // reruntuhan plafon yang menutup koridor (blok dinding di tengah koridor): tumpukan beton, plafon, pipa, besi
+            for (int x = (int)r.xMin + 1; x < (int)r.xMax - 1; x++)
+                if (IsWall(x, (int)r.center.y) && !IsWall(x - 1, (int)r.center.y))
+                {
+                    int x1 = x; while (IsWall(x1 + 1, (int)r.center.y)) x1++;
+                    items.Add(new Item { kind = "collapse", pos = new Vector2((x + x1 + 1) * 0.5f, r.center.y), size = new Vector2(x1 - x + 1, r.height), solid = false, seed = x });
+                    Place("barricade", new Vector2(x - 2.2f, r.center.y + Rf(-1.5f, 1.5f)), Rf(-30f, 30f), new Vector2(2.6f, 1.3f));
+                    Place("barricade", new Vector2(x1 + 3.2f, r.center.y + Rf(-1.5f, 1.5f)), Rf(-30f, 30f), new Vector2(2.6f, 1.3f));
+                    x = x1;
+                }
             // di sepanjang kedua dinding: brankar, kursi roda, tiang infus, tempat sampah, hand sanitizer, deret kursi, troli
-            string[] pool = { "gurney", "gurney", "wheelchair", "iv", "bin", "sanit", "seats", "linen", "crash", "wet", "gurney", "chair" };
+            string[] pool = { "gurney", "gurney", "bed", "bed", "wheelchair", "iv", "bin", "sanit", "seats", "linen", "crash", "wet", "gurney", "chair", "pilltrolley", "oxy1", "boxes", "screen" };
             for (int s = -1; s <= 1; s += 2)
             {
                 float y = s < 0 ? r.yMin : r.yMax; float rot = s < 0 ? 0f : 180f;
-                for (float x = r.xMin + 2f + Rf(0f, 3f); x < r.xMax - 2f; x += Rf(3.5f, 7.5f))
+                for (float x = r.xMin + 1.6f + Rf(0f, 2f); x < r.xMax - 1.6f; x += Rf(2.4f, 4.6f))
                 {
                     string k = pool[rnd.Next(pool.Length)];
                     switch (k)
                     {
                         case "gurney": Place("gurney", new Vector2(x, y - s * 0.45f), rot + 90f + Rf(-8f, 8f), new Vector2(0.75f, 2.2f), true, rnd.NextDouble() < 0.3 ? "bag" : rnd.NextDouble() < 0.4 ? "sheet" : null); break;
                         case "seats": Place("seats", new Vector2(x, y - s * 0.42f), rot, new Vector2(2.6f, 0.75f)); break;
+                        case "bed": Place("bed", new Vector2(x, y - s * 0.62f), rot + 90f, new Vector2(1.15f, 2.45f), true, R01() < 0.5f ? "3" : R01() < 0.5f ? "1" : "2"); break; // pasien luapan di koridor
+                        case "pilltrolley": Place("pilltrolley", new Vector2(x, y - s * 0.33f), rot, new Vector2(0.75f, 0.55f)); break;
+                        case "oxy1": Place("oxy1", new Vector2(x, y - s * 0.25f), rot, new Vector2(0.4f, 0.4f)); break;
+                        case "boxes": Place("boxes", new Vector2(x, y - s * 0.5f), rot + Rf(-15f, 15f), new Vector2(0.9f, 0.9f)); break;
+                        case "screen": Place("screen", new Vector2(x, y - s * 0.3f), rot, new Vector2(1.6f, 0.5f)); break;
                         case "wheelchair": Place("wheelchair", new Vector2(x, y - s * 0.6f), rot + Rf(-50f, 50f), new Vector2(0.7f, 0.95f)); break;
                         case "linen": Place("linen", new Vector2(x, y - s * 0.4f), rot, new Vector2(0.9f, 0.6f)); break;
                         case "crash": Place("crash", new Vector2(x, y - s * 0.35f), rot, new Vector2(0.75f, 0.6f)); break;
@@ -250,11 +461,11 @@ namespace DeadZone
                         case "chair": Place("chair", new Vector2(x, y - s * 1.3f), Rf(0f, 360f), new Vector2(0.55f, 0.55f), false); break;
                         default: Place("iv", new Vector2(x, y - s * 0.35f), rot, new Vector2(0.4f, 0.4f), false); break;
                     }
-                    if (s > 0 && rnd.NextDouble() < 0.35) OnWall(rnd.NextDouble() < 0.5 ? "extinguisher" : "poster", new Vector2(x + 1.6f, y), 180f);
+                    if (s > 0 && rnd.NextDouble() < 0.45) { double w = rnd.NextDouble(); OnWall(w < 0.35 ? "extinguisher" : w < 0.75 ? "poster" : "medcab", new Vector2(x + 1.3f, y), 180f); }
                 }
             }
             // barikade dari ranjang terbalik & kursi di tengah koridor
-            for (int i = 0; i < 2; i++) Place("barricade", new Vector2(Rf(r.xMin + 14f, r.xMax - 14f), r.center.y + Rf(-1f, 1f)), Rf(-25f, 25f), new Vector2(2.6f, 1.3f));
+            for (int i = 0; i < 3; i++) Place("barricade", new Vector2(Rf(r.xMin + 14f, r.xMax - 14f), r.center.y + Rf(-1f, 1f)), Rf(-25f, 25f), new Vector2(2.6f, 1.3f));
         }
 
         static void HallV(Rect r)
@@ -263,6 +474,9 @@ namespace DeadZone
             Place("seats", new Vector2(r.xMax - 0.45f, r.center.y + 1.5f), 90f, new Vector2(2.6f, 0.75f));
             Place("gurney", new Vector2(r.center.x, r.center.y - 2.5f), 15f, new Vector2(0.75f, 2.2f), true, "sheet");
             Place("plant", new Vector2(r.xMin + 0.5f, r.yMin + 0.5f), 0f, new Vector2(0.55f, 0.55f));
+            Place("bed", new Vector2(r.xMax - 0.65f, r.center.y - 2.2f), 0f, new Vector2(1.15f, 2.45f), true, "3");
+            Place("wheelchair", new Vector2(r.xMin + 0.9f, r.center.y - 3f), Rf(-40f, 40f), new Vector2(0.7f, 0.95f));
+            Place("oxy1", new Vector2(r.xMax - 0.3f, r.center.y + 3.2f), 90f, new Vector2(0.4f, 0.4f));
         }
 
         static void Roof(Rect r)
@@ -287,7 +501,7 @@ namespace DeadZone
             foreach (var it in items)
             {
                 int v = it.seed % 4; string key = it.kind + "_" + v + (it.text ?? "");
-                Mesh me = null; int order = Order.Wall + 1; bool shadow = true;
+                Mesh me = null; int order = Order.Wall + 1; bool shadow = true; Material mat = null;
                 switch (it.kind)
                 {
                     case "bed": { int bv = it.text != null ? int.Parse(it.text) : v; key = "bed" + bv; me = Get(key, b => BedM(b, bv)); break; }
@@ -345,9 +559,32 @@ namespace DeadZone
                     case "vstack": me = Get("vstack", VentStackM); break;
                     case "padlight": me = Get("padlight", PadLightM); shadow = false; break;
                     case "flood": me = Get("flood", FloodM); break;
+                    case "overbed": me = Get("overbed" + (v % 2), b => OverbedM(b, v % 2)); break;
+                    case "sink": me = Get("sink", SinkM); break;
+                    case "medcab": me = Get("medcab" + (v % 2), b => MedCabM(b, v % 2)); shadow = false; break;
+                    case "pilltrolley": me = Get("pilltrolley" + (v % 2), b => PillTrolleyM(b, v % 2)); break;
+                    case "island": me = Get("island" + (v % 2), b => IslandM(b, v % 2)); break;
+                    case "boxes": me = Get("boxes" + v, b => BoxesM(b, v)); break;
+                    case "screen": me = Get("screen" + (v % 2), b => ScreenM(b, v % 2)); break;
+                    case "oxy1": me = Get("oxy1", Oxy1M); break;
+                    case "bodybag": me = Get("bodybag" + (v % 2), b => BodyBagM(b, v % 2)); break;
+                    case "reception": me = Get("reception", ReceptionM); break;
+                    case "hsign": me = Get("HangSign" + it.text, b => HangSign(b, it.text, false)); shadow = false; break;
+                    case "workbench": me = Get("workbench" + (v % 2), b => WorkbenchM(b, v % 2)); break;
+                    case "toolcab": me = Get("toolcab" + (it.text ?? "") + (v % 2), b => ToolCabM(b, v % 2, it.text == "e")); break;
+                    case "drum": me = Get("drum" + (v % 2), b => DrumM(b, v % 2)); break;
+                    case "breaker": me = Get("breaker" + (v % 3) + (it.text ?? ""), b => BreakerM(b, v % 3, it.text == "x")); shadow = false; break;
+                    case "xformer": me = Get("xformer", XformerM); break;
+                    case "tray": { float len = it.size.x; me = Get("tray" + len, b => TrayM(b, len)); shadow = false; break; }
+                    case "hvsign": me = Get("hvsign", HvSignM); shadow = false; break;
+                    case "genset": me = Get("genset" + it.text, b => GensetM(b, it.text == "dead")); break;
+                    case "fueltank": me = Get("fueltank", FuelTankM); break;
+                    case "genpanel": me = Get("genpanel", GenPanelM); break;
+                    case "collapse": { var sz = it.size; me = Get("collapse" + it.seed, b => CollapseM(b, sz, it.seed)); order = Order.Wall + 2; break; }
+                    case "debris": { int dv = it.seed % 8; me = Get("debris" + dv, b => DebrisM(b, dv)); } shadow = false; mat = Flat; order = Order.Floor + 2; break;
                 }
                 if (!me) continue;
-                var t = Put(props, it.kind, me, it.pos, it.rot, shadow, null, order);
+                var t = Put(props, it.kind, me, it.pos, it.rot, shadow, mat, order);
                 if (it.solid) Solid(t, it.size * (it.kind == "tank" ? 0.8f : 0.92f)); // collider ikut berputar bersama objek
             }
         }
@@ -673,6 +910,308 @@ namespace DeadZone
             CarModel.Text(b, v == 0 ? "TANGAN" : "MEROKOK", P(0f, 0.02f, 1.52f), Vector3.right, Vector3.back, 0.03f, v == 0 ? G(30, 120, 160) : RedC);
             Bl(b, 0f, 0.02f, 1.25f, 0.14f, 0.005f, 0.12f, v == 0 ? G(60, 170, 210) : RedC, 10);
         }
+        // ---- perabot tambahan (ramai seperti rumah sakit sungguhan)
+        static void OverbedM(MB b, int v)
+        {   // meja makan pasien beroda: kaki-U, tiang, papan menggantung di atas ranjang; nampan, gelas, kotak makan
+            Bx(b, -0.38f, 0f, 0.03f, 0.08f, 0.5f, 0.04f, SteelD); Bx(b, 0.0f, -0.22f, 0.03f, 0.8f, 0.06f, 0.04f, SteelD);
+            Wheel(b, -0.38f, 0.22f, 0.035f); Wheel(b, -0.38f, -0.22f, 0.035f); Wheel(b, 0.38f, -0.22f, 0.035f);
+            Cy(b, -0.38f, 0f, 0.05f, -0.38f, 0f, 0.88f, 0.03f, Steel, 6); Bx(b, 0f, 0f, 0.9f, 0.9f, 0.42f, 0.035f, v == 0 ? Lam : G(150, 170, 186));
+            Bx(b, 0.12f, 0.02f, 0.925f, 0.46f, 0.32f, 0.015f, G(200, 200, 196)); Cy(b, 0.3f, 0.08f, 0.93f, 0.3f, 0.08f, 1.03f, 0.035f, G(236, 236, 232), 8);
+            if (v == 0) Bx(b, 0.0f, -0.02f, 0.96f, 0.2f, 0.15f, 0.06f, G(230, 230, 224)); else Bl(b, 0.05f, 0f, 0.935f, 0.14f, 0.1f, 0.01f, Blood, 8);
+        }
+        static void SinkM(MB b)
+        {   // wastafel dinding: bak keramik, keran, cermin, sabun, kotak tisu
+            Bx(b, 0f, -0.02f, 0.86f, 0.62f, 0.44f, 0.16f, Plastic); Bx(b, 0f, 0.0f, 0.935f, 0.5f, 0.32f, 0.01f, G(150, 162, 172, 0.15f));
+            Cy(b, 0f, -0.2f, 0.95f, 0f, -0.2f, 1.08f, 0.02f, Chrome, 6); Cy(b, 0f, -0.2f, 1.08f, 0f, -0.06f, 1.06f, 0.015f, Chrome, 6);
+            Cy(b, 0f, -0.15f, 0.78f, 0f, -0.15f, 0.5f, 0.03f, Chrome, 6);
+            Bx(b, 0f, -0.235f, 1.55f, 0.56f, 0.02f, 0.66f, G(150, 168, 182, 0.04f)); Bx(b, 0f, -0.24f, 1.55f, 0.6f, 0.015f, 0.7f, Chrome);
+            Bx(b, 0.42f, -0.18f, 1.2f, 0.26f, 0.1f, 0.34f, Plastic); Bx(b, -0.42f, -0.2f, 1.25f, 0.1f, 0.08f, 0.2f, G(90, 160, 210));
+        }
+        static void MedCabM(MB b, int v)
+        {   // lemari obat dinding: rak terbuka berisi botol & kotak warna-warni, pintu kaca setengah terbuka, palang merah
+            float w = 0.9f; var body = G(230, 230, 226);
+            Bx(b, 0f, 0.08f, 1.55f, w, 0.16f, 0.78f, body);
+            for (int i = 0; i < 3; i++)
+            {
+                float h = 1.24f + i * 0.24f; Bx(b, 0f, 0.1f, h, w - 0.06f, 0.12f, 0.015f, G(210, 210, 206));
+                for (int k = 0; k < 7; k++)
+                {
+                    if ((k + i + v) % 5 == 4) continue; // ada yang sudah diambil
+                    float x = -0.36f + k * 0.12f; var c = (k + i) % 4 == 0 ? G(200, 120, 40) : (k + i) % 4 == 1 ? G(240, 240, 236) : (k + i) % 4 == 2 ? G(90, 150, 210) : G(200, 60, 60);
+                    if (k % 2 == 0) Cy(b, x, 0.12f, h + 0.01f, x, 0.12f, h + 0.13f + 0.03f * ((k + v) % 2), 0.035f, c, 6); else Bx(b, x, 0.12f, h + 0.08f, 0.09f, 0.08f, 0.14f, c);
+                }
+            }
+            var gl = G(170, 196, 206, 0.05f); Bx(b, -w * 0.25f, 0.165f, 1.55f, w * 0.48f, 0.01f, 0.74f, gl);
+            var m = b.m; b.m = m * Matrix4x4.TRS(P(w * 0.5f, 0.17f, 0f), Quaternion.Euler(0f, 0f, v == 0 ? 55f : 20f), Vector3.one); Bx(b, -w * 0.24f, 0f, 1.55f, w * 0.48f, 0.01f, 0.74f, gl); b.m = m;
+            Bx(b, 0f, 0.17f, 2.02f, 0.18f, 0.01f, 0.06f, RedC); Bx(b, 0f, 0.17f, 2.02f, 0.06f, 0.01f, 0.18f, RedC);
+        }
+        static void PillTrolleyM(MB b, int v)
+        {   // troli obat: laci bernomor, kotak obat & botol di atas, pegangan, roda
+            var body = v == 0 ? G(70, 120, 170) : G(200, 200, 196);
+            Bx(b, 0f, 0f, 0.5f, 0.7f, 0.5f, 0.8f, body);
+            for (int i = 0; i < 5; i++) { Bx(b, 0f, 0.252f, 0.2f + i * 0.15f, 0.64f, 0.01f, 0.012f, Color.Lerp(body, Black, 0.5f)); Bx(b, 0f, 0.26f, 0.26f + i * 0.15f, 0.16f, 0.02f, 0.02f, Chrome); Bx(b, -0.25f, 0.256f, 0.26f + i * 0.15f, 0.08f, 0.005f, 0.04f, G(236, 232, 214)); }
+            Bx(b, 0f, 0f, 0.92f, 0.74f, 0.54f, 0.04f, G(220, 220, 214));
+            for (int i = 0; i < 6; i++) { float x = -0.28f + i * 0.11f; if (i % 2 == 0) Bx(b, x, -0.1f + 0.05f * (i % 3), 0.99f, 0.09f, 0.12f, 0.1f, i % 4 == 0 ? G(230, 230, 226) : G(226, 180, 60)); else Cy(b, x, 0.08f, 0.94f, x, 0.08f, 1.06f, 0.03f, G(200, 110, 40, 0.6f), 6); }
+            Cy(b, 0.37f, -0.2f, 0.9f, 0.37f, 0.2f, 0.9f, 0.015f, Chrome, 5);
+            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) Wheel(b, sx * 0.28f, sy * 0.2f, 0.045f);
+            CampModel.Worn(b, 141 + v, body);
+        }
+        static void IslandM(MB b, int v)
+        {   // rak obat dua sisi (apotek)
+            var m = b.m;
+            b.m = m * Matrix4x4.TRS(P(0f, -0.26f, 0f), Quaternion.identity, Vector3.one); ShelfM(b, v * 2 + 1);
+            b.m = m * Matrix4x4.TRS(P(0f, 0.26f, 0f), Quaternion.Euler(0f, 0f, 180f), Vector3.one); ShelfM(b, v * 2 + 2);
+            b.m = m;
+            Bx(b, 1.08f, 0f, 1.0f, 0.04f, 1.0f, 1.96f, G(60, 110, 150)); Bx(b, -1.08f, 0f, 1.0f, 0.04f, 1.0f, 1.96f, G(60, 110, 150));
+        }
+        static void BoxesM(MB b, int v)
+        {   // tumpukan kardus kiriman obat & alat medis: lakban, label, tanda panah
+            var r = new System.Random(v * 13 + 5); var card = G(176, 136, 90); float h = 0f;
+            int n = 2 + r.Next(3);
+            for (int i = 0; i < n; i++)
+            {
+                float sx = 0.55f + (float)r.NextDouble() * 0.3f, sy = 0.45f + (float)r.NextDouble() * 0.3f, sz = 0.3f + (float)r.NextDouble() * 0.22f;
+                float ox = ((float)r.NextDouble() - 0.5f) * 0.12f, oy = ((float)r.NextDouble() - 0.5f) * 0.12f;
+                var c = card * (0.88f + 0.18f * (float)r.NextDouble()); c.a = 1f;
+                if (i == n - 1 && r.Next(2) == 0) { ox += 0.32f; h = 0f; } // satu kardus di samping tumpukan
+                Bx(b, ox, oy, h + sz * 0.5f, sx, sy, sz, c);
+                Bx(b, ox, oy, h + sz + 0.001f, 0.08f, sy + 0.005f, 0.004f, G(200, 186, 150, 0.4f));
+                Bx(b, ox + sx * 0.2f, oy + sy * 0.5f + 0.003f, h + sz * 0.55f, sx * 0.3f, 0.004f, sz * 0.3f, G(240, 238, 230));
+                if (i % 2 == 0) Bx(b, ox - sx * 0.25f, oy + sy * 0.5f + 0.003f, h + sz * 0.6f, 0.08f, 0.004f, 0.08f, RedC);
+                h += sz;
+            }
+        }
+        static void ScreenM(MB b, int v)
+        {   // sekat lipat 3 panel: rangka baja, kain hijau rumah sakit
+            var cloth = v == 0 ? G(150, 186, 178) : G(196, 204, 210);
+            float[] xs = { -0.52f, 0f, 0.52f }; float[] ys = { -0.12f, 0.1f, -0.12f };
+            for (int i = 0; i < 3; i++)
+            {
+                var m = b.m; b.m = m * Matrix4x4.TRS(P(xs[i], ys[i], 0f), Quaternion.Euler(0f, 0f, i == 1 ? 0f : (i == 0 ? 25f : -25f)), Vector3.one);
+                foreach (int s in new[] { -1, 1 }) { Cy(b, s * 0.26f, 0f, 0.02f, s * 0.26f, 0f, 1.75f, 0.015f, Steel, 5); Wheel(b, s * 0.26f, 0f, 0.03f); }
+                Bx(b, 0f, 0f, 1.72f, 0.54f, 0.025f, 0.025f, Steel); Bx(b, 0f, 0f, 0.3f, 0.54f, 0.025f, 0.025f, Steel);
+                Bx(b, 0f, 0f, 1.0f, 0.5f, 0.012f, 1.38f, cloth, 4f);
+                if (v == 0 && i == 2) Bl(b, 0.05f, -0.01f, 1.1f, 0.12f, 0.005f, 0.22f, Blood, 8);
+                b.m = m;
+            }
+        }
+        static void Oxy1M(MB b)
+        {   // tabung oksigen di troli roda dua, regulator & selang
+            Bx(b, 0f, 0.05f, 0.03f, 0.3f, 0.2f, 0.04f, SteelD); Wheel(b, -0.12f, 0.08f, 0.05f); Wheel(b, 0.12f, 0.08f, 0.05f);
+            Cy(b, 0f, 0f, 0.06f, 0f, 0f, 1.08f, 0.11f, G(236, 236, 232), 12); Cy(b, 0f, 0f, 1.08f, 0f, 0f, 1.2f, 0.11f, G(50, 140, 80), 12, 0.05f);
+            Cy(b, 0f, 0f, 1.2f, 0f, 0f, 1.3f, 0.03f, Chrome, 6); Bl(b, 0.05f, 0f, 1.3f, 0.05f, 0.05f, 0.05f, Chrome, 8);
+            Cy(b, -0.14f, -0.12f, 0.3f, -0.14f, -0.12f, 1.1f, 0.012f, SteelD, 4); Cy(b, 0.08f, 0f, 1.3f, 0.3f, 0.25f, 0.3f, 0.008f, G(200, 230, 240, 0.6f), 4);
+        }
+        static void BodyBagM(MB b, int v)
+        {   // kantong jenazah di lantai: hitam/putih, resleting, label
+            var c = v == 0 ? G(22, 24, 26, 0.6f) : G(214, 214, 208);
+            Bl(b, 0f, 0.05f, 0.11f, 0.3f, 0.92f, 0.11f, c, 14); Bl(b, 0f, -0.78f, 0.12f, 0.17f, 0.16f, 0.1f, c, 10);
+            Bx(b, 0f, 0f, 0.225f, 0.015f, 1.5f, 0.006f, G(150, 150, 150, 0.2f)); Bx(b, 0.12f, 0.4f, 0.2f, 0.12f, 0.08f, 0.01f, G(236, 232, 214));
+        }
+        static void ReceptionM(MB b)
+        {   // meja informasi/pendaftaran: muka depan tinggi berpanel kayu (+y, menghadap pengunjung), meja kerja di belakang, 2 komputer
+            var wood = G(170, 140, 100); var top = G(230, 226, 216);
+            Bx(b, 0f, 0.56f, 0.56f, 4.4f, 0.12f, 1.12f, wood); Bx(b, 0f, 0.6f, 1.14f, 4.5f, 0.34f, 0.04f, top);
+            Bx(b, 0f, 0.625f, 0.32f, 4.38f, 0.01f, 0.1f, G(60, 110, 150)); Bx(b, 0f, 0.625f, 0.82f, 4.38f, 0.01f, 0.03f, G(60, 110, 150));
+            for (int i = -3; i <= 3; i++) Bx(b, i * 0.62f, 0.625f, 0.58f, 0.01f, 0.012f, 0.8f, Color.Lerp(wood, Black, 0.35f));
+            foreach (int s in new[] { -1, 1 }) Bx(b, s * 2.16f, 0f, 0.56f, 0.12f, 1.22f, 1.12f, wood);
+            Bx(b, 0f, 0.02f, 0.76f, 4.2f, 0.82f, 0.04f, G(210, 206, 196)); foreach (int s in new[] { -1, 1 }) Bx(b, s * 1.6f, 0.02f, 0.37f, 0.5f, 0.72f, 0.74f, Lam);
+            foreach (float x in new[] { -1.1f, 0.9f })
+            {
+                Bx(b, x, 0.22f, 0.96f, 0.5f, 0.04f, 0.32f, Black); Bx(b, x, 0.198f, 0.97f, 0.46f, 0.005f, 0.27f, G(40, 90, 130, 0.9f), LampMat); Bx(b, x, 0.27f, 0.8f, 0.1f, 0.1f, 0.06f, Black);
+                Bx(b, x, -0.05f, 0.785f, 0.42f, 0.14f, 0.015f, G(40, 40, 42));
+                Bx(b, x, -0.62f, 0.46f, 0.46f, 0.44f, 0.06f, Black); Cy(b, x, -0.62f, 0.44f, x, -0.62f, 0.08f, 0.025f, Chrome, 5); Bx(b, x, -0.84f, 0.76f, 0.44f, 0.05f, 0.4f, Black);
+            }
+            for (int i = 0; i < 8; i++) Bx(b, -0.25f + i * 0.05f, 0.1f, 0.85f + 0.01f * (i % 2), 0.03f, 0.24f, 0.16f, i % 3 == 0 ? G(226, 214, 150) : i % 3 == 1 ? G(160, 200, 226) : G(220, 120, 110));
+            Bx(b, 1.7f, 0.15f, 0.8f, 0.2f, 0.24f, 0.05f, Black); Bl(b, -1.8f, 0.6f, 1.18f, 0.05f, 0.05f, 0.03f, Chrome, 8); // telepon, bel meja
+            Bx(b, 0.2f, 0.62f, 1.25f, 0.5f, 0.12f, 0.18f, G(236, 236, 232)); Bx(b, 0.2f, 0.685f, 1.26f, 0.42f, 0.005f, 0.1f, G(255, 60, 40, 1f), LampMat); // papan nomor antrean
+            for (int i = 0; i < 5; i++) Bx(b, -0.8f + i * 0.07f, 0.55f + 0.02f * (i % 2), 1.165f, 0.2f, 0.28f, 0.004f, G(240, 238, 230)); // formulir berserakan
+            CampModel.Worn(b, 151, wood);
+        }
+        // ---- benda lantai 3 (teknik & listrik)
+        static void WorkbenchM(MB b, int v)
+        {   // meja kerja baja: papan kayu tebal, laci, ragum, perkakas berserakan, lampu kerja
+            var top = G(130, 100, 70); var frame = G(70, 90, 110, 0.4f);
+            Bx(b, 0f, 0f, 0.86f, 2.0f, 0.8f, 0.06f, top);
+            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) Bx(b, sx * 0.92f, sy * 0.33f, 0.42f, 0.06f, 0.06f, 0.84f, frame);
+            Bx(b, 0f, 0f, 0.18f, 1.9f, 0.7f, 0.03f, frame); Bx(b, 0.55f, 0.05f, 0.6f, 0.7f, 0.66f, 0.4f, frame);
+            for (int i = 0; i < 3; i++) Bx(b, 0.55f, -0.29f, 0.48f + i * 0.13f, 0.6f, 0.01f, 0.1f, Color.Lerp(frame, Black, 0.4f));
+            Bx(b, -0.75f, -0.3f, 0.95f, 0.16f, 0.12f, 0.12f, G(40, 70, 110)); Bx(b, -0.75f, -0.38f, 0.95f, 0.04f, 0.05f, 0.06f, Steel); // ragum
+            Bx(b, 0.2f, 0.1f, 0.9f, 0.4f, 0.06f, 0.02f, G(200, 40, 30)); Cy(b, -0.2f, 0.2f, 0.9f, 0.1f, 0.25f, 0.9f, 0.015f, Chrome, 5); // obeng & kunci
+            Bx(b, -0.25f, -0.1f, 0.92f, 0.2f, 0.12f, 0.05f, G(220, 180, 40)); // multimeter
+            Cy(b, 0.9f, 0.32f, 0.89f, 0.9f, 0.32f, 1.4f, 0.012f, SteelD, 5); Cy(b, 0.9f, 0.32f, 1.4f, 0.7f, 0.15f, 1.3f, 0.012f, SteelD, 5); Bl(b, 0.68f, 0.13f, 1.27f, 0.07f, 0.07f, 0.05f, G(60, 60, 60));
+            if (v == 1) for (int i = 0; i < 4; i++) Bx(b, -0.4f + i * 0.12f, 0.2f, 0.91f, 0.08f, 0.2f, 0.01f, G(236, 232, 214)); // skema kabel
+            CampModel.Worn(b, 161 + v, top, frame);
+        }
+        static void ToolCabM(MB b, int v, bool elec)
+        {   // lemari perkakas beroda merah / lemari kontrol listrik abu-abu dengan lampu indikator
+            var c = elec ? G(150, 156, 160) : v == 0 ? G(170, 40, 36) : G(60, 90, 140);
+            Bx(b, 0f, 0f, elec ? 0.95f : 0.55f, 2.1f, 0.55f, elec ? 1.9f : 1.0f, c);
+            if (elec)
+            {
+                foreach (int s in new[] { -1, 1 }) { Bx(b, s * 0.52f, 0.28f, 0.95f, 1.0f, 0.01f, 1.8f, Color.Lerp(c, Black, 0.15f)); Bx(b, s * 0.12f, 0.29f, 1.0f, 0.03f, 0.02f, 0.2f, Chrome); }
+                for (int i = 0; i < 4; i++) Bx(b, -0.8f + i * 0.14f, 0.29f, 1.6f, 0.06f, 0.01f, 0.06f, i == 1 ? G(255, 40, 30, 1f) : G(60, 50, 40), i == 1 ? 3f : 0f);
+                Bx(b, 0.6f, 0.29f, 1.55f, 0.32f, 0.01f, 0.2f, G(236, 196, 30)); Bx(b, 0.6f, 0.295f, 1.55f, 0.16f, 0.01f, 0.1f, Black);
+            }
+            else
+            {
+                for (int i = 0; i < 5; i++) { Bx(b, 0f, 0.28f, 0.2f + i * 0.17f, 2.0f, 0.01f, 0.012f, Color.Lerp(c, Black, 0.5f)); Bx(b, 0f, 0.29f, 0.27f + i * 0.17f, 0.5f, 0.02f, 0.025f, Chrome); }
+                Bx(b, 0f, 0f, 1.08f, 2.12f, 0.57f, 0.04f, Black);
+                foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) Wheel(b, sx * 0.95f, sy * 0.22f, 0.04f);
+            }
+            CampModel.Worn(b, 171 + v + (elec ? 2 : 0), c);
+        }
+        static void DrumM(MB b, int v)
+        {   // gulungan kabel kayu raksasa (v0) / drum oli (v1)
+            if (v == 0)
+            {
+                var w = G(150, 112, 70);
+                Cy(b, -0.38f, 0f, 0.5f, -0.32f, 0f, 0.5f, 0.5f, w, 16); Cy(b, 0.32f, 0f, 0.5f, 0.38f, 0f, 0.5f, 0.5f, w, 16);
+                Cy(b, -0.32f, 0f, 0.5f, 0.32f, 0f, 0.5f, 0.36f, G(30, 30, 32), 14); Cy(b, -0.4f, 0f, 0.5f, 0.4f, 0f, 0.5f, 0.08f, w, 8);
+                Cy(b, 0.2f, 0.3f, 0.75f, 0.6f, 0.9f, 0.02f, 0.035f, G(30, 30, 32), 6);
+            }
+            else
+            {
+                foreach (float x in new[] { -0.26f, 0.26f })
+                {
+                    var c = x < 0f ? G(40, 80, 140) : G(190, 60, 30);
+                    Cy(b, x, 0f, 0.02f, x, 0f, 0.92f, 0.28f, c, 14); for (int i = 1; i < 3; i++) Cy(b, x, 0f, i * 0.3f, x, 0f, i * 0.3f + 0.03f, 0.29f, Color.Lerp(c, Black, 0.3f), 14);
+                    Cy(b, x + 0.1f, 0.1f, 0.92f, x + 0.1f, 0.1f, 0.95f, 0.04f, Steel, 6);
+                }
+                Bl(b, 0.1f, -0.3f, 0.005f, 0.5f, 0.3f, 0.005f, G(20, 18, 14, 0.05f), 10); // ceceran oli
+            }
+        }
+        static void BreakerM(MB b, int v, bool broken)
+        {   // panel MCB di dinding: kotak abu-abu, pintu terbuka/tertutup, deret saklar, label, kabel masuk dari atas; rusak = gosong & terbuka
+            var c = G(170, 174, 172, 0.5f);
+            Bx(b, 0f, 0.1f, 1.45f, 0.9f, 0.2f, 1.0f, c);
+            Cy(b, 0f, 0.15f, 1.95f, 0f, 0.15f, 2.6f, 0.06f, G(120, 124, 128, 0.4f), 8); // pipa kabel ke plafon
+            if (broken || v == 2)
+            {   // pintu terbuka: deret MCB & kabel kusut
+                for (int row = 0; row < 3; row++) for (int i = 0; i < 8; i++) Bx(b, -0.33f + i * 0.095f, 0.21f, 1.2f + row * 0.25f, 0.07f, 0.02f, 0.13f, broken && (i + row) % 3 == 0 ? G(30, 26, 22) : G(236, 236, 230));
+                for (int i = 0; i < 8; i++) Bx(b, -0.33f + i * 0.095f, 0.225f, 1.22f + (i % 3) * 0.25f, 0.025f, 0.01f, 0.04f, broken ? G(20, 20, 20) : (i % 2 == 0 ? G(30, 30, 30) : G(200, 30, 20)));
+                var m = b.m; b.m = m * Matrix4x4.TRS(P(-0.45f, 0.2f, 0f), Quaternion.Euler(0f, 0f, 110f), Vector3.one); Bx(b, 0.45f, 0f, 1.45f, 0.9f, 0.02f, 1.0f, c); b.m = m;
+                if (broken) { Bl(b, 0f, 0.21f, 1.7f, 0.35f, 0.01f, 0.3f, G(16, 14, 12), 10); for (int i = 0; i < 3; i++) Cy(b, -0.2f + i * 0.2f, 0.22f, 1.0f, -0.3f + i * 0.25f, 0.4f, 0.6f, 0.01f, i == 1 ? G(200, 40, 30) : G(30, 60, 160), 4); }
+            }
+            else
+            {
+                Bx(b, 0f, 0.205f, 1.45f, 0.86f, 0.01f, 0.96f, Color.Lerp(c, Black, 0.1f)); Bx(b, 0.36f, 0.21f, 1.45f, 0.03f, 0.02f, 0.14f, Chrome);
+                Bx(b, -0.1f, 0.21f, 1.78f, 0.3f, 0.01f, 0.18f, G(236, 196, 30)); Bx(b, -0.1f, 0.215f, 1.78f, 0.12f, 0.01f, 0.1f, Black); // tanda petir
+                Bx(b, -0.2f, 0.21f, 1.15f, 0.3f, 0.01f, 0.08f, G(236, 234, 226)); // label
+            }
+        }
+        static void XformerM(MB b)
+        {   // trafo kering: lemari berkisi, sirip pendingin, isolator di atas, tanda bahaya
+            var c = G(120, 140, 128, 0.5f);
+            Bx(b, 0f, 0f, 0.7f, 1.6f, 1.0f, 1.4f, c);
+            for (int i = 0; i < 9; i++) Bx(b, -0.64f + i * 0.16f, 0.51f, 0.7f, 0.05f, 0.02f, 1.1f, Color.Lerp(c, Black, 0.35f));
+            foreach (float x in new[] { -0.5f, 0f, 0.5f }) { Cy(b, x, 0f, 1.4f, x, 0f, 1.65f, 0.06f, G(150, 90, 60), 8); for (int k = 0; k < 3; k++) Cy(b, x, 0f, 1.45f + k * 0.07f, x, 0f, 1.47f + k * 0.07f, 0.09f, G(150, 90, 60), 8); }
+            Bx(b, 0.5f, 0.52f, 1.15f, 0.3f, 0.01f, 0.3f, G(236, 196, 30)); Bx(b, 0.5f, 0.525f, 1.15f, 0.1f, 0.01f, 0.16f, Black);
+            Bx(b, 0f, 0f, 0.03f, 1.8f, 1.2f, 0.06f, G(60, 62, 60));
+            CampModel.Worn(b, 181, c);
+        }
+        static void TrayM(MB b, float len)
+        {   // rak kabel di bawah plafon sepanjang lorong: talang berlubang, ikatan kabel warna-warni, penggantung
+            var c = G(150, 154, 156, 0.3f); float h = 2.15f;
+            Bx(b, 0f, 0f, h, len, 0.35f, 0.02f, c); foreach (int s in new[] { -1, 1 }) Bx(b, 0f, s * 0.17f, h + 0.05f, len, 0.015f, 0.1f, c);
+            Color[] cc = { G(30, 30, 32), G(40, 70, 150), G(190, 50, 30), G(220, 180, 30), G(30, 30, 32) };
+            for (int i = 0; i < cc.Length; i++) Cy(b, -len * 0.5f, -0.12f + i * 0.06f, h + 0.04f, len * 0.5f, -0.12f + i * 0.06f, h + 0.04f, 0.022f, cc[i], 5);
+            for (float x = -len * 0.5f + 1f; x < len * 0.5f; x += 2.5f) { Cy(b, x, 0f, h, x, 0f, 2.9f, 0.01f, c, 4); if ((int)(x * 3) % 4 == 0) Cy(b, x + 0.2f, -0.1f, h, x + 0.5f, -0.25f, h - 0.6f, 0.015f, G(30, 30, 32), 4); } // kabel lepas menjuntai
+        }
+        static void HvSignM(MB b)
+        {   // tanda "BAHAYA TEGANGAN TINGGI" kuning
+            Bx(b, 0f, 0.02f, 1.6f, 0.7f, 0.02f, 0.45f, G(236, 196, 30));
+            Bx(b, 0f, 0.035f, 1.68f, 0.14f, 0.01f, 0.18f, Black); Bx(b, 0.03f, 0.036f, 1.62f, 0.05f, 0.01f, 0.12f, G(236, 196, 30));
+            CarModel.Text(b, "BAHAYA", P(0f, 0.04f, 1.48f), Vector3.right, Vector3.back, 0.011f, Black);
+        }
+        static void GensetM(MB b, bool dead)
+        {   // genset diesel: rumah peredam kuning/hijau, kisi radiator, panel kontrol, knalpot ke plafon, kabel tebal ke lantai
+            var body = dead ? G(90, 110, 80, 0.6f) : G(220, 170, 40, 0.5f); var dk = Color.Lerp(body, Black, 0.55f);
+            Bx(b, 0f, 0f, 0.08f, 6.0f, 2.4f, 0.16f, G(60, 62, 64));                                  // alas baja
+            Bx(b, 0f, 0f, 1.05f, 5.6f, 2.1f, 1.8f, body);
+            for (int i = 0; i < 14; i++) Bx(b, -2.81f, -0.9f + i * 0.13f, 1.05f, 0.02f, 0.06f, 1.5f, dk);            // kisi radiator
+            for (int i = 0; i < 4; i++) Bx(b, -1.5f + i * 1.1f, -1.06f, 1.2f, 0.9f, 0.01f, 1.4f, Color.Lerp(body, Black, 0.12f)); // pintu servis
+            for (int i = 0; i < 4; i++) Bx(b, -1.15f + i * 1.1f, -1.07f, 1.2f, 0.05f, 0.02f, 0.18f, Chrome);
+            Bx(b, 2.2f, -1.07f, 1.4f, 0.7f, 0.02f, 0.5f, G(30, 32, 34));                                                // panel kontrol
+            for (int i = 0; i < 3; i++) Cy(b, 1.98f + i * 0.22f, -1.09f, 1.5f, 1.98f + i * 0.22f, -1.1f, 1.5f, 0.06f, G(230, 230, 224), 10); // meteran
+            Bx(b, 2.2f, -1.09f, 1.25f, 0.12f, 0.01f, 0.06f, dead ? G(60, 20, 20) : G(255, 50, 30, 1f), dead ? 0f : 3f);
+            CarModel.Text(b, dead ? "GENSET 2" : "GENSET 1", P(0f, -1.07f, 1.82f), Vector3.right, Vector3.back, 0.02f, Black);
+            Cy(b, 1.5f, 0.5f, 1.95f, 1.5f, 0.5f, 2.9f, 0.16f, G(90, 84, 78, 0.4f), 10); Cy(b, 1.5f, 0.5f, 2.9f, 1.5f, 1.2f, 2.9f, 0.16f, G(90, 84, 78, 0.4f), 10); // knalpot
+            Cy(b, 2.8f, 0.6f, 0.4f, 3.4f, 0.9f, 0.05f, 0.07f, Black, 8); Cy(b, 2.8f, 0.3f, 0.4f, 3.5f, 0.2f, 0.05f, 0.07f, Black, 8);
+            if (dead) { Bl(b, -0.5f, -1.07f, 1.4f, 0.6f, 0.01f, 0.5f, G(20, 18, 16), 10); Bl(b, 0.6f, -1.6f, 0.005f, 1.2f, 0.6f, 0.005f, G(16, 14, 12, 0.05f), 12); } // gosong & oli bocor
+            CampModel.Worn(b, dead ? 191 : 192, body);
+        }
+        static void FuelTankM(MB b)
+        {   // tangki solar mendatar di dudukan, tangga kecil, pipa ke genset
+            var c = G(160, 60, 40, 0.5f);
+            foreach (float x in new[] { -1.2f, 1.2f }) Bx(b, x, 0f, 0.25f, 0.2f, 1.2f, 0.5f, G(70, 72, 74));
+            Cy(b, -1.65f, 0f, 0.95f, 1.65f, 0f, 0.95f, 0.62f, c, 16);
+            Cy(b, -1.7f, 0f, 0.95f, -1.62f, 0f, 0.95f, 0.6f, Color.Lerp(c, Black, 0.3f), 16); Cy(b, 1.62f, 0f, 0.95f, 1.7f, 0f, 0.95f, 0.6f, Color.Lerp(c, Black, 0.3f), 16);
+            Cy(b, 0.4f, 0f, 1.55f, 0.4f, 0f, 1.68f, 0.12f, Steel, 8); Cy(b, -1.4f, -0.5f, 0.5f, -2.2f, -0.6f, 0.1f, 0.04f, SteelD, 6);
+            CarModel.Text(b, "SOLAR", P(0f, -0.63f, 0.95f), Vector3.right, Vector3.back, 0.03f, G(240, 236, 220));
+        }
+        static void GenPanelM(MB b)
+        {   // meja kontrol generator: konsol miring penuh tombol & lampu, layar, kursi
+            var c = G(140, 146, 150, 0.4f);
+            Bx(b, 0f, 0f, 0.45f, 2.6f, 0.8f, 0.9f, c);
+            var m = b.m; b.m = m * Matrix4x4.TRS(P(0f, -0.1f, 0.95f), Quaternion.Euler(-30f, 0f, 0f), Vector3.one);
+            Bx(b, 0f, 0f, 0f, 2.5f, 0.6f, 0.04f, G(50, 54, 58));
+            for (int i = 0; i < 12; i++) Bx(b, -1.1f + i * 0.2f, 0.1f, 0.03f, 0.08f, 0.08f, 0.03f, i % 4 == 0 ? G(200, 40, 30) : i % 4 == 1 ? G(40, 160, 70) : G(220, 220, 214));
+            Bx(b, 0.6f, -0.12f, 0.03f, 0.6f, 0.25f, 0.01f, G(20, 30, 30));
+            b.m = m;
+            Bx(b, 0f, 0.45f, 1.3f, 2.6f, 0.1f, 0.8f, c); Bx(b, -0.7f, 0.39f, 1.35f, 0.9f, 0.01f, 0.5f, G(230, 230, 224)); // papan skema
+        }
+
+        static void CollapseM(MB b, Vector2 size, int seed)
+        {   // plafon ambruk menutup koridor: lempeng beton miring bertumpuk, panel plafon pecah, pipa & kabel menjuntai, besi beton
+            var r = new System.Random(seed * 31 + 7); var conc = G(132, 128, 120); var dk = G(84, 82, 78);
+            float hw = size.x * 0.5f + 1.4f, hh = size.y * 0.5f;
+            float R() => (float)r.NextDouble();
+            for (int i = 0; i < 16; i++)
+            {
+                float x = (R() - 0.5f) * hw * 1.6f, y = (R() - 0.5f) * size.y * 0.95f, h = 0.2f + R() * (1.6f - Mathf.Abs(x) / hw * 1.1f);
+                var m = b.m; b.m = m * Matrix4x4.TRS(P(x, y, 0f), Quaternion.Euler(R() * 50f - 25f, R() * 50f - 25f, R() * 360f), Vector3.one);
+                Bx(b, 0f, 0f, h, 0.6f + R() * 1.4f, 0.5f + R() * 1.1f, 0.14f + R() * 0.16f, Color.Lerp(conc, dk, R() * 0.6f));
+                if (i % 3 == 0) for (int k = 0; k < 3; k++) Cy(b, -0.4f + k * 0.4f, 0f, h + 0.05f, -0.4f + k * 0.4f + R() * 0.3f, 0.6f, h + 0.25f + R() * 0.3f, 0.012f, G(90, 60, 40, 0.4f), 4); // besi beton
+                b.m = m;
+            }
+            for (int i = 0; i < 10; i++)
+            {   // panel plafon putih & rangka aluminium
+                float x = (R() - 0.5f) * hw * 2.1f, y = (R() - 0.5f) * size.y;
+                var m = b.m; b.m = m * Matrix4x4.TRS(P(x, y, 0f), Quaternion.Euler(R() * 70f - 35f, R() * 40f - 20f, R() * 360f), Vector3.one);
+                Bx(b, 0f, 0f, 0.15f + R() * 0.9f, 0.6f, 0.6f, 0.02f, G(226, 224, 216)); Bx(b, 0.3f, 0f, 0.16f + R() * 0.9f, 0.03f, 0.62f, 0.03f, G(170, 174, 178, 0.3f));
+                b.m = m;
+            }
+            for (int i = 0; i < 4; i++)
+            {   // pipa & kabel menjuntai dari plafon yang jebol
+                float y = -hh * 0.8f + i * hh * 0.5f, x = (R() - 0.5f) * size.x;
+                Cy(b, x - 1.5f, y, 2.4f, x + R() * 1.5f, y + R() * 0.6f, 0.5f + R() * 0.8f, 0.05f, i % 2 == 0 ? G(150, 152, 156, 0.3f) : G(190, 60, 40, 0.5f), 8);
+                Cy(b, x, y + 0.3f, 2.5f, x + 0.6f - R() * 1.2f, y + 0.5f, 0.3f + R() * 0.6f, 0.01f, G(20, 20, 22), 4);
+            }
+            for (int i = 0; i < 30; i++) Bl(b, (R() - 0.5f) * hw * 2.4f, (R() - 0.5f) * size.y, 0.03f, 0.05f + R() * 0.12f, 0.05f + R() * 0.1f, 0.03f + R() * 0.05f, Color.Lerp(conc, dk, R()), 6); // kerikil & debu
+        }
+
+        static void DebrisM(MB b, int v)
+        {   // sampah medis di lantai (bahan datar, digambar di atas lantai di bawah mayat)
+            var r = new System.Random(v * 7 + 3);
+            int n = 5 + r.Next(5);
+            for (int i = 0; i < n; i++)
+            {
+                float x = ((float)r.NextDouble() - 0.5f) * 1.4f, y = ((float)r.NextDouble() - 0.5f) * 1.4f, a = (float)r.NextDouble() * 360f;
+                var m = b.m; b.m = m * Matrix4x4.TRS(P(x, y, 0f), Quaternion.Euler(0f, 0f, a), Vector3.one);
+                switch (r.Next(7))
+                {
+                    case 0: case 1: Bx(b, 0f, 0f, 0.004f, 0.21f, 0.29f, 0.004f, G(236, 234, 226)); Bx(b, 0f, 0.05f, 0.007f, 0.15f, 0.01f, 0.002f, G(120, 120, 130)); break; // kertas
+                    case 2: Cy(b, -0.05f, 0f, 0.035f, 0.05f, 0f, 0.035f, 0.035f, G(200, 110, 40, 0.6f), 6); Bx(b, 0.07f, 0f, 0.035f, 0.03f, 0.075f, 0.07f, G(236, 236, 232)); for (int k = 0; k < 4; k++) Bl(b, 0.12f + k * 0.04f, 0.04f * (k % 2), 0.01f, 0.012f, 0.012f, 0.006f, G(240, 240, 236), 4); break; // botol obat & pil
+                    case 3: Bl(b, 0f, 0f, 0.02f, 0.12f, 0.09f, 0.02f, G(236, 232, 226), 8); Bl(b, 0.03f, 0.01f, 0.03f, 0.06f, 0.05f, 0.012f, Blood, 6); break; // kasa berdarah
+                    case 4: for (int k = 0; k < 5; k++) Bx(b, k * 0.05f - 0.1f, (k % 3) * 0.04f - 0.04f, 0.003f, 0.05f, 0.03f, 0.003f, G(190, 214, 224, 0.05f)); break; // pecahan kaca
+                    case 5: Bx(b, 0f, 0f, 0.02f, 0.16f, 0.24f, 0.03f, G(214, 228, 236, 0.4f)); Cy(b, 0f, 0.12f, 0.01f, 0.25f, 0.4f, 0.01f, 0.006f, G(230, 230, 220), 4); break; // kantong infus
+                    default: Cy(b, -0.07f, 0f, 0.012f, 0.07f, 0f, 0.012f, 0.011f, G(230, 236, 240, 0.4f), 6); Cy(b, 0.07f, 0f, 0.012f, 0.12f, 0f, 0.012f, 0.002f, Chrome, 3); break; // suntikan
+                }
+                b.m = m;
+            }
+        }
+
         // ---- atap
         static void AcM(MB b)
         {

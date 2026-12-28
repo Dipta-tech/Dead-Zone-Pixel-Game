@@ -19,6 +19,15 @@ namespace DeadZone
         SoldierRig rig; // badan, kepala, kaki, kedua tangan & senjata (lihat SoldierRig.cs)
         Light2D torch, spill, aura;
         bool torchOn = true;
+        public bool TorchOn { get => torchOn; set => torchOn = value; }
+
+        // pindah peta di tengah misi (rumah sakit -> jalanan kota): darah, armor, isi magasin, cadangan peluru & senjata dibawa
+        public void Restore(float h, float ar, int[] mg, int[] rs, WeaponId w, bool torch)
+        {
+            hp = Mathf.Min(h, maxHp); armor = Mathf.Min(ar, armorCap); torchOn = torch;
+            for (int i = 0; i < mag.Length && i < mg.Length; i++) { mag[i] = mg[i]; reserve[i] = rs[i]; }
+            cur = w; rig.Equip(cur);
+        }
         NightVision nightVision;
         float torchAng, torchVel, walkPh, batteryT = 25f, batteryFlick, torchOut = 1f;
 

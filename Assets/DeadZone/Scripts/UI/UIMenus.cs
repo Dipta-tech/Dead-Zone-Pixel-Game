@@ -183,7 +183,7 @@ namespace DeadZone
             MenuFx.Add(s, 10, EmberCol, 0.14f, MistCol);
             MenuKit.Cover(s, MenuKit.Edges, new Color(0, 0, 0, 0.9f));
             var run = Game.I.run; var f = Frame(s); int m = run.nextMission;
-            MenuKit.Title(f, "ARMORY", "MISI " + m + ": " + Balance.MissionNames[Mathf.Clamp(m, 1, 3)]);
+            MenuKit.Title(f, "ARMORY", (m == 2 ? "CHAPTER II: " : "MISI " + m + ": ") + Balance.MissionNames[Mathf.Clamp(m, 1, 3)]);
             MenuKit.Txt(f, "UANG", 230, 8, 82, 6, MenuKit.Soft, 0.55f, TextAnchor.UpperRight);
             UIKit.Text(f, "$" + run.credits, 230, 13.5f, 82, 8, MenuKit.Gold, 1, TextAnchor.UpperRight);
 
@@ -192,6 +192,7 @@ namespace DeadZone
             float y = 32; string cat = "";
             foreach (var it in Balance.Shop)
             {
+                if (Balance.ShopHidden(m, it.id)) continue;
                 if (it.category != cat)
                 {
                     cat = it.category; MenuKit.Txt(f, cat, 12, y + 0.6f, 60, 6, MenuKit.Soft, 0.55f);
@@ -214,7 +215,7 @@ namespace DeadZone
             }
 
             // ---- barang terpilih
-            var cur = Array.Find(Balance.Shop, x => x.id == selectedItem) ?? Balance.Shop[0];
+            var cur = Array.Find(Balance.Shop, x => x.id == selectedItem && !Balance.ShopHidden(m, x.id)) ?? Array.Find(Balance.Shop, x => !Balance.ShopHidden(m, x.id));
             MenuKit.Panel(f, 134, 29, 94, 126, 0.82f, cur.name);
             UIKit.Img(f, Art.SoftGlow, 139, 37, 84, 46, new Color(0.9f, 0.25f, 0.12f, 0.35f));
             Fit(f, ShopIcon(cur.id), 147, 45, 68, 28, Color.white);
@@ -254,7 +255,7 @@ namespace DeadZone
             MenuKit.Txt(f, "SENJATA LAIN ADA DI LAPANGAN", 237, 148.5f, 72, 6, UIKit.Grey, 0.42f);
 
             MenuKit.Btn(f, "MAIN MENU", 8, 160, 76, 14, Game.I.ShowMainMenu);
-            MenuKit.Btn(f, "MULAI MISI " + m, 196, 160, 116, 14, Game.I.StartMission, true);
+            MenuKit.Btn(f, m == 2 ? "MULAI CHAPTER II" : "MULAI MISI " + m, 196, 160, 116, 14, Game.I.StartMission, true);
             back = null;
         }
 
@@ -411,8 +412,8 @@ namespace DeadZone
             bool ch1 = r.number == 1, last = r.number >= Balance.LastMission, next = ch1 && Balance.LastMission >= 2; // chapter 1 tamat -> langsung chapter 2
             Ending(ch1 ? "KAMU SELAMAT" : last ? "CHAPTER II SELESAI" : "MISI " + r.number + " SELESAI",
                 ch1 ? "HELIKOPTER MEMBAWAMU DAN PARA SURVIVOR MENINGGALKAN KOTA. DI BAWAH SANA, DEAD ZONE BELUM BERAKHIR."
-                    : last ? "KAMU MENEMUKAN TANGGA DARURAT DAN MENINGGALKAN LANTAI 5. RUMAH SAKIT INI MASIH MENYIMPAN BANYAK RAHASIA." : "ZONA INI SUDAH BERSIH. SIAPKAN DIRI UNTUK MISI BERIKUTNYA.",
-                lines, rank, ch1, r.number >= 3 ? "LANJUT" : next ? "CHAPTER II" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r),
+                    : last ? "KAMU MENEMBUS RUMAH SAKIT YANG DIKUASAI ZOMBIE, KELUAR KE JALANAN KOTA, DAN TURUN KE STASIUN BAWAH TANAH." : "ZONA INI SUDAH BERSIH. SIAPKAN DIRI UNTUK MISI BERIKUTNYA.",
+                lines, rank, ch1 || last, r.number >= 3 ? "LANJUT" : next ? "CHAPTER II" : last ? "SELESAI" : "KE ARMORY", () => Game.I.AfterMissionComplete(r),
                 next ? "MENU UTAMA" : null, Game.I.ShowMainMenu); // progres tersimpan: LANJUTKAN di menu membuka chapter 2
         }
 
@@ -420,6 +421,34 @@ namespace DeadZone
         {
             Ending("DEAD ZONE BERAKHIR", "MUTANT TUMBANG DAN FASILITAS DITINGGALKAN. KAMU SELAMAT.",
                 new (string, string)[] { ("TOTAL KILLS", run.kills.ToString()), ("TOTAL UANG", "$" + run.creditsEarnedTotal), ("TOTAL WAKTU", Clock(run.timeSeconds)) }, null, false, "MAIN MENU", Game.I.ShowMainMenu);
+        }
+
+        // kartu penutup sesudah chapter terakhir: "CHAPTER III - STASIUN BAWAH TANAH - COMING SOON"
+        public void ShowTeaser(int chapter)
+        {
+            var s = NewScreen();
+            MenuKit.Backdrop(s, "menu_night", new Color(0.55f, 0.65f, 0.9f), true);
+            MenuFx.Add(s, 18, new Color(0.6f, 0.75f, 1f, 0.6f), 0.2f, DawnMist);
+            MenuKit.Cover(s, MenuKit.Edges, new Color(0.01f, 0.02f, 0.05f, 0.85f));
+            MenuKit.Cover(s, MenuKit.FadeUp, new Color(0.01f, 0.015f, 0.03f, 0.92f));
+            foreach (bool top in new[] { true, false })
+            {
+                var bar = UIKit.Stretch(s, "Letterbox"); bar.gameObject.AddComponent<Image>().color = Color.black;
+                bar.anchorMin = new Vector2(0, top ? 0.9f : 0f); bar.anchorMax = new Vector2(1, top ? 1f : 0.1f); bar.offsetMin = bar.offsetMax = Vector2.zero;
+            }
+            var f = Frame(s);
+            string roman = chapter == 3 ? "III" : chapter == 4 ? "IV" : chapter.ToString();
+            var a = UIKit.TL(f, "Chapter", 0, 46, 320, 12); MenuKit.Txt(a, "CHAPTER " + roman, 0, 0, 320, 12, MenuKit.Gold, 1.1f, TextAnchor.UpperCenter);
+            MenuIntro.On(a, 0.6f, Vector2.zero);
+            var b = UIKit.TL(f, "Name", 0, 64, 320, 22); MenuKit.Txt(b, chapter == 3 ? "STASIUN BAWAH TANAH" : "???", 0, 0, 320, 22, MenuKit.Bone, 2.2f, TextAnchor.UpperCenter);
+            MenuIntro.On(b, 1.3f, Vector2.zero, 1.2f, 0.9f);
+            var c = UIKit.TL(f, "Soon", 0, 96, 320, 10); MenuKit.Txt(c, "COMING SOON", 0, 0, 320, 10, new Color(0.7f, 0.82f, 1f), 1f, TextAnchor.UpperCenter);
+            MenuIntro.On(c, 2.4f, Vector2.zero);
+            var d = UIKit.TL(f, "Line", 0, 112, 320, 10); MenuKit.Txt(d, "KERETA TERAKHIR TIDAK PERNAH BERANGKAT. SESUATU MENUNGGU DI BAWAH SANA.", 0, 0, 320, 10, MenuKit.Soft, 0.6f, TextAnchor.UpperCenter);
+            MenuIntro.On(d, 3.0f, Vector2.zero);
+            MenuIntro.On(MenuKit.Btn(f, "MENU UTAMA", 110, 140, 100, 13, Game.I.ShowMainMenu, true), 3.6f, new Vector2(0, -8));
+            StartCoroutine(FromBlack(s, 1.6f));
+            back = null;
         }
 
         void Ending(string title, string story, (string, string)[] lines, string rank, bool teaser, string button, Action act, string button2 = null, Action act2 = null)
@@ -471,8 +500,9 @@ namespace DeadZone
                 {
                     // ---- chapter berikutnya
                     var nx = UIKit.TL(f, "Next", 246, 60, 60, ph);
-                    MenuKit.Photo(nx, MenuKit.Tex("chapter_2"), 0, 0, 60, ph, new Color(0.85f, 0.9f, 0.9f)); MenuKit.Raw(nx, MenuKit.FadeUp, 0, 20, 60, ph - 20, new Color(0.01f, 0.015f, 0.02f, 1f)); MenuKit.Border(nx, 0, 0, 60, ph, MenuKit.Edge);
-                    MenuKit.Txt(nx, "BERIKUTNYA", 0, ph - 34, 60, 6, MenuKit.Soft, 0.5f, TextAnchor.UpperCenter); MenuKit.Txt(nx, "RUMAH SAKIT", 0, ph - 27, 60, 8, MenuKit.Bone, 0.75f, TextAnchor.UpperCenter); MenuKit.Txt(nx, Balance.LastMission >= 2 ? "CHAPTER II" : "SEGERA HADIR", 0, ph - 14, 60, 6, MenuKit.Gold, 0.55f, TextAnchor.UpperCenter);
+                    bool ch3 = title.StartsWith("CHAPTER II"); // chapter 2 tamat: teaser chapter 3
+                    MenuKit.Photo(nx, MenuKit.Tex("chapter_2"), 0, 0, 60, ph, ch3 ? new Color(0.45f, 0.55f, 0.8f) : new Color(0.85f, 0.9f, 0.9f)); MenuKit.Raw(nx, MenuKit.FadeUp, 0, 20, 60, ph - 20, new Color(0.01f, 0.015f, 0.02f, 1f)); MenuKit.Border(nx, 0, 0, 60, ph, MenuKit.Edge);
+                    MenuKit.Txt(nx, "BERIKUTNYA", 0, ph - 34, 60, 6, MenuKit.Soft, 0.5f, TextAnchor.UpperCenter); MenuKit.Txt(nx, ch3 ? "STASIUN\nBAWAH TANAH" : "RUMAH SAKIT", 0, ch3 ? ph - 29 : ph - 27, 60, ch3 ? 14 : 8, MenuKit.Bone, ch3 ? 0.62f : 0.75f, TextAnchor.UpperCenter, ch3); MenuKit.Txt(nx, ch3 ? "SEGERA HADIR" : Balance.LastMission >= 2 ? "CHAPTER II" : "SEGERA HADIR", 0, ph - 14, 60, 6, MenuKit.Gold, 0.55f, TextAnchor.UpperCenter);
                     MenuIntro.On(nx, 2.4f, new Vector2(14, 0));
                 }
             }

@@ -182,7 +182,16 @@ namespace DeadZone
         };
 
         public const int LastMission = 2; // misi terakhir yang bisa dimainkan: chapter 2 (rumah sakit)
-        public static readonly string[] MissionNames = { "", "GERBANG KARANTINA", "LAB KONTAINMEN", "REAKTOR" };
+        public static readonly string[] MissionNames = { "", "GERBANG KARANTINA", "RUMAH SAKIT", "REAKTOR" };
+        // Uang chapter 1. Isinya ribuan zombie, jadi bayaran kill cuma 2% dan hasil kill + pickup dibatasi $250, ditambah bonus
+        // misi $300: paling banyak $550 dibawa ke chapter 2 (run baru mulai dari $0). Cukup untuk ~2 upgrade senjata
+        // (damage/fire rate $150-250) ATAU ~4 upgrade perlengkapan murah, jauh dari memborong semua (total semua upgrade ~$5000).
+        public static float KillPay(int mission) => mission == 1 ? 0.02f : 1f;
+        public const int Ch1EarnCap = 250;
+        public static int MissionBonus(int mission) => mission == 1 ? 300 : 100 * mission;
+        public const int Chapter2CreditCap = 550; // save lama dari sebelum aturan ini (uang ribuan) dipangkas saat chapter 2 dimulai
+        // chapter 2 hanya pistol: senjata & amunisinya tidak dijual di armory
+        public static bool ShopHidden(int mission, string id) => mission == 2 && (id == "shotgun" || id == "rifle" || id == "ammo_shotgun" || id == "ammo_rifle");
     }
 
     // Lapisan fisika (dipakai lewat indeks; nama diberikan oleh editor setup bila ada).

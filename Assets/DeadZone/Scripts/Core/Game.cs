@@ -154,9 +154,10 @@ namespace DeadZone
             run.hasShotgun = run.hasRifle = run.hasSmg = run.hasSniper = run.hasM60 = run.hasScar = false;
             run.shotgunReserve = run.rifleReserve = run.smgReserve = run.sniperReserve = run.m60Reserve = run.scarReserve = 0;
             run.pistolReserve = Mathf.Max(run.pistolReserve, 200); run.grenades = Balance.StartGrenades;
+            run.credits = Mathf.Min(run.credits, Balance.Chapter2CreditCap);
             run.Save();
             snapshot = run.Clone();
-            HospitalLift.ReachedFloor = false;
+            HospitalLift.Stage = 0;
             Build(2);
             SetState(GameState.Playing);
             Chapter2Intro.Play();
@@ -164,6 +165,7 @@ namespace DeadZone
 
         void Build(int n)
         {
+            Level.Part = n == 2 && HospitalLift.Stage >= 5 ? "_street" : ""; // chapter 2 sesudah keluar rumah sakit: peta jalanan kota
             ClearWorld();
             level = Level.Build(n, worldRoot);
             mission = level.gameObject.AddComponent<Mission>();
@@ -171,6 +173,26 @@ namespace DeadZone
             CameraRig.I.target = level.player.transform;
             CameraRig.I.bounds = new Rect(0, 0, level.W, level.H);
             CameraRig.I.Snap(level.player.transform.position);
+        }
+
+        // Chapter 2: keluar lewat pintu utama rumah sakit -> peta jalanan kota dibangun, kondisi pemain & statistik misi dibawa.
+        // Titik simpan baru: Retry sesudah ini mulai lagi di depan rumah sakit dengan senjata & peluru saat keluar.
+        public void GoStreet()
+        {
+            var p = Player.I; var m = mission;
+            float hp = p ? p.hp : 0f, armor = p ? p.armor : 0f; bool torch = p == null || p.TorchOn;
+            int[] mag = p ? (int[])p.mag.Clone() : null, res = p ? (int[])p.reserve.Clone() : null; var cur = p ? p.cur : WeaponId.Pistol;
+            float time = m ? m.time : 0f; int kills = m ? m.kills : 0, ck = m ? m.creditsKill : 0, cp = m ? m.creditsPickup : 0, sf = m ? m.shotsFired : 0, sh = m ? m.shotsHit : 0;
+            HospitalLift.Stage = 5;
+            Build(2);
+            if (mag != null && level.player) level.player.Restore(hp, armor, mag, res, cur, torch);
+            mission.time = time; mission.kills = kills; mission.creditsKill = ck; mission.creditsPickup = cp; mission.shotsFired = sf; mission.shotsHit = sh;
+            if (level.player) level.player.WriteBack(run);
+            snapshot = run.Clone();
+            SetState(GameState.Playing);
+            AudioManager.I.Ambience(true);
+            UIRoot.I.ShowHUD();
+            StartCoroutine(StreetWorld.Arrive());
         }
 
         public void BeginPlay()
@@ -181,6 +203,7 @@ namespace DeadZone
             UIRoot.I.ShowHUD();
             HUD.I?.Banner("SIAP TEMPUR!", UIKit.Amber);
             if (mission.number == 1) HUD.I?.ShowControls();
+            if (level.Hospital) Chapter2Intro.Stragglers(); // chapter 2 sesudah cutscene + armory, atau Retry
         }
 
         public void Pause()
@@ -219,7 +242,6 @@ namespace DeadZone
             snapshot = run.Clone();
             Build(run.nextMission);
             BeginPlay();
-            if (level.Hospital) Chapter2Intro.Retry();
         }
 
         public void MissionComplete(MissionResult r)
@@ -235,8 +257,16 @@ namespace DeadZone
         {
             if (r.number >= 3) ShowVictory();
             else if (r.number == 1 && Balance.LastMission >= 2) StartChapter2(); // chapter 1 tamat: langsung adegan chapter 2
-            else if (r.number >= Balance.LastMission) ShowMainMenu();
+            else if (r.number >= Balance.LastMission) ShowComingSoon(r.number + 1); // chapter terakhir tamat: kartu "coming soon" chapter berikutnya
             else ShowArmory();
+        }
+
+        void ShowComingSoon(int chapter)
+        {
+            ClearWorld();
+            SetState(GameState.MainMenu);
+            AudioManager.I.PlayMusic("mus_menu");
+            UIRoot.I.ShowTeaser(chapter);
         }
 
         void ShowVictory()

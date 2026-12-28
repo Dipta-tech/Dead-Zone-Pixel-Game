@@ -122,7 +122,8 @@ namespace DeadZone
             // kiri bawah: panel senjata / amunisi / granat / night vision (+N / -N melayang saat bertambah/berkurang)
             var bl = Corner("BottomLeft", new Vector2(0, 0));
             blRoot = bl;
-            UIKit.Fill(bl, 2, 120, 150, 58, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            UIKit.Fill(bl, 2, 120, 184, 58, new Color(0.02f, 0.03f, 0.05f, 0.55f));
+            torchBack = UIKit.Fill(bl, 155, 121, 30, 40, new Color(1f, 0.85f, 0.5f, 0f));
             nvBack = UIKit.Fill(bl, 121, 121, 30, 40, new Color(0.3f, 1f, 0.35f, 0f));
             // ikon senjata v2 digambar seukuran piksel aslinya (tajam), di atas nama & amunisi
             weaponIcon = UIKit.Img(bl, null, 4, 124, 66, 24);
@@ -139,6 +140,11 @@ namespace DeadZone
             nvIcon = UIKit.Img(bl, Art.Icon("v3/city/icon_nvg"), 126, 124, 20, 16);
             nvText = UIKit.Text(bl, "OFF", 121, 141, 30, 8, UIKit.Grey, 1, TextAnchor.UpperCenter);
             UIKit.Text(bl, "[N]", 121, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
+            // slot senter di sebelah night vision: F nyala/mati
+            UIKit.Fill(bl, 153, 124, 1, 22, new Color(1, 1, 1, 0.12f));
+            torchIcon = UIKit.Img(bl, Art.Icon("v3/city/icon_torch_on"), 160, 124, 20, 16);
+            torchText = UIKit.Text(bl, "ON", 155, 141, 30, 8, TorchGold, 1, TextAnchor.UpperCenter);
+            UIKit.Text(bl, "[F]", 155, 150, 30, 8, new Color(0.48f, 0.53f, 0.6f, 0.85f), 1, TextAnchor.UpperCenter);
 
             // kanan bawah: kartu akses
             var br = Corner("BottomRight", new Vector2(1, 0));
@@ -185,7 +191,7 @@ namespace DeadZone
             BuildToll();
             radioRoot = UIKit.Rect(rt, "RadioChat", new Vector2(1f, 1f), Vector2.zero, new Vector2(RadioW, 140f), new Vector2(1f, 1f)); // sisi kanan, tepat di bawah minimap
 
-            prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 60, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
+            prompt = UIKit.Text(rt, "[E] BUKA", 0, 0, 100, 8, UIKit.Amber, 1, TextAnchor.UpperCenter);
             prompt.gameObject.SetActive(false);
 
             arrow = NavArrow.Create(rt);
@@ -201,6 +207,8 @@ namespace DeadZone
         }
 
         Image nvIcon, nvBack; PixelText nvText; RawImage nvLines;
+        Image torchIcon, torchBack; PixelText torchText; bool torchShown = true; string promptShown = "[E] BUKA";
+        static readonly Color TorchGold = new Color(1f, 0.86f, 0.5f);
         static Texture2D lineTex;
         static readonly Color NvGreen = new Color(0.5f, 1f, 0.5f);
         static Sprite vignetteSprite; // dibuat sekali, dipakai ulang tiap misi
@@ -305,6 +313,15 @@ namespace DeadZone
                 nvText.Text = nv ? "ON" : "OFF"; nvText.color = nv ? NvGreen : UIKit.Grey;
                 nvBack.color = new Color(0.3f, 1f, 0.35f, NightVision.K * (0.16f + 0.05f * Mathf.Sin(Time.unscaledTime * 3f)));
                 nvLines.color = new Color(0f, 0.05f, 0f, 0.2f * NightVision.K); nvLines.enabled = NightVision.K > 0.01f;
+                bool torch = pl.TorchOn;
+                if (torch != torchShown)
+                {
+                    torchShown = torch;
+                    torchIcon.sprite = Art.Icon(torch ? "v3/city/icon_torch_on" : "v3/city/icon_torch");
+                    torchIcon.color = torch ? Color.white : new Color(0.72f, 0.76f, 0.8f, 0.9f);
+                    torchText.Text = torch ? "ON" : "OFF"; torchText.color = torch ? TorchGold : UIKit.Grey;
+                }
+                torchBack.color = new Color(1f, 0.85f, 0.5f, torch ? 0.1f : 0f);
                 nvLines.uvRect = new Rect(0, Time.unscaledTime * 0.05f, 1, Mathf.Max(1f, Screen.height / 4f));
 
                 if (ms)
@@ -334,9 +351,12 @@ namespace DeadZone
                 crossReloadFill.rectTransform.sizeDelta = new Vector2(Mathf.Round(14 * pl.ReloadProgress), 2);
 
                 // prompt peti
-                var crate = pl.NearCrate;
-                prompt.gameObject.SetActive(crate && playing);
-                if (crate) prompt.rectTransform.localPosition = WorldToHud((Vector2)crate.transform.position + Vector2.up * 1.1f) + new Vector2(-30, 4);
+                var crate = pl.NearCrate; var use = HospitalPower.PromptAt; // prompt [E]: peti, atau fuse/panel listrik (chapter 2 lantai 3)
+                prompt.gameObject.SetActive((crate || use.HasValue) && playing);
+                string ptxt = crate ? "[E] BUKA" : use.HasValue ? HospitalPower.PromptText : null;
+                if (ptxt != null && ptxt != promptShown) { promptShown = ptxt; prompt.Text = ptxt; }
+                if (crate) prompt.rectTransform.localPosition = WorldToHud((Vector2)crate.transform.position + Vector2.up * 1.1f) + new Vector2(-50, 4);
+                else if (use.HasValue) prompt.rectTransform.localPosition = WorldToHud(use.Value + Vector2.up * 1.1f) + new Vector2(-50, 4);
             }
 
             if (ms)

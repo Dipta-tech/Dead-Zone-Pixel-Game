@@ -153,7 +153,7 @@ namespace DeadZone
         }
 
         // CONTINUE saat chapter 1 sudah tamat / saat belum ada save
-        public void ShowComingSoon(int chapter) => Notice("CHAPTER " + chapter + "\nCOMING SOON", "", true);
+        public void ShowComingSoon(int chapter) => Notice("CHAPTER " + chapter + "\nCOMING SOON", chapter == 3 ? "STASIUN BAWAH TANAH" : "", true);
         public void ShowNoSave() => Notice("BELUM ADA SAVE", "MULAI DARI NEW GAME DULU.", false);
 
         // ------------------------------------------- adegan main menu

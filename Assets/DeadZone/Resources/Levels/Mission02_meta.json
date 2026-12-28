@@ -2,9 +2,9 @@
  "id": 2,
  "name": "RUMAH SAKIT",
  "theme": "hospital",
- "briefing": "HELIKOPTER MENURUNKANMU DI ATAP RUMAH SAKIT. SENDIRIAN. TURUN LEWAT LIFT DAN CARI TANGGA DARURAT.",
+ "briefing": "HELIKOPTER MENURUNKANMU DI ATAP RUMAH SAKIT. SENDIRIAN. TEMBUS GEDUNG SAMPAI LOBI, KELUAR KE JALANAN KOTA, LALU CARI STASIUN BAWAH TANAH.",
  "width": 112,
- "height": 96,
+ "height": 333,
  "rooms": [
   {
    "id": "A1",
@@ -217,12 +217,475 @@
   },
   {
    "id": "S7",
-   "name": "TANGGA DARURAT",
+   "name": "LIFT BARANG",
    "x": 96,
    "y": 82,
    "w": 14,
    "h": 13,
+   "kind": "svc"
+  },
+  {
+   "id": "4A1",
+   "name": "RUANG RAWAT 401",
+   "x": 2,
+   "y": 116,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4A2",
+   "name": "RUANG RAWAT 402",
+   "x": 17,
+   "y": 116,
+   "w": 15,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4A3",
+   "name": "RUANG ARSIP",
+   "x": 31,
+   "y": 116,
+   "w": 15,
+   "h": 13,
+   "kind": "store"
+  },
+  {
+   "id": "4A4",
+   "name": "APOTEK",
+   "x": 45,
+   "y": 116,
+   "w": 17,
+   "h": 13,
+   "kind": "pharm"
+  },
+  {
+   "id": "4A5",
+   "name": "RUANG RAWAT 403",
+   "x": 61,
+   "y": 116,
+   "w": 15,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4A6",
+   "name": "RUANG RAWAT 404",
+   "x": 75,
+   "y": 116,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4A7",
+   "name": "LOBI LIFT BARANG",
+   "x": 90,
+   "y": 116,
+   "w": 20,
+   "h": 13,
+   "kind": "lobby"
+  },
+  {
+   "id": "4KC",
+   "name": "KORIDOR C",
+   "x": 2,
+   "y": 128,
+   "w": 108,
+   "h": 8,
+   "kind": "hall",
+   "mark": "C"
+  },
+  {
+   "id": "4B1",
+   "name": "IGD",
+   "x": 2,
+   "y": 135,
+   "w": 22,
+   "h": 13,
+   "kind": "icu"
+  },
+  {
+   "id": "4B2",
+   "name": "RUANG TUNGGU",
+   "x": 23,
+   "y": 135,
+   "w": 17,
+   "h": 13,
+   "kind": "wait"
+  },
+  {
+   "id": "4B3",
+   "name": "RUANG OPERASI 2",
+   "x": 39,
+   "y": 135,
+   "w": 19,
+   "h": 13,
+   "kind": "or"
+  },
+  {
+   "id": "4B4",
+   "name": "LABORATORIUM 2",
+   "x": 57,
+   "y": 135,
+   "w": 16,
+   "h": 13,
+   "kind": "lab"
+  },
+  {
+   "id": "4B5",
+   "name": "RUANG ISOLASI 2",
+   "x": 72,
+   "y": 135,
+   "w": 17,
+   "h": 13,
+   "kind": "iso"
+  },
+  {
+   "id": "4B6",
+   "name": "RUANG STAF",
+   "x": 88,
+   "y": 135,
+   "w": 22,
+   "h": 13,
+   "kind": "staff"
+  },
+  {
+   "id": "4KD",
+   "name": "KORIDOR D",
+   "x": 2,
+   "y": 147,
+   "w": 108,
+   "h": 8,
+   "kind": "hall",
+   "mark": "D"
+  },
+  {
+   "id": "4C1",
+   "name": "TANGGA DARURAT",
+   "x": 2,
+   "y": 154,
+   "w": 14,
+   "h": 13,
    "kind": "stairs"
+  },
+  {
+   "id": "4C2",
+   "name": "RUANG RAWAT 405",
+   "x": 15,
+   "y": 154,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4C3",
+   "name": "KAMAR JENAZAH 2",
+   "x": 30,
+   "y": 154,
+   "w": 18,
+   "h": 13,
+   "kind": "morgue"
+  },
+  {
+   "id": "4C4",
+   "name": "RUANG RAWAT 406",
+   "x": 47,
+   "y": 154,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4C5",
+   "name": "GUDANG LINEN",
+   "x": 62,
+   "y": 154,
+   "w": 16,
+   "h": 13,
+   "kind": "store"
+  },
+  {
+   "id": "4C6",
+   "name": "RUANG RAWAT 407",
+   "x": 77,
+   "y": 154,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "4C7",
+   "name": "RUANG GENSET",
+   "x": 92,
+   "y": 154,
+   "w": 18,
+   "h": 13,
+   "kind": "store"
+  },
+  {
+   "id": "3A1",
+   "name": "TANGGA DARURAT",
+   "x": 2,
+   "y": 187,
+   "w": 14,
+   "h": 13,
+   "kind": "stairs"
+  },
+  {
+   "id": "3A2",
+   "name": "RUANG RAWAT 301",
+   "x": 15,
+   "y": 187,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3A3",
+   "name": "RUANG RAWAT 302",
+   "x": 30,
+   "y": 187,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3A4",
+   "name": "LOBI LIFT",
+   "x": 45,
+   "y": 187,
+   "w": 20,
+   "h": 13,
+   "kind": "lobby"
+  },
+  {
+   "id": "3A5",
+   "name": "RUANG RAWAT 303",
+   "x": 64,
+   "y": 187,
+   "w": 16,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3A6",
+   "name": "RUANG KEPALA PERAWAT",
+   "x": 79,
+   "y": 187,
+   "w": 15,
+   "h": 13,
+   "kind": "staff"
+  },
+  {
+   "id": "3A7",
+   "name": "RUANG RAWAT 304",
+   "x": 93,
+   "y": 187,
+   "w": 17,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3KE",
+   "name": "KORIDOR E",
+   "x": 2,
+   "y": 199,
+   "w": 108,
+   "h": 8,
+   "kind": "hall",
+   "mark": "E"
+  },
+  {
+   "id": "3B1",
+   "name": "IGD",
+   "x": 2,
+   "y": 206,
+   "w": 19,
+   "h": 13,
+   "kind": "icu"
+  },
+  {
+   "id": "3B2",
+   "name": "RUANG TEKNISI",
+   "x": 20,
+   "y": 206,
+   "w": 17,
+   "h": 13,
+   "kind": "tech"
+  },
+  {
+   "id": "3B3",
+   "name": "RUANG TUNGGU",
+   "x": 36,
+   "y": 206,
+   "w": 15,
+   "h": 13,
+   "kind": "wait"
+  },
+  {
+   "id": "3B4",
+   "name": "FARMASI",
+   "x": 50,
+   "y": 206,
+   "w": 14,
+   "h": 13,
+   "kind": "pharm"
+  },
+  {
+   "id": "3W1",
+   "name": "RUANG RAWAT 305",
+   "x": 63,
+   "y": 206,
+   "w": 24,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3E1",
+   "name": "ICU 3",
+   "x": 93,
+   "y": 206,
+   "w": 17,
+   "h": 13,
+   "kind": "icu"
+  },
+  {
+   "id": "3W2",
+   "name": "KAMAR JENAZAH 3",
+   "x": 63,
+   "y": 218,
+   "w": 24,
+   "h": 13,
+   "kind": "morgue"
+  },
+  {
+   "id": "3E2",
+   "name": "RUANG ISOLASI 3",
+   "x": 93,
+   "y": 218,
+   "w": 17,
+   "h": 13,
+   "kind": "iso"
+  },
+  {
+   "id": "3W3",
+   "name": "RUANG RAWAT 306",
+   "x": 63,
+   "y": 230,
+   "w": 24,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3E3",
+   "name": "RUANG RAWAT 307",
+   "x": 93,
+   "y": 230,
+   "w": 17,
+   "h": 13,
+   "kind": "ward"
+  },
+  {
+   "id": "3W4",
+   "name": "GUDANG MEDIS 3",
+   "x": 63,
+   "y": 242,
+   "w": 24,
+   "h": 13,
+   "kind": "store"
+  },
+  {
+   "id": "3E4",
+   "name": "LABORATORIUM 3",
+   "x": 93,
+   "y": 242,
+   "w": 17,
+   "h": 13,
+   "kind": "lab"
+  },
+  {
+   "id": "3KV",
+   "name": "KORIDOR F",
+   "x": 86,
+   "y": 205,
+   "w": 8,
+   "h": 50,
+   "kind": "vhall",
+   "mark": "F"
+  },
+  {
+   "id": "3KL",
+   "name": "LORONG PANEL LISTRIK",
+   "x": 63,
+   "y": 254,
+   "w": 47,
+   "h": 8,
+   "kind": "elec"
+  },
+  {
+   "id": "3G",
+   "name": "RUANG GENERATOR",
+   "x": 63,
+   "y": 261,
+   "w": 47,
+   "h": 15,
+   "kind": "gen"
+  },
+  {
+   "id": "1A1",
+   "name": "KASIR & ADMINISTRASI",
+   "kind": "staff",
+   "x": 2,
+   "y": 296,
+   "w": 27,
+   "h": 13
+  },
+  {
+   "id": "1A2",
+   "name": "FARMASI UTAMA",
+   "kind": "pharm",
+   "x": 2,
+   "y": 308,
+   "w": 27,
+   "h": 14
+  },
+  {
+   "id": "1L",
+   "name": "LOBI UTAMA",
+   "kind": "lobby",
+   "x": 28,
+   "y": 296,
+   "w": 56,
+   "h": 26
+  },
+  {
+   "id": "1B1",
+   "name": "KAFETARIA",
+   "kind": "wait",
+   "x": 83,
+   "y": 296,
+   "w": 27,
+   "h": 13
+  },
+  {
+   "id": "1B2",
+   "name": "POS SATPAM",
+   "kind": "staff",
+   "x": 83,
+   "y": 308,
+   "w": 27,
+   "h": 14
+  },
+  {
+   "id": "1V",
+   "name": "PINTU UTAMA",
+   "kind": "foyer",
+   "x": 44,
+   "y": 321,
+   "w": 24,
+   "h": 10
   }
  ],
  "ambush": [],
@@ -233,14 +696,45 @@
    "text": "MASUK KE LIFT DI ATAP"
   },
   {
+   "type": "svclift",
+   "param": "",
+   "text": "CARI LIFT BARANG"
+  },
+  {
    "type": "stairs",
-   "param": "S7",
+   "param": "4C1",
    "text": "CARI TANGGA DARURAT"
+  },
+  {
+   "type": "room",
+   "param": "3G",
+   "text": "MENUJU GENERATOR"
+  },
+  {
+   "type": "fuse",
+   "param": "",
+   "text": "CARI FUSE"
+  },
+  {
+   "type": "power",
+   "param": "",
+   "text": "NYALAKAN LISTRIK"
+  },
+  {
+   "type": "exitlift",
+   "param": "",
+   "text": "NAIK LIFT KE LOBI BAWAH"
+  },
+  {
+   "type": "hexit",
+   "param": "",
+   "text": "KELUAR DARI RUMAH SAKIT"
   }
  ],
  "goals": [
-  "TURUN LEWAT LIFT",
-  "CARI TANGGA DARURAT"
+  "TURUN KE LANTAI 3 & NYALAKAN LISTRIK",
+  "TURUN KE LOBI & KELUAR DARI RUMAH SAKIT",
+  "PERGI KE STASIUN BAWAH TANAH"
  ],
  "hasBoss": false,
  "bossRoom": "",

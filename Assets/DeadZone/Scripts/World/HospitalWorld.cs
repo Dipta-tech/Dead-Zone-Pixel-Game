@@ -8,8 +8,12 @@ using MB = DeadZone.HeliModel.MB;
 namespace DeadZone
 {
     // Chapter 2: gedung rumah sakit (Resources/Levels/Mission02, tema "hospital", 1 karakter denah = 1 unit).
-    // Dua zona di satu peta: ATAP (helipad, rumah mesin lift) dan LANTAI 5 (dua koridor, bangsal, ICU, ruang operasi, radiologi,
-    // farmasi, gudang, lab, kamar jenazah, isolasi, tangga darurat). Lift atap memindahkan pemain ke lobi lift lantai 5 (HospitalLift).
+    // Tiga zona di satu peta: ATAP (helipad, rumah mesin lift), LANTAI 5 (dua koridor, bangsal, ICU, ruang operasi, radiologi,
+    // farmasi, gudang, lab, kamar jenazah, isolasi, lift barang) dan LANTAI 4 (ruangan id "4..", listrik padam & gelap gulita,
+    // koridor C tertutup reruntuhan, tangga darurat di barat daya). Lift atap -> lobi lift lantai 5; lift barang lantai 5 macet
+    // di antara lantai -> pintu lift lantai 4 dibuka paksa (HospitalLift). Tangga darurat lantai 4 turun ke LANTAI 3 (ruangan id "3..",
+    // gedung berbentuk L: sayap utara barat-timur + sayap timur yang turun ke selatan lewat koridor tegak, lorong panel listrik &
+    // ruang generator di ujungnya). Listrik lantai 3 padam sampai fuse dipasang di panel (HospitalPower), lalu lift ke lantai dasar.
     // Semua bangunan dibuat dari kode: lantai & dinding satu mesh besar dengan bahan DZCar 9/10/11 (pola dihitung per piksel, tetap
     // tajam dari dekat), perabot dari HospitalProps.cs. Collider: tilemap tak terlihat untuk dinding + kotak per perabot.
     public static partial class HospitalWorld
@@ -17,9 +21,14 @@ namespace DeadZone
         public const float WallH = 1.8f, TallH = 2.7f, ParapetH = 1.05f, HouseH = 3.3f;
         const float FloorMat = 9f, PaintMat = 10f, ConcreteMat = 11f, LampMat = 3f;
         static Level lv;
-        public static Vector2? Exit { get; private set; }  // pintu tangga darurat (akhir chapter 2 untuk sekarang)
-        public static Rect RoofRect, FloorRect;             // batas kamera tiap zona (termasuk dinding)
+        public static Vector2? Exit { get; private set; }  // pintu tangga darurat lantai 4 (akhir chapter 2 untuk sekarang)
+        public static Rect RoofRect, FloorRect, Floor4Rect, Floor3Rect, Floor1Rect; // batas kamera tiap zona (termasuk dinding)
+        public static Vector2 F1Lift, MainExit;             // lantai dasar: lift tiba di lobi, pintu utama keluar ke jalanan kota
+        public static Vector2 F3Stairs, F3Lift, GenPos, FusePos, PanelPos; // lantai 3: tangga tiba, lift ke lantai dasar, generator, fuse, panel
+        public static GameObject Mains3;                    // lampu utama lantai 3 (padam sampai listrik dinyalakan)
         public static Vector2 Pad, RoofLift, FloorLift;     // titik turun helikopter, depan lift atap, depan lift lantai 5
+        public static Vector2 SvcLift, F4Lift;              // lift barang lantai 5, lift macet lantai 4 (satu sumur lift)
+        static readonly HashSet<Vector2Int> shaft = new HashSet<Vector2Int>(); // sel dinding sumur lift: setinggi dinding luar
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
         // bidang lantai: tidak menulis kedalaman. Kedalaman DZCar = titik tanah di bawah piksel, jadi lantai sama dalamnya dengan
         // mayat & darah yang tergeletak di atasnya (berkedip), dan bidang kota 30 unit di bawah atap bisa menimpa atap (area hitam).
@@ -31,12 +40,21 @@ namespace DeadZone
         static bool[,] keep;
         static string[,] kindAt;
         static System.Random rnd;
-        internal static void ResetStatics() { lv = null; Exit = null; pit = Rect.zero; cache.Clear(); items.Clear(); gaps.Clear(); skipFace.Clear(); keep = null; kindAt = null; Indoor(false); }
+        internal static void ResetStatics() { lv = null; Exit = null; SvcLift = F4Lift = F3Stairs = F3Lift = GenPos = FusePos = PanelPos = F1Lift = MainExit = Vector2.zero; Mains3 = null; pits.Clear(); cache.Clear(); items.Clear(); gaps.Clear(); skipFace.Clear(); shaft.Clear(); keep = null; kindAt = null; Indoor(false); }
 
         internal class Item { public string kind, text; public Vector2 pos, size; public float rot; public int seed; public bool solid = true; }
-        class Gap { public int x0, x1, y; public bool door; public int roomSide; public string sign; } // celah di dinding mendatar (x0..x1 pada baris y); roomSide = +1 ruangan di utara
+        // celah di dinding mendatar (x0..x1 pada baris y; roomSide = +1 ruangan di utara) atau tegak (vert: baris x0..x1 pada kolom y;
+        // diputar 90 derajat sehingga +y lokal = barat, roomSide = +1 ruangan di barat)
+        class Gap { public int x0, x1, y; public bool door, vert; public int roomSide; public string sign; }
 
         public static bool InRoof(Vector2 p) => RoofRect.width > 0f && RoofRect.Contains(p);
+        public static bool InF4(Vector2 p) => Floor4Rect.width > 0f && Floor4Rect.Contains(p);
+        public static bool InF3(Vector2 p) => Floor3Rect.width > 0f && Floor3Rect.Contains(p);
+        static bool F4Room(string id) => id.StartsWith("4");
+        static bool F3Room(string id) => id.StartsWith("3");
+        public static bool InF1(Vector2 p) => Floor1Rect.width > 0f && Floor1Rect.Contains(p);
+        static bool F1Room(string id) => id.StartsWith("1");
+        public static Rect ZoneRect(Vector2 p) => InRoof(p) ? RoofRect : InF4(p) ? Floor4Rect : InF3(p) ? Floor3Rect : InF1(p) ? Floor1Rect : FloorRect;
 
         // ------------------------------------------------------------ alat
         internal static Color G(int r, int g, int b, float matte = 1f) => new Color(r / 255f, g / 255f, b / 255f, matte);
@@ -82,12 +100,12 @@ namespace DeadZone
         {
             ResetStatics(); lv = level; rnd = new System.Random(5021);
             int W = lv.W, H = lv.H;
-            RoofRect = Rect.zero; FloorRect = Rect.zero; bool any = false;
+            RoofRect = Rect.zero; FloorRect = Rect.zero; Floor4Rect = Rect.zero; Floor3Rect = Rect.zero; Floor1Rect = Rect.zero;
+            Rect Grow(Rect a, Rect b) => a.width <= 0f ? b : Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin), Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
             foreach (var r in lv.rooms)
             {
                 if (KindOf(r.id) == "roof") { RoofRect = r.rect; continue; }
-                if (!any) { FloorRect = r.rect; any = true; }
-                else FloorRect = Rect.MinMaxRect(Mathf.Min(FloorRect.xMin, r.rect.xMin), Mathf.Min(FloorRect.yMin, r.rect.yMin), Mathf.Max(FloorRect.xMax, r.rect.xMax), Mathf.Max(FloorRect.yMax, r.rect.yMax));
+                if (F4Room(r.id)) Floor4Rect = Grow(Floor4Rect, r.rect); else if (F3Room(r.id)) Floor3Rect = Grow(Floor3Rect, r.rect); else if (F1Room(r.id)) Floor1Rect = Grow(Floor1Rect, r.rect); else FloorRect = Grow(FloorRect, r.rect);
             }
             for (int x = 0; x < W; x++)
                 for (int y = 0; y < H; y++)
@@ -95,13 +113,24 @@ namespace DeadZone
                     char c = lv.grid[x, y]; var p = Level.Center(x, y);
                     if (c == 'L') { RoofLift = p; lv.grid[x, y] = '.'; }
                     else if (c == 'l') { FloorLift = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'm') { SvcLift = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'k') { F4Lift = p; lv.grid[x, y] = '.'; }
+                    else if (c == 's' && InF3(p)) { F3Stairs = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'n' && InF3(p)) { F3Lift = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'G' && InF3(p)) { GenPos = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'u' && InF3(p)) { FusePos = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'Z' && InF3(p)) { PanelPos = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'h' && InF1(p)) { F1Lift = p; lv.grid[x, y] = '.'; }
+                    else if (c == 'e' && InF1(p)) { MainExit = p; lv.grid[x, y] = '.'; }
                     else if (c == 'X') { Exit = p; lv.grid[x, y] = '.'; }
                     else if (c == 'P') Pad = p;
                 }
-            foreach (var m in new[] { RoofLift, FloorLift })
+            foreach (var m in new[] { RoofLift, FloorLift, SvcLift, F4Lift, F3Lift, F1Lift })
             {   // muka dinding di depan kabin lift dibuang (diganti kusen & kabin dari HospitalLift)
+                if (m == Vector2.zero) continue;
                 var q = Level.Cell(m); int wy = q.y; while (wy < H - 1 && lv.At(q.x, wy) != '#') wy++;
                 for (int dx = -1; dx <= 1; dx++) skipFace.Add(new Vector3Int(q.x + dx, wy, 0));
+                if (m != RoofLift) for (int dx = -2; dx <= 2; dx++) shaft.Add(new Vector2Int(q.x + dx, wy)); // kusen lift 2,44 lebih tinggi dari dinding dalam 1,8
             }
             kindAt = new string[W, H];
             foreach (var r in lv.rooms)
@@ -113,8 +142,13 @@ namespace DeadZone
             for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if (kindAt[x, y] == null && Open(x, y)) kindAt[x, y] = InRoof(Level.Center(x, y)) ? "roof" : "hall";
             FindGaps();
             keep = new bool[W, H];
-            foreach (var g in gaps) Keep(new Rect(g.x0 - 1.5f, g.y - 2.5f, g.x1 - g.x0 + 4f, 6f));
+            foreach (var g in gaps) Keep(g.vert ? new Rect(g.y - 2.5f, g.x0 - 1.5f, 6f, g.x1 - g.x0 + 4f) : new Rect(g.x0 - 1.5f, g.y - 2.5f, g.x1 - g.x0 + 4f, 6f));
             Keep(new Rect(RoofLift.x - 2.5f, RoofLift.y - 2.5f, 5f, 4f)); Keep(new Rect(FloorLift.x - 4.5f, FloorLift.y - 3f, 9f, 6f));
+            Keep(new Rect(SvcLift.x - 4.5f, SvcLift.y - 4f, 9f, 7f)); Keep(new Rect(F4Lift.x - 4.5f, F4Lift.y - 4f, 9f, 7f));
+            if (F3Lift != Vector2.zero) Keep(new Rect(F3Lift.x - 4.5f, F3Lift.y - 4f, 9f, 7f));
+            if (F1Lift != Vector2.zero) Keep(new Rect(F1Lift.x - 4.5f, F1Lift.y - 4f, 9f, 7f));
+            if (MainExit != Vector2.zero) Keep(new Rect(MainExit.x - 6f, MainExit.y - 2.5f, 12f, 7f));
+            if (PanelPos != Vector2.zero) Keep(new Rect(PanelPos.x - 2.5f, PanelPos.y - 3f, 5f, 4f));
             if (Exit.HasValue) Keep(new Rect(Exit.Value.x - 2f, Exit.Value.y - 2f, 4f, 4f));
             for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if ((Level.Center(x, y) - Pad).sqrMagnitude < 8.2f * 8.2f) keep[x, y] = true;
             // celah besar (aula penghubung, lobi, ruang tunggu) juga dijaga supaya jalur tidak tertutup perabot
@@ -145,16 +179,33 @@ namespace DeadZone
                     {
                         var g = new Gap { x0 = x, x1 = x1, y = y, door = x1 - x <= 4 };
                         string up = KindAt(x, y + 1);
-                        g.roomSide = up == "hall" || up == "hallv" ? -1 : 1;
+                        g.roomSide = up == "hall" || up == "hallv" || up == "vhall" || up == "elec" ? -1 : 1;
                         var room = lv.RoomAt(new Vector2(x + 0.5f, y + 0.5f + g.roomSide * 2f));
                         g.sign = room != null ? Short(room.name) : null;
                         gaps.Add(g);
                     }
                     x = x1;
                 }
+            // celah di dinding tegak (koridor tegak sayap timur lantai 3)
+            for (int x = 1; x < lv.W - 1; x++)
+                for (int y = 1; y < lv.H - 1; y++)
+                {
+                    if (!Open(x, y) || !IsWall(x, y - 1)) continue;
+                    int y1 = y; while (y1 + 1 < lv.H && Open(x, y1 + 1)) y1++;
+                    bool ok = IsWall(x, y1 + 1) && y1 - y < 9 && Open(x - 1, y - 1) && Open(x + 1, y - 1) && Open(x - 1, y1 + 1) && Open(x + 1, y1 + 1);
+                    for (int i = y; i <= y1 && ok; i++) ok = Open(x - 1, i) && Open(x + 1, i);
+                    if (ok)
+                    {
+                        string west = KindAt(x - 1, y);
+                        gaps.Add(new Gap { vert = true, x0 = y, x1 = y1, y = x, door = y1 - y <= 4, roomSide = west == "hall" || west == "hallv" || west == "vhall" ? -1 : 1 });
+                    }
+                    y = y1;
+                }
         }
 
-        static string Short(string n) => n.Replace("RUANG RAWAT", "R RAWAT").Replace("RUANG ", "R ").Replace("LABORATORIUM", "LAB").Replace("GUDANG MEDIS", "GUDANG");
+        internal static IEnumerable<Vector2> BrokenBreakers() { foreach (var it in items) if (it.kind == "breaker" && it.text == "x") yield return it.pos; }
+
+        static string Short(string n) => n.Replace("RUANG RAWAT", "R RAWAT").Replace("RUANG ", "R ").Replace("LABORATORIUM", "LAB").Replace("GUDANG MEDIS", "GUDANG").Replace("KEPALA PERAWAT", "K PERAWAT");
 
         // ------------------------------------------------------------ bangun: collider, lantai, dinding, pintu, perabot
         public static void Build(Level level, Transform gridT)
@@ -174,8 +225,14 @@ namespace DeadZone
             Markings(root);
             CityBelow(root);
             BuildItems(root);
-            HospitalLift.Create(root, RoofLift, true);
-            HospitalLift.Create(root, FloorLift, false);
+            HospitalLift.Create(root, RoofLift, LiftKind.Roof);
+            HospitalLift.Create(root, FloorLift, LiftKind.Floor);
+            if (SvcLift != Vector2.zero) HospitalLift.Create(root, SvcLift, LiftKind.Service);
+            if (F4Lift != Vector2.zero) HospitalLift.Create(root, F4Lift, LiftKind.Broken);
+            if (F3Lift != Vector2.zero) HospitalLift.Create(root, F3Lift, LiftKind.Ground);
+            if (F1Lift != Vector2.zero) HospitalLift.Create(root, F1Lift, LiftKind.Lobby);
+            if (MainExit != Vector2.zero) HospitalExit.Create(root, MainExit);
+            if (PanelPos != Vector2.zero && FusePos != Vector2.zero) HospitalPower.Create(root);
             if (Exit.HasValue) StairExit.Create(root, Exit.Value);
         }
 
@@ -189,14 +246,16 @@ namespace DeadZone
                 case "or": return G(118, 152, 142);
                 case "radio": return G(152, 156, 166);
                 case "morgue": return G(146, 150, 150);
-                case "stairs": return G(132, 130, 124);
+                case "stairs": case "svc": return G(132, 130, 124);
+                case "elec": case "gen": return G(118, 120, 118);
+                case "tech": return G(150, 148, 140);
                 case "roof": return G(150, 146, 138);
                 case "pharm": case "store": case "lab": case "staff": return G(172, 168, 156);
                 default: return G(182, 174, 158); // koridor, lobi, ruang tunggu: teraso krem
             }
         }
 
-        static bool InPit(int x, int y) => pit.width > 0f && pit.Contains(new Vector2(x + 0.5f, y + 0.5f));
+        static bool InPit(int x, int y) { var c = new Vector2(x + 0.5f, y + 0.5f); foreach (var p in pits) if (p.Contains(c)) return true; return false; }
         static void Floors(Transform root)
         {
             var b = new MB(); var roof = new MB();
@@ -224,14 +283,16 @@ namespace DeadZone
                 case "or": return G(118, 166, 150);
                 case "morgue": return G(186, 190, 188);
                 case "radio": return G(160, 162, 178);
-                case "stairs": return G(134, 132, 126);
+                case "stairs": case "svc": return G(134, 132, 126);
+                case "elec": case "gen": return G(120, 126, 124);
+                case "tech": return G(150, 160, 150);
                 case "lobby": case "wait": return G(176, 156, 124);
                 case "roof": return G(150, 146, 138);
                 case "pharm": case "store": case "lab": case "staff": return G(166, 178, 168);
                 default: return G(144, 170, 152);
             }
         }
-        static bool Railed(string k) => k == "hall" || k == "hallv" || k == "lobby" || k == "wait";
+        static bool Railed(string k) => k == "hall" || k == "hallv" || k == "vhall" || k == "lobby" || k == "wait";
 
         static float HeightAt(int x, int y)
         {
@@ -241,7 +302,8 @@ namespace DeadZone
                 bool edge = x <= RoofRect.xMin || x >= RoofRect.xMax - 1 || y <= RoofRect.yMin || y >= RoofRect.yMax - 1;
                 return edge ? ParapetH : HouseH;
             }
-            return y >= FloorRect.yMax - 1 ? TallH : WallH; // dinding luar utara lebih tinggi (di belakangnya langit)
+            if (shaft.Contains(new Vector2Int(x, y))) return TallH;
+            return y >= ZoneRect(p).yMax - 1 ? TallH : WallH; // dinding luar utara lebih tinggi (di belakangnya langit)
         }
 
         static void Walls(Transform root)
@@ -255,7 +317,13 @@ namespace DeadZone
                     bool roof = InRoof(Level.Center(x, y)); var m = roof ? rf : b; float h = HeightAt(x, y);
                     for (int d = 0; d < 4; d++)
                     {
-                        int nx = x + dx[d], ny = y + dy[d]; if (IsWall(nx, ny)) continue;
+                        int nx = x + dx[d], ny = y + dy[d];
+                        if (IsWall(nx, ny))
+                        {   // sisi dinding yang lebih tinggi dari tetangganya (sumur lift): tutup celah di atas dinding tetangga
+                            if (roof || d < 2) continue; float nh = HeightAt(nx, ny); if (nh >= h - 0.01f) continue;
+                            Vector2 s0 = d == 2 ? new Vector2(x, y + 1) : new Vector2(x + 1, y), s1 = d == 2 ? new Vector2(x, y) : new Vector2(x + 1, y + 1);
+                            Band(m, s0, s1, new Vector3(dx[d], 0f, 0f), nh, h, G(196, 194, 186), PaintMat, 3f); continue;
+                        }
                         if (skipFace.Contains(new Vector3Int(x, y, d))) continue;
                         Vector3 n = new Vector3(dx[d], dy[d], 0);
                         Vector2 a0, a1; // ujung muka (dilihat dari luar: kiri -> kanan)
@@ -267,7 +335,7 @@ namespace DeadZone
                         float seed = (x * 7 + y * 13 + d * 5) % 59;
                         if (k == null) { Band(m, a0, a1, n, 0f, h, G(116, 114, 108), PaintMat, 1f); continue; } // muka luar gedung: beton polos
                         if (roof) { Band(m, a0, a1, n, 0f, h, Lower("roof"), PaintMat, 1f); continue; }
-                        bool window = d == 0 && y >= FloorRect.yMax - 1 && k != "lobby" && k != "stairs" && x % 3 != 1;
+                        bool window = d == 0 && y >= ZoneRect(Level.Center(x, y)).yMax - 1 && k != "lobby" && k != "stairs" && k != "svc" && k != "elec" && k != "gen" && x % 3 != 1 && !shaft.Contains(new Vector2Int(x, y));
                         WallFace(m, a0, a1, n, k, h, seed, window);
                     }
                     // tutup atas: potongan dinding gelap dengan bibir sedikit lebih terang
@@ -287,7 +355,7 @@ namespace DeadZone
 
         static void WallFace(MB m, Vector2 a0, Vector2 a1, Vector3 n, string k, float h, float seed, bool window)
         {
-            var low = Lower(k); var up = k == "or" || k == "morgue" ? low : k == "stairs" ? G(150, 148, 140) : G(214, 212, 204);
+            var low = Lower(k); var up = k == "or" || k == "morgue" ? low : k == "stairs" || k == "svc" || k == "elec" || k == "gen" ? G(150, 148, 140) : G(214, 212, 204);
             var skirt = Color.Lerp(low, G(40, 46, 44), 0.6f);
             Band(m, a0, a1, n, 0f, 0.11f, skirt, PaintMat, seed, 0.012f);
             Quad(m, P(a0.x + n.x * 0.012f, a0.y + n.y * 0.012f, 0.11f), P(a1.x + n.x * 0.012f, a1.y + n.y * 0.012f, 0.11f), P(a1.x, a1.y, 0.11f), P(a0.x, a0.y, 0.11f), Vector3.back, skirt, PaintMat, seed);
@@ -375,8 +443,9 @@ namespace DeadZone
             foreach (var g in gaps)
             {
                 i++;
-                float w = g.x1 - g.x0 + 1, cx = g.x0 + w * 0.5f; var face = new Vector2(cx, g.y + 0.5f);
-                Put(root, "DoorFrame", Get("DoorFrame" + w, b => DoorFrame(b, w)), face, 0f, false);
+                float w = g.x1 - g.x0 + 1, cx = g.x0 + w * 0.5f; var face = g.vert ? new Vector2(g.y + 0.5f, cx) : new Vector2(cx, g.y + 0.5f);
+                float br = g.vert ? 90f : 0f; Vector2 At(float lx, float ly) => face + Rot(new Vector2(lx, ly), br); // lokal (sepanjang celah, tegak lurus) -> dunia
+                Put(root, "DoorFrame", Get("DoorFrame" + w, b => DoorFrame(b, w)), face, br, false);
                 if (g.door)
                 {
                     int sd = g.roomSide; bool dbl = w >= 3;
@@ -388,19 +457,20 @@ namespace DeadZone
                         float open = (78f + 22f * Mathf.Sin(i * 3.1f + s)) * (i % 5 == 3 && s == 1 ? 0.45f : 1f); // derajat terbuka ke dalam ruangan
                         // daun berengsel di ujung celah, berputar dari bidang dinding ke dalam ruangan
                         float a0 = side < 0 ? 0f : 180f; float a = a0 + (side < 0 ? sd * open : -sd * open);
-                        Put(root, "DoorLeaf", Get("DoorLeaf" + leaf.ToString("0.00") + (i % 3), b => DoorLeaf(b, leaf, i % 3)), new Vector2(hinge, g.y + 0.5f + sd * 0.5f), a, true);
+                        Put(root, "DoorLeaf", Get("DoorLeaf" + leaf.ToString("0.00") + (i % 3), b => DoorLeaf(b, leaf, i % 3)), At(hinge - cx, sd * 0.5f), a + br, true);
                     }
                 }
-                if (g.sign != null) Put(root, "Sign " + g.sign, Get("HangSign" + g.sign, b => HangSign(b, g.sign, g.sign.StartsWith("TANGGA"))), new Vector2(cx, g.y + 0.5f - g.roomSide * 0.95f), 0f, false);
+                if (g.sign != null && !g.vert) Put(root, "Sign " + g.sign, Get("HangSign" + g.sign, b => HangSign(b, g.sign, g.sign.StartsWith("TANGGA") || g.sign.StartsWith("LIFT"))), new Vector2(cx, g.y + 0.5f - g.roomSide * 0.95f), 0f, false);
             }
-            // papan arah di koridor: lift & tangga darurat
+            // papan arah di koridor: lift & lift barang (lantai 5) / lift & tangga darurat (lantai 4)
             foreach (var r in lv.rooms)
             {
                 if (KindOf(r.id) != "hall") continue;
+                bool f4 = F4Room(r.id), f3 = F3Room(r.id); float tx = f3 ? GenPos.x : f4 ? (Exit.HasValue ? Exit.Value.x : 0f) : SvcLift.x; string to = f3 ? "GENERATOR" : f4 ? "TANGGA" : "LIFT BARANG";
                 for (float x = r.interior.xMin + 12f; x < r.interior.xMax - 8f; x += 26f)
                 {
-                    bool east = Exit.HasValue && Exit.Value.x > x;
-                    Put(root, "WaySign", Get("WaySign" + (east ? 1 : 0), b => WaySign(b, east)), new Vector2(x, r.interior.center.y + 0.6f), 0f, false);
+                    bool east = tx > x;
+                    Put(root, "WaySign", Get("WaySign" + (east ? 1 : 0) + to, b => WaySign(b, east, to)), new Vector2(x, r.interior.center.y + 0.6f), 0f, false);
                 }
             }
         }
@@ -438,13 +508,14 @@ namespace DeadZone
             CarModel.Text(b, text, P(0f, -0.03f, (h0 + h1) * 0.5f), Vector3.right, Vector3.back, 0.040f, white, exit ? LampMat : 0f);
         }
 
-        static void WaySign(MB b, bool east)
+        static void WaySign(MB b, bool east, string to)
         {
             const float h0 = 2.06f, h1 = 2.42f; float w = 2.6f; var plate = G(30, 56, 104); var green = G(18, 124, 66); var white = G(240, 240, 236);
             CarModel.Box(b, P(0f, 0f, (h0 + h1) * 0.5f), new Vector3(w, 0.05f, h1 - h0), plate);
             CarModel.Box(b, P(east ? 0.62f : -0.62f, -0.028f, (h0 + h1) * 0.5f), new Vector3(1.3f, 0.01f, h1 - h0 - 0.04f), green);
             CarModel.Text(b, "LIFT", P(east ? -0.78f : 0.78f, -0.035f, (h0 + h1) * 0.5f), Vector3.right, Vector3.back, 0.034f, white);
-            CarModel.Text(b, "TANGGA", P(east ? 0.52f : -0.72f, -0.035f, (h0 + h1) * 0.5f), Vector3.right, Vector3.back, 0.030f, white, LampMat);
+            float ts = Mathf.Min(0.030f, 1.0f / Mathf.Max(1f, SignFont.Width(to)));
+            CarModel.Text(b, to, P(east ? 0.52f : -0.72f, -0.035f, (h0 + h1) * 0.5f), Vector3.right, Vector3.back, ts, white, LampMat);
             Arrow(b, new Vector2(east ? 1.12f : -1.12f, -0.035f), (h0 + h1) * 0.5f, east ? 1 : -1, white);
             Arrow(b, new Vector2(east ? -1.12f : 1.12f, -0.035f), (h0 + h1) * 0.5f, east ? -1 : 1, white);
             foreach (int s in new[] { -1, 1 }) CarModel.Cyl(b, P(s * (w * 0.5f - 0.1f), 0f, h1), P(s * (w * 0.5f - 0.1f), 0f, 2.95f), 0.012f, 0.012f, G(90, 92, 96, 0.4f), 4);
@@ -468,8 +539,21 @@ namespace DeadZone
             }
             var floorText = G(46, 142, 92);
             int t0 = b.v.Count;
-            CarModel.Text(b, "TANGGA DARURAT", P(FloorLift.x + 9f, FloorLift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
+            CarModel.Text(b, "LIFT BARANG", P(FloorLift.x + 9f, FloorLift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
             CarModel.Text(b, "LIFT", P(FloorLift.x - 7f, FloorLift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, G(52, 104, 170));
+            if (MainExit != Vector2.zero) CarModel.Text(b, "PINTU KELUAR", P(MainExit.x, MainExit.y + 5.5f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
+            if (F3Stairs != Vector2.zero) CarModel.Text(b, "GENERATOR", P(F3Stairs.x + 14f, F3Stairs.y - 11.2f, 0.005f), Vector3.right, Vector3.up, 0.075f, G(200, 150, 30));
+            foreach (var r in lv.rooms)
+            {   // lorong panel listrik: garis peringatan kuning-hitam di kedua sisi
+                if (KindOf(r.id) != "elec") continue;
+                foreach (float yy in new[] { r.interior.yMin + 0.9f, r.interior.yMax - 1.2f })
+                    for (float x = r.interior.xMin + 0.3f; x < r.interior.xMax - 0.6f; x += 0.6f)
+                    {
+                        Quad(b, P(x, yy, 0.004f), P(x + 0.3f, yy, 0.004f), P(x + 0.6f, yy + 0.3f, 0.004f), P(x + 0.3f, yy + 0.3f, 0.004f), Vector3.back, G(220, 176, 30), FloorMat, 9f);
+                        Quad(b, P(x + 0.3f, yy, 0.004f), P(x + 0.6f, yy, 0.004f), P(x + 0.9f, yy + 0.3f, 0.004f), P(x + 0.6f, yy + 0.3f, 0.004f), Vector3.back, G(26, 26, 26), FloorMat, 9f);
+                    }
+            }
+            if (F4Lift != Vector2.zero) CarModel.Text(b, "TANGGA DARURAT", P(F4Lift.x - 18f, F4Lift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
             for (int i = t0; i < b.uv.Count; i++) b.uv[i] = new Vector2(FloorMat, 9f);
             // helipad: lingkaran kuning, huruf H putih, segi empat batas & tanda sudut
             var pad = new MB(); var yel = G(226, 176, 40); var wht = G(232, 230, 222);
@@ -521,10 +605,32 @@ namespace DeadZone
         {
             lv = level; var root = new GameObject("HospitalLights").transform; root.SetParent(parent, false);
             var r2 = new System.Random(911);
+            // lantai 3: lampu utama disiapkan tapi padam (Mains3 nonaktif) sampai fuse dipasang; sementara itu hanya lampu darurat
+            var mains = new GameObject("Mains3"); mains.transform.SetParent(root, false); mains.SetActive(false); Mains3 = mains;
             foreach (var r in lv.rooms)
             {
                 string k = KindOf(r.id); var it = r.interior;
                 if (k == "roof") continue;
+                bool f3 = F3Room(r.id);
+                if (F4Room(r.id) || f3)
+                {   // listrik padam: lampu darurat merah redup berdenyut, sebagian mati; ruangan kebanyakan gelap total
+                    if (k == "hall")
+                        for (float x = it.xMin + 6f + (float)r2.NextDouble() * 4f; x < it.xMax - 3f; x += 17f + (float)r2.NextDouble() * 6f)
+                        {
+                            if (r2.NextDouble() < 0.25) continue;
+                            var e = LightKit.Make("HospLight", root, Light2D.LightType.Point); e.transform.position = new Vector2(x, it.yMax - 0.6f);
+                            e.pointLightOuterRadius = 3.4f; e.pointLightInnerRadius = 0.4f; e.falloffIntensity = 0.65f; e.intensity = 0.42f; e.color = new Color(1f, 0.12f, 0.08f);
+                            e.gameObject.AddComponent<HospFlicker>().mode = 2; FarCull.Add(e);
+                        }
+                    else if (r2.NextDouble() < 0.3)
+                    {
+                        var e = LightKit.Make("HospLight", root, Light2D.LightType.Point); e.transform.position = new Vector2(it.xMin + 1f + (float)r2.NextDouble() * (it.width - 2f), it.yMax - 0.6f);
+                        e.pointLightOuterRadius = 2.8f; e.pointLightInnerRadius = 0.3f; e.falloffIntensity = 0.7f; e.intensity = 0.3f; e.color = new Color(1f, 0.14f, 0.1f);
+                        e.gameObject.AddComponent<HospFlicker>().mode = r2.NextDouble() < 0.5 ? 1 : 2; FarCull.Add(e);
+                    }
+                    if (!f3) continue;
+                }
+                var lroot = f3 ? mains.transform : root;
                 float step = k == "hall" ? 5.5f : 5f;
                 int nx = Mathf.Max(1, Mathf.RoundToInt(it.width / step)), ny = Mathf.Max(1, Mathf.RoundToInt(it.height / (k == "hall" ? 99f : step)));
                 for (int i = 0; i < nx; i++)
@@ -534,7 +640,7 @@ namespace DeadZone
                         double roll = r2.NextDouble();
                         if (roll < 0.12) continue; // lampu mati
                         bool red = k == "hall" && roll > 0.93;
-                        var l = LightKit.Make("HospLight", root, Light2D.LightType.Point); l.transform.position = p;
+                        var l = LightKit.Make("HospLight", lroot, Light2D.LightType.Point); l.transform.position = p;
                         l.pointLightOuterRadius = red ? 4.2f : k == "or" ? 6.5f : 5.4f; l.pointLightInnerRadius = l.pointLightOuterRadius * 0.25f;
                         l.falloffIntensity = 0.55f; l.intensity = red ? 0.7f : k == "or" ? 0.95f : k == "morgue" ? 0.5f : 0.62f;
                         l.color = red ? new Color(1f, 0.16f, 0.12f) : k == "morgue" || k == "iso" ? new Color(0.72f, 0.92f, 1f) : new Color(0.86f, 0.94f, 1f);
@@ -563,13 +669,13 @@ namespace DeadZone
             if (Exit.HasValue)
             {
                 var ex = LightKit.Make("HospGlow", root, Light2D.LightType.Point); ex.transform.position = Exit.Value;
-                ex.pointLightOuterRadius = 4.5f; ex.pointLightInnerRadius = 0.5f; ex.intensity = 0.9f; ex.color = new Color(0.3f, 1f, 0.5f); FarCull.Add(ex);
+                ex.pointLightOuterRadius = 3.6f; ex.pointLightInnerRadius = 0.4f; ex.intensity = 0.55f; ex.color = new Color(0.3f, 1f, 0.5f); FarCull.Add(ex); // tanda keluar berbaterai: satu-satunya cahaya hijau di lantai 4
             }
             foreach (var it in items)
             {   // layar monitor, mesin minuman, lampu operasi
-                if (it.kind == "monitor" || it.kind == "vending" || it.kind == "orlight")
+                if ((it.kind == "monitor" || it.kind == "vending" || it.kind == "orlight") && !InF4(it.pos))
                 {
-                    var l = LightKit.Make("HospGlow", root, Light2D.LightType.Point); l.transform.position = it.pos;
+                    var l = LightKit.Make("HospGlow", InF3(it.pos) ? mains.transform : root, Light2D.LightType.Point); l.transform.position = it.pos;
                     bool big = it.kind == "orlight"; l.pointLightOuterRadius = big ? 4.2f : it.kind == "vending" ? 3.2f : 1.8f; l.pointLightInnerRadius = 0.2f;
                     l.intensity = big ? 0.9f : 0.6f; l.falloffIntensity = 0.7f;
                     l.color = it.kind == "monitor" ? new Color(0.4f, 1f, 0.7f) : it.kind == "vending" ? new Color(0.7f, 0.85f, 1f) : new Color(1f, 0.98f, 0.92f);
@@ -595,36 +701,58 @@ namespace DeadZone
                     case "or": n = 7; break; case "staff": n = 7; break; case "ward": n = 5; break; case "hallv": n = 6; break; case "lobby": n = 2; break;
                     case "stairs": n = 3; break; default: n = 5; break;
                 }
+                if (k == "vhall") n = 24; else if (k == "elec") n = 7; else if (k == "gen") n = 10; else if (k == "tech") n = 5;
+                bool f3 = F3Room(room.id); if (f3) n = Mathf.RoundToInt(n * 1.45f); // lantai 3: rumah sakit yang benar-benar kacau
+                if (F1Room(room.id)) n = Mathf.RoundToInt(n * (k == "lobby" ? 2.2f : 1.3f)); // lobi utama: gerombolan yang terkurung di gedung
                 var it = room.interior; int tries = 0;
                 for (int i = 0; i < n && tries < n * 30; tries++)
                 {
                     var p = new Vector2(it.xMin + 0.6f + (float)r.NextDouble() * (it.width - 1.2f), it.yMin + 0.6f + (float)r.NextDouble() * (it.height - 1.2f));
-                    var c = Level.Cell(p); if (lv.At(c.x, c.y) != '.' || (p - FloorLift).sqrMagnitude < 11f * 11f) continue;
+                    var c = Level.Cell(p); if (lv.At(c.x, c.y) != '.' || (p - FloorLift).sqrMagnitude < 11f * 11f || (p - F4Lift).sqrMagnitude < 10f * 10f || (p - F3Stairs).sqrMagnitude < 10f * 10f || (p - F1Lift).sqrMagnitude < 9f * 9f) continue;
                     double q = r.NextDouble();
                     var def = k == "morgue" && q < 0.35 ? Balance.Crawler : q < 0.11 ? Balance.Runner : q < 0.16 ? Balance.Crawler : q < 0.19 ? Balance.Bloater : Balance.Walker;
                     Enemy.Spawn(def, p, false); i++;
                 }
             }
-            // dua raksasa: di ruang tunggu dan di koridor B dekat tangga
-            var wait = lv.rooms.Find(x => KindOf(x.id) == "wait"); if (wait != null) Enemy.Spawn(Balance.Tank, wait.interior.center, false);
-            if (Exit.HasValue) Enemy.Spawn(Balance.Tank, new Vector2(Exit.Value.x - 14f, Exit.Value.y + 9f), false);
+            // raksasa: ruang tunggu lantai 5, koridor B dekat lift barang, dan di lantai 4 di koridor D dekat tangga darurat
+            var wait = lv.rooms.Find(x => KindOf(x.id) == "wait" && !F4Room(x.id)); if (wait != null) Enemy.Spawn(Balance.Tank, wait.interior.center, false);
+            void TankAt(Vector2 p) { var c = Level.Cell(p); if (lv.At(c.x, c.y) == '.') Enemy.Spawn(Balance.Tank, p, false); }
+            if (SvcLift != Vector2.zero) TankAt(SvcLift + new Vector2(-14f, 6f));
+            if (Exit.HasValue) TankAt(Exit.Value + new Vector2(16f, 10f));
             // mayat warga & petugas di lantai, sebagian sedang dimakan
             var bodies = new GameObject("Bodies").transform; bodies.SetParent(ents, false);
             int made = 0;
             foreach (var room in lv.rooms)
             {
                 string k = KindOf(room.id); if (k == "roof" || k == "lobby" || k == "stairs") continue;
-                int want = k == "hall" ? 5 : k == "morgue" ? 2 : 1;
+                bool f3 = F3Room(room.id);
+                int want = k == "hall" ? 5 : k == "vhall" ? 4 : k == "morgue" ? 2 : 1;
+                if (f3) want = want * 3 + 1; else if (F1Room(room.id)) want = k == "lobby" ? 14 : want * 2 + 1;
                 for (int i = 0, t = 0; i < want && t < 40; t++)
                 {
                     var it = room.interior; var p = new Vector2(it.xMin + 1f + (float)r.NextDouble() * (it.width - 2f), it.yMin + 1f + (float)r.NextDouble() * (it.height - 2f));
                     var c = Level.Cell(p); bool ok = true;
                     for (int dx = -1; dx <= 1 && ok; dx++) for (int dy = -1; dy <= 1 && ok; dy++) ok = lv.At(c.x + dx, c.y + dy) == '.';
-                    if (!ok || (p - FloorLift).sqrMagnitude < 25f) continue;
+                    if (!ok || (p - FloorLift).sqrMagnitude < 25f || (p - F4Lift).sqrMagnitude < 25f || (p - F3Stairs).sqrMagnitude < 16f || (p - F1Lift).sqrMagnitude < 16f) continue;
                     Body(bodies, p, (float)r.NextDouble() * 360f, made++, r); i++;
-                    if (r.NextDouble() < 0.35)
+                    if (f3 && r.NextDouble() < 0.5) Drag(bodies, p, (float)r.NextDouble() * 360f, r); // jejak darah diseret
+                    if (r.NextDouble() < (f3 ? 0.5 : 0.35))
                         for (int z = 0; z < 2; z++) { var e = Enemy.Spawn(Balance.Walker, p + Rot(Vector2.right, z * 160f + 20f) * 1.0f, false); if (e) e.Feed(p); }
                 }
+            }
+        }
+
+        // jejak darah panjang (tubuh diseret) dari mayat
+        static void Drag(Transform root, Vector2 p, float rot, System.Random r)
+        {
+            var d = Rot(Vector2.right, rot); var col = new Color(0.55f, 0.46f, 0.46f); int n = 5 + r.Next(5);
+            for (int k = 1; k <= n; k++)
+            {
+                var s = Art.Frame("blood_small", (k + r.Next(6)) % 6); if (!s) return;
+                var at = p + d * (0.7f * k) + Rot(d, 90f) * (float)(r.NextDouble() - 0.5) * 0.3f;
+                var c = Level.Cell(at); if (lv.At(c.x, c.y) != '.') return;
+                var g = Art.MakeSprite("BloodDrag", root, s, Order.Blood); g.transform.position = at; g.transform.rotation = Quaternion.Euler(0, 0, rot + (float)r.NextDouble() * 30f);
+                g.transform.localScale = new Vector3(1.1f, 0.55f, 1f) * (1f - k * 0.05f); g.color = col;
             }
         }
 
@@ -659,7 +787,7 @@ namespace DeadZone
         }
     }
 
-    // Zona pemain (atap / lantai 5): batas kamera, cahaya bulan, cahaya global, lubang tembus pandang dinding di depan pemain
+    // Zona pemain (atap / lantai 5 / lantai 4): batas kamera, cahaya bulan, cahaya global, lubang tembus pandang dinding di depan pemain
     public class HospitalZone : MonoBehaviour
     {
         static readonly int HoleId = Shader.PropertyToID("_DZHolePos"), AmbId = Shader.PropertyToID("_DZAmb");
@@ -667,12 +795,18 @@ namespace DeadZone
         void LateUpdate()
         {
             var p = Player.I; var lv = Level.I; if (!p || !lv) return;
-            int z = HospitalWorld.InRoof(p.transform.position) ? 0 : 1;
+            Vector2 pp = p.transform.position;
+            int z = HospitalWorld.InRoof(pp) ? 0 : HospitalWorld.InF4(pp) ? 2 : HospitalWorld.InF3(pp) ? (HospitalPower.On ? 1 : 2) + 10 : 1;
             if (z != zone)
             {
-                zone = z; HospitalWorld.Indoor(z == 1);
-                if (CameraRig.I) CameraRig.I.bounds = z == 0 ? HospitalWorld.RoofRect : HospitalWorld.FloorRect;
-                if (lv.globalLight) { lv.globalLight.intensity = z == 0 ? 0.16f : 0.085f; lv.globalLight.color = z == 0 ? new Color(0.52f, 0.6f, 0.86f) : new Color(0.62f, 0.72f, 0.9f); }
+                zone = z; HospitalWorld.Indoor(z != 0); if (z >= 10) z -= 10; // 10+: lantai 3 (gelap seperti lantai 4 sampai listrik menyala)
+                if (CameraRig.I) CameraRig.I.bounds = HospitalWorld.ZoneRect(pp);
+                // lantai 4: listrik padam, nyaris gelap total (hanya senter, night vision & lampu darurat merah)
+                if (lv.globalLight)
+                {
+                    lv.globalLight.intensity = z == 0 ? 0.16f : z == 1 ? 0.085f : 0.012f;
+                    lv.globalLight.color = z == 0 ? new Color(0.52f, 0.6f, 0.86f) : z == 1 ? new Color(0.62f, 0.72f, 0.9f) : new Color(0.45f, 0.5f, 0.7f);
+                }
             }
             if (lv.globalLight) Shader.SetGlobalFloat(AmbId, lv.globalLight.intensity);
             if (View.On)

@@ -68,10 +68,12 @@ namespace DeadZone
             }
         }
 
-        // Retry chapter 2: lanjut dari lantai 5 bila sudah pernah sampai, kalau belum atap berisi sisa gerombolan
-        public static void Retry()
+        // Mulai bermain chapter 2 (sesudah cutscene + armory, atau Retry): lanjut dari lantai 5 bila sudah pernah sampai,
+        // kalau belum mulai di helipad dengan sisa gerombolan di atap
+        public static void Stragglers()
         {
-            if (HospitalLift.ReachedFloor) { HospitalLift.Checkpoint(); return; }
+            if (HospitalLift.Stage > 0) { HospitalLift.Checkpoint(); return; }
+            HUD.I?.Toast("CARI PINTU LIFT DI ATAP", UIKit.White);
             var go = new GameObject("Stragglers"); var c = go.AddComponent<Chapter2Intro>(); c.pad = HospitalWorld.Pad; c.Horde(22);
             foreach (var e in c.horde) if (e && ((Vector2)e.transform.position - c.pad).sqrMagnitude < 36f) e.Kill();
             c.done = true; Destroy(go);
@@ -205,31 +207,16 @@ namespace DeadZone
             foreach (var e in Enemy.Alive.ToArray()) if (e && e.Active && ((Vector2)e.transform.position - pad).sqrMagnitude < radius * radius) e.Kill();
         }
 
+        // selesai (atau dilewati): ke ARMORY untuk upgrade dengan uang dari chapter 1, lalu MULAI CHAPTER II membangun atap lagi
+        // (pemain di helipad, sisa gerombolan di sekeliling: Stragglers)
         void Finish(bool skipped)
         {
             done = true;
-            if (skipped)
-            {
-                Clear(10f, false);
-                var left = new List<Enemy>(); foreach (var e in horde) if (e && e.Active) left.Add(e);
-                left.Sort((a, b) => ((Vector2)b.transform.position - pad).sqrMagnitude.CompareTo(((Vector2)a.transform.position - pad).sqrMagnitude));
-                for (int i = 22; i < left.Count; i++) left[i].Kill(); // sisa gerombolan sama seperti kalau adegan ditonton sampai habis
-            }
             if (heli) Destroy(heli.gameObject);
-            var pl = Player.I;
-            if (pl)
-            {
-                if (cue < 7) pl.Teleport(pad + Vector2.down * 4f);
-                pl.CineHide(false);
-            }
             Player.Cine = false; Player.CineTo = null; Active = false;
             ScreenFade.To(0f, 0f);
-            UIRoot.I.ShowHUD();
-            AudioManager.I?.PlayMusic("mus_mission", true);
-            AudioManager.I?.Ambience(true);
-            HUD.I?.Banner("CHAPTER II  -  RUMAH SAKIT", UIKit.Amber);
-            HUD.I?.Toast("SENJATA HANYA PISTOL  -  CARI PINTU LIFT DI ATAP", UIKit.White);
             Destroy(gameObject);
+            Game.I.ShowArmory();
         }
 
         void OnDestroy() { if (!done) { Active = false; Player.Cine = false; Player.CineTo = null; } }

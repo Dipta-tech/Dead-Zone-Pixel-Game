@@ -57,8 +57,16 @@ namespace DeadZone
             HUD.I?.Toast(d.kind == DoorKind.Red ? "PINTU AKSES LV 1 TERBUKA" : "PINTU AKSES LV 2 TERBUKA", d.kind == DoorKind.Red ? UIKit.Red : UIKit.Blue);
         }
 
+        float payAcc; // sisa pecahan bayaran kill (KillPay < 1)
         public void AddCredits(int amount, bool fromKill)
         {
+            if (fromKill)
+            {
+                payAcc += amount * Balance.KillPay(number);
+                amount = Mathf.FloorToInt(payAcc); payAcc -= amount;
+                if (amount <= 0) return;
+            }
+            if (number == 1) { amount = Mathf.Min(amount, Balance.Ch1EarnCap - creditsKill - creditsPickup); if (amount <= 0) return; }
             Game.I.run.AddCredits(amount);
             if (fromKill) creditsKill += amount; else creditsPickup += amount;
         }
@@ -76,6 +84,7 @@ namespace DeadZone
         }
 
         public void OnSurvivorsRescued() => Evaluate(true);
+        public void Refresh() => Evaluate(true);
         public ObjectiveJson[] Objectives => Objs;
 
         public void OnBossTriggered() { bossTriggered = true; Evaluate(true); }
@@ -94,6 +103,8 @@ namespace DeadZone
 
         bool Complete(ObjectiveJson o)
         {
+            // Retry di lobi (titik simpan 4): urusan lantai 3 sudah beres walau petanya dibangun ulang
+            if (level.Hospital && HospitalLift.Stage >= 4 && (o.type == "room" || o.type == "fuse" || o.type == "power")) return true;
             switch (o.type)
             {
                 case "key": return o.param == "red" ? redKey : blueKey;
@@ -106,6 +117,12 @@ namespace DeadZone
                 case "boss": return bossDead;
                 case "rescue": return Survivor.Rescued;
                 case "lift": return HospitalLift.Down; // lift atap -> lantai 5 (HospitalLift.cs)
+                case "svclift": return HospitalLift.Fell; // lift barang lantai 5 -> macet -> lantai 4
+                case "stairs": return HospitalLift.Stage >= 3; // tangga darurat lantai 4 -> lantai 3
+                case "fuse": return HospitalPower.HasFuse;
+                case "power": return HospitalPower.On;
+                case "exitlift": return HospitalLift.Stage >= 4; // lift lantai 3 -> lobi lantai dasar
+                // hexit (pintu utama -> jalanan kota) & subway (turun ke stasiun -> Extract) selesai karena ganti peta / tamat
                 default: return false; // extract: selesai lewat Extract()
             }
         }
@@ -157,6 +174,12 @@ namespace DeadZone
                     }
                 case "boss": return level.boss ? (Vector2?)level.boss.transform.position : null;
                 case "lift": return HospitalLift.Roof ? (Vector2?)HospitalLift.Roof.Front : null;
+                case "svclift": return HospitalLift.Service ? (Vector2?)HospitalLift.Service.Front : null;
+                case "fuse": return HospitalWorld.FusePos;
+                case "power": return HospitalWorld.PanelPos + Vector2.down * 0.4f;
+                case "exitlift": return HospitalLift.Ground ? (Vector2?)HospitalLift.Ground.Front : null;
+                case "hexit": return HospitalWorld.MainExit + Vector2.down * 2.5f;
+                case "subway": return StreetWorld.Station;
                 case "stairs": return HospitalWorld.Exit;
                 case "extract": if (bossTriggered && !bossDead && level.boss) return level.boss.transform.position; return level.extraction ? (Vector2?)level.extraction.transform.position : null;
             }
@@ -217,7 +240,7 @@ namespace DeadZone
             if (done || failed) return;
             done = true;
             var r = Result();
-            r.bonus = 100 * number;
+            r.bonus = Balance.MissionBonus(number);
             Game.I.run.AddCredits(r.bonus);
             Game.I.run.timeSeconds += time;
             if (Player.I) Player.I.WriteBack(Game.I.run);

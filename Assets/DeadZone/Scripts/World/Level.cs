@@ -55,6 +55,8 @@ namespace DeadZone
         public Rect massacre; // zona pembantaian
         public bool Apocalypse; // serbuan kiamat sedang berjalan (TollRush) (ruangan R9, MassacreModel.cs); lebar 0 = tidak ada
         public Rect field; // lapangan rumput helipad (World/HeliField.cs)
+        public bool Street;   // chapter 2 bagian akhir: jalanan kota menuju stasiun (World/StreetWorld.cs), file Mission02_street
+        public static string Part = ""; // akhiran nama file peta ("_street"), diisi Game.Build
         public bool Hospital; // chapter 2: gedung rumah sakit (World/HospitalWorld.cs), 1 karakter denah = 1 unit
         Vector2? sergeantSpot;
         Tilemap floorTM, shadowTM, decorTM, wallTM, coverTM, trackTM;
@@ -77,10 +79,10 @@ namespace DeadZone
         {
             Enemy.ResetAll(transform);
             Survivor.ResetAll();
-            var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}");
-            var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}_meta");
+            var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}{Part}");
+            var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}{Part}_meta");
             data = JsonUtility.FromJson<LevelJson>(js.text);
-            Hospital = data.theme == "hospital";
+            Hospital = data.theme == "hospital"; Street = data.theme == "street";
             if (City && !Hospital && data.ambush != null)
                 foreach (var a in data.ambush)
                 {
@@ -128,9 +130,9 @@ namespace DeadZone
                 rooms.Add(new Room { id = r.id, name = r.name, rect = rect, interior = new Rect(rect.x + S, rect.y + S, rect.width - 2 * S, rect.height - 2 * S) });
             }
             if (Hospital) { SpawnDoors.Clear(); HospitalWorld.Plan(this); }
-            else if (City) { OpenRoad(); SpawnDoors.Clear(); CampModel.PlanField(this); CampModel.PlanStart(this); }
+            else if (City) { OpenRoad(); SpawnDoors.Clear(); CampModel.PlanField(this); CampModel.PlanStart(this); if (Street) StreetWorld.Plan(this); }
             BuildTiles();
-            if (City && !Hospital) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); CampModel.BuildField(this, transform); CampModel.BuildStart(this, transform); }
+            if (City && !Hospital) { FindSlideCells(); bool camped = CampModel.Plan(this), war = CampModel.PlanMassacre(this); CityBuilder.PlaceProps(this, transform); if (camped) CampModel.Build(this, transform); if (war) CampModel.BuildMassacre(this, transform); CampModel.BuildField(this, transform); CampModel.BuildStart(this, transform); if (Street) StreetWorld.Build(this, transform); }
             BuildLights();
             flow = new FlowField(W, H);
             for (int x = 0; x < W; x++)
@@ -519,7 +521,8 @@ namespace DeadZone
         {
             int mission = data.id > 0 ? data.id : 1;
             var cells = HordeCells(start, 16f);
-            for (int i = 0, n = Balance.HordeBase + Balance.HordePerMission * (mission - 1); i < n; i++) SpawnPack(cells, mission);
+            int packs = Street ? 34 : Balance.HordeBase + Balance.HordePerMission * (mission - 1); // jalanan chapter 2 jauh lebih pendek
+            for (int i = 0; i < packs; i++) SpawnPack(cells, mission);
         }
 
         // Dipanggil saat Commander Gazz bergabung: WARNING, zombie jalan tol menyerbu masuk ke pos dalam jumlah banyak,

@@ -1,0 +1,55 @@
+{
+ "id": 2,
+ "name": "JALANAN KOTA",
+ "theme": "street",
+ "briefing": "KELUAR DARI RUMAH SAKIT. STASIUN BAWAH TANAH TIDAK JAUH DARI SINI.",
+ "width": 66,
+ "height": 40,
+ "rooms": [
+  {
+   "id": "S1",
+   "name": "DEPAN RUMAH SAKIT",
+   "x": 2,
+   "y": 6,
+   "w": 24,
+   "h": 16
+  },
+  {
+   "id": "S2",
+   "name": "JALAN RAYA",
+   "x": 24,
+   "y": 9,
+   "w": 28,
+   "h": 10
+  },
+  {
+   "id": "S4",
+   "name": "GANG BUNTU",
+   "x": 32,
+   "y": 18,
+   "w": 10,
+   "h": 14
+  },
+  {
+   "id": "S3",
+   "name": "PLAZA STASIUN",
+   "x": 50,
+   "y": 4,
+   "w": 15,
+   "h": 32
+  }
+ ],
+ "ambush": [],
+ "objectives": [
+  {
+   "type": "subway",
+   "param": "",
+   "text": "PERGI KE STASIUN BAWAH TANAH"
+  }
+ ],
+ "goals": [
+  "PERGI KE STASIUN BAWAH TANAH"
+ ],
+ "hasBoss": false,
+ "bossRoom": ""
+}
