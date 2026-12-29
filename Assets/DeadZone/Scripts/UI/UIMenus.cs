@@ -85,7 +85,8 @@ namespace DeadZone
         }
 
         // ------------------------------------------------------------ pilih chapter
-        // Chapter 1 bisa dimainkan; chapter 2-5 terkunci (gembok + SEGERA HADIR).
+        // Chapter 1 bisa dimainkan; chapter 2 (rumah sakit) terbuka setelah chapter 1 tamat (save), chapter 3 stasiun bawah tanah
+        // & 4-5 masih terkunci (gembok + SEGERA HADIR).
         void ShowChapterSelect()
         {
             var s = NewScreen();
@@ -110,18 +111,23 @@ namespace DeadZone
             MenuKit.Btn(c, "MAIN", 7, 102, W - 14, 14, () => { if (save) Confirm("TIMPA PROGRES YANG TERSIMPAN?", Game.I.NewGame); else Game.I.NewGame(); }, true);
             MenuIntro.On(c, 0.05f, new Vector2(0, -12));
 
+            var saved = RunState.Load(); bool ch2Open = saved != null && saved.nextMission >= 2 && Balance.LastMission >= 2; // chapter 1 sudah tamat
             for (int i = 1; i < 5; i++)
             {
                 const float w = 43; var k = UIKit.TL(f, "Chapter" + (i + 1), 131 + (i - 1) * 46f, top, w, h);
-                bool known = i == 1; // hanya rumah sakit yang sudah direncanakan
-                MenuKit.Photo(k, MenuKit.Tex(known ? "chapter_2" : "chapter_1"), 0, 0, w, h, known ? new Color(0.62f, 0.66f, 0.66f) : new Color(0.10f, 0.09f, 0.11f));
-                MenuKit.Raw(k, MenuKit.FadeUp, 0, 0, w, h, new Color(0.01f, 0.01f, 0.015f, 0.95f));
-                MenuKit.Border(k, 0, 0, w, h, MenuKit.Edge);
+                bool hosp = i == 1, metro = i == 2, known = hosp || metro, open = hosp && ch2Open;
+                MenuKit.Photo(k, MenuKit.Tex(hosp ? "chapter_2" : metro ? "chapter_3" : "chapter_1"), 0, 0, w, h, open ? new Color(0.92f, 0.96f, 0.96f) : known ? new Color(0.62f, 0.66f, 0.66f) : new Color(0.10f, 0.09f, 0.11f));
+                MenuKit.Raw(k, MenuKit.FadeUp, 0, open ? h * 0.3f : 0, w, open ? h * 0.7f : h, new Color(0.01f, 0.01f, 0.015f, 0.95f));
+                MenuKit.Border(k, 0, 0, w, h, open ? new Color(0.62f, 0.40f, 0.32f, 0.9f) : MenuKit.Edge);
                 if (!known) UIKit.Text(k, "?", 0, 30, w, 24, new Color(1f, 1f, 1f, 0.14f), 3, TextAnchor.UpperCenter);
-                Padlock(k, w * 0.5f, 66);
-                MenuKit.Txt(k, "CHAPTER " + (i + 1), 0, 82, w, 6, UIKit.Grey, 0.6f, TextAnchor.UpperCenter);
-                MenuKit.Txt(k, known ? "RUMAH SAKIT" : "???", 0, 90, w, 8, known ? MenuKit.Bone : UIKit.Grey, 0.6f, TextAnchor.UpperCenter);
-                MenuKit.Txt(k, "SEGERA HADIR", 0, 108, w, 6, MenuKit.Gold, 0.5f, TextAnchor.UpperCenter);
+                if (open) { UIKit.Fill(k, 3, 4, 37, 8, MenuKit.Blood); MenuKit.Txt(k, "TERSEDIA", 3, 4, 37, 8, MenuKit.Bone, 0.5f, TextAnchor.MiddleCenter); }
+                else Padlock(k, w * 0.5f, 66);
+                MenuKit.Txt(k, "CHAPTER " + (i + 1), 0, 82, w, 6, open ? MenuKit.Gold : UIKit.Grey, 0.6f, TextAnchor.UpperCenter);
+                if (metro) MenuKit.Txt(k, "STASIUN\nBAWAH TANAH", 0, 89, w, 14, MenuKit.Bone, 0.55f, TextAnchor.UpperCenter, true);
+                else MenuKit.Txt(k, hosp ? "RUMAH SAKIT" : "???", 0, 90, w, 8, known ? MenuKit.Bone : UIKit.Grey, 0.6f, TextAnchor.UpperCenter);
+                if (open) MenuKit.Btn(k, "MAIN", 3, 102, w - 6, 13, () => Confirm("MULAI ULANG CHAPTER 2?", Game.I.PlayChapter2), true);
+                else if (hosp) MenuKit.Txt(k, "TAMATKAN\nCHAPTER 1", 0, 105, w, 12, MenuKit.Soft, 0.45f, TextAnchor.UpperCenter, true);
+                else MenuKit.Txt(k, "SEGERA HADIR", 0, 108, w, 6, MenuKit.Gold, 0.5f, TextAnchor.UpperCenter);
                 MenuIntro.On(k, 0.05f + i * 0.07f, new Vector2(0, -12));
             }
             MenuKit.Btn(f, "KEMBALI", 8, 161, 70, 13, ShowMainMenu);

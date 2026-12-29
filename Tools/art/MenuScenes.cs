@@ -11,7 +11,7 @@ public static class MenuScenes
     const int W = 1920, H = 1080, G = 600;
     class Pal
     {
-        public float[] top, mid, hor, orb, haze, ground, fire; public float orbX, orbY, orbR, cloud, wet; public Color far, near, wall; public bool dawn, hospital;
+        public float[] top, mid, hor, orb, haze, ground, fire; public float orbX, orbY, orbR, cloud, wet; public Color far, near, wall; public bool dawn, hospital, metro;
     }
     static float[] A(float r, float g, float b) { return new[] { r, g, b }; }
     static PointF P(double x, double y) { return new PointF((float)x, (float)y); }
@@ -21,6 +21,8 @@ public static class MenuScenes
     static Pal Night() { return new Pal { top = A(0.020f, 0.022f, 0.040f), mid = A(0.10f, 0.052f, 0.060f), hor = A(0.42f, 0.185f, 0.125f), orb = A(0.84f, 0.60f, 0.47f), haze = A(0.34f, 0.135f, 0.095f), ground = A(0.075f, 0.070f, 0.080f), fire = A(1f, 0.42f, 0.12f), orbX = 1330, orbY = 232, orbR = 168, cloud = 1f, wet = 1f, far = C(255, 72, 36, 33), near = C(255, 16, 11, 15), wall = C(255, 58, 50, 50) }; }
     static Pal Dawn() { return new Pal { top = A(0.10f, 0.17f, 0.30f), mid = A(0.52f, 0.38f, 0.40f), hor = A(1.0f, 0.70f, 0.36f), orb = A(1f, 0.93f, 0.72f), haze = A(0.95f, 0.58f, 0.30f), ground = A(0.17f, 0.14f, 0.13f), fire = A(1f, 0.6f, 0.25f), orbX = 1240, orbY = 520, orbR = 74, cloud = 0.6f, wet = 0.9f, far = C(255, 178, 116, 88), near = C(255, 44, 34, 42), wall = C(255, 86, 72, 66), dawn = true }; }
     static Pal Ward() { return new Pal { top = A(0.010f, 0.030f, 0.036f), mid = A(0.03f, 0.10f, 0.11f), hor = A(0.16f, 0.42f, 0.36f), orb = A(0.75f, 1f, 0.90f), haze = A(0.10f, 0.32f, 0.28f), ground = A(0.05f, 0.07f, 0.075f), fire = A(0.4f, 1f, 0.75f), orbX = 1480, orbY = 170, orbR = 92, cloud = 1f, wet = 1f, far = C(255, 24, 64, 60), near = C(255, 9, 20, 22), wall = C(255, 40, 58, 56), hospital = true }; }
+
+    static Pal Metro() { return new Pal { top = A(0.012f, 0.016f, 0.040f), mid = A(0.05f, 0.06f, 0.14f), hor = A(0.22f, 0.26f, 0.46f), orb = A(0.70f, 0.80f, 1f), haze = A(0.14f, 0.17f, 0.32f), ground = A(0.06f, 0.065f, 0.085f), fire = A(1f, 0.62f, 0.25f), orbX = 420, orbY = 150, orbR = 70, cloud = 1f, wet = 1f, far = C(255, 34, 40, 72), near = C(255, 9, 10, 20), wall = C(255, 52, 56, 70), metro = true }; }
 
     static void Sky(int[] px, Pal p, int seed)
     {
@@ -181,6 +183,60 @@ public static class MenuScenes
         Glow(g, 970, 180, 150, 130, 170, A(1f, 0.15f, 0.12f)); using (var b = new SolidBrush(C(255, 255, 70, 56))) { g.FillRectangle(b, 952, 138, 36, 92); g.FillRectangle(b, 924, 166, 92, 36); }
     }
 
+    // pintu masuk stasiun bawah tanah dilihat dari jalan: dua dinding granit berkaca, kanopi kaca melengkung, papan nama biru
+    // menyala, rolling door setengah terbuka, tangga yang turun ke cahaya kuning berkedip, garis polisi putus, zombie merayap naik
+    static void Station(Graphics g, Random r, Pal p)
+    {
+        const float cx = 960, gy = 716, top = 512; float hw = 210, iw = 168; // tepi luar / dalam portal
+        var granite = C(255, 46, 50, 62); var graniteLit = C(255, 92, 104, 140); var steel = C(255, 120, 132, 158); var deep = C(255, 4, 4, 8);
+        Glow(g, cx, gy - 40, 420, 120, 150, A(0.25f, 0.4f, 0.9f));                                              // cahaya papan di aspal
+        // lubang tangga: makin dalam makin gelap, cahaya hangat dari bawah
+        using (var b = new LinearGradientBrush(new RectangleF(cx - iw, top, iw * 2, gy - top), deep, C(255, 26, 22, 24), 90f)) g.FillRectangle(b, cx - iw, top, iw * 2, gy - top);
+        Glow(g, cx, top + 70, 150, 70, 200, A(1f, 0.70f, 0.32f));
+        for (int i = 0; i < 13; i++)
+        {   // anak tangga terdekat di bawah, makin ke atas makin sempit & gelap
+            float t = i / 12f, y0 = gy - 4 - i * 13.5f; int lum = (int)(90 * (1 - t) + 10);
+            using (var b = new SolidBrush(C(255, lum, lum - 4, lum - 8))) g.FillRectangle(b, cx - iw + 2, y0 - 6, iw * 2 - 4, 6);
+            using (var pn = new Pen(C(255, (int)(200 * (1 - t) + 30), (int)(160 * (1 - t) + 20), 30), 2)) g.DrawLine(pn, cx - iw + 4, y0 - 6, cx + iw - 4, y0 - 6); // garis anti-selip kuning
+        }
+        foreach (int s in new[] { -1, 1 }) using (var pn = new Pen(steel, 4)) g.DrawLine(pn, cx + s * (iw - 18), gy - 30, cx + s * (iw - 40), top + 70); // pegangan tangga
+        // rolling door setengah terbuka
+        using (var b = new SolidBrush(C(255, 70, 74, 84))) g.FillRectangle(b, cx - iw, top, iw * 2, 58);
+        using (var pn = new Pen(C(255, 40, 42, 50), 2)) for (float y = top + 6; y < top + 58; y += 7) g.DrawLine(pn, cx - iw, y, cx + iw, y);
+        using (var b = new SolidBrush(C(255, 30, 30, 36))) g.FillRectangle(b, cx - iw, top + 56, iw * 2, 4);
+        // dinding granit kiri-kanan dengan panel kaca
+        foreach (int s in new[] { -1, 1 })
+        {
+            float x0 = s < 0 ? cx - hw : cx + iw, x1 = s < 0 ? cx - iw : cx + hw;
+            using (var b = new LinearGradientBrush(new RectangleF(x0, top - 20, x1 - x0, gy - top + 20), graniteLit, granite, 90f)) g.FillRectangle(b, x0, top + 80, x1 - x0, gy - top - 80);
+            using (var b = new SolidBrush(C(90, 120, 170, 210))) g.FillRectangle(b, x0 + 4, top, x1 - x0 - 8, 80);
+            using (var pn = new Pen(steel, 3)) { g.DrawRectangle(pn, x0 + 4, top, x1 - x0 - 8, 80); g.DrawLine(pn, x0, top + 80, x1, top + 80); }
+            for (int k = 0; k < 4; k++) using (var pn = new Pen(C(255, 30, 34, 44), 1)) g.DrawLine(pn, x0, top + 110 + k * 26, x1, top + 110 + k * 26);
+        }
+        // kanopi kaca melengkung
+        using (var gp = new GraphicsPath())
+        {
+            gp.AddArc(cx - hw - 20, top - 120, (hw + 20) * 2, 200, 180, 180); gp.AddLine(cx + hw + 20, top - 20, cx - hw - 20, top - 20);
+            using (var b = new LinearGradientBrush(new RectangleF(cx - hw - 20, top - 121, (hw + 20) * 2, 102), C(120, 150, 190, 255), C(60, 60, 90, 150), 90f)) g.FillPath(b, gp);
+            using (var pn = new Pen(steel, 4)) g.DrawPath(pn, gp);
+        }
+        using (var pn = new Pen(steel, 3)) for (int k = 1; k < 8; k++) { double a = Math.PI * k / 8; float x = cx - (float)Math.Cos(a) * (hw + 20), y = top - 20 - (float)Math.Sin(a) * 100; g.DrawLine(pn, x, y, x, top - 20); }
+        foreach (int s in new[] { -1, 1 }) using (var pn = new Pen(steel, 6)) g.DrawLine(pn, cx + s * (hw + 10), top - 20, cx + s * (hw + 10), top + 2);
+        // papan nama STASIUN menyala + logo bulat (panah turun)
+        Glow(g, cx, top - 150, 300, 80, 170, A(0.35f, 0.6f, 1f));
+        Sign(g, "STASIUN", cx - 150, top - 190, 300, 62, C(255, 26, 70, 160), C(255, 236, 242, 255));
+        using (var b = new SolidBrush(C(255, 236, 242, 255))) g.FillEllipse(b, cx - 214, top - 189, 60, 60);
+        using (var b = new SolidBrush(C(255, 26, 70, 160))) { g.FillRectangle(b, cx - 189, top - 177, 10, 22); g.FillPolygon(b, new[] { P(cx - 200, top - 157), P(cx - 168, top - 157), P(cx - 184, top - 139) }); }
+        // garis polisi putus melintang pintu
+        using (var pn = new Pen(C(255, 226, 190, 40), 7)) { g.DrawCurve(pn, new[] { P(cx - hw, top + 150), P(cx - 60, top + 186), P(cx + 10, top + 214) }); g.DrawLine(pn, cx + 60, top + 230, cx + hw, top + 140); }
+        using (var pn = new Pen(C(255, 16, 14, 12), 7)) { pn.DashPattern = new[] { 1.2f, 1.6f }; g.DrawCurve(pn, new[] { P(cx - hw, top + 150), P(cx - 60, top + 186), P(cx + 10, top + 214) }); g.DrawLine(pn, cx + 60, top + 230, cx + hw, top + 140); }
+        // zombie naik dari tangga (siluet dengan cahaya di belakang)
+        for (int i = 0; i < 6; i++) Zombie(g, r, cx - 120 + r.Next(240), top + 120 + i * 14, 70 + i * 7, C(255, 8, 7, 10));
+        // kerucut & papan "JALUR DITUTUP" tergeletak
+        Sign(g, "DITUTUP", cx + 60, gy + 14, 130, 40, C(255, 170, 124, 26), C(255, 20, 16, 14));
+        foreach (float x in new[] { cx - hw - 60, cx - hw - 20 }) using (var b = new SolidBrush(C(255, 200, 80, 30))) g.FillPolygon(b, new[] { P(x - 16, gy), P(x + 16, gy), P(x + 3, gy - 46), P(x - 3, gy - 46) });
+    }
+
     static Bitmap Scene(Pal p, int seed)
     {
         var r = new Random(seed); var px = new int[W * H]; Sky(px, p, seed); var b = new Bitmap(W, H, PixelFormat.Format32bppArgb); Nz.Set(b, px); var warm = C(255, (int)(p.fire[0] * 255), (int)(p.fire[1] * 220 + 30), (int)(p.fire[2] * 220 + 20));
@@ -192,15 +248,17 @@ public static class MenuScenes
             Row(g, r, G, 130, 330, 80, 170, Mix(p.far, p.near, 0.55f), 0.025f, warm, x => x > 1150 && x < 1560 ? 0.5f : 1f); Haze(g, p.haze, 330, G, 135);
             if (p.hospital) Hospital(g, r, p); Smoke(g, r, 1760, 420, 400, 150, p.near); Glow(g, 1752, 470, 150, 90, 150, p.fire);
             Row(g, r, G, 90, 400, 110, 230, Mix(p.far, p.near, 0.88f), 0.04f, warm, x => x > 1010 && x < 1700 ? 0.28f : p.hospital && x > 480 ? 0.3f : 1f); Haze(g, p.haze, 420, G, 110);
-            Wall(g, r, p);
+            if (p.metro) { using (var kb = new SolidBrush(Mix(p.wall, Color.Black, 0.55f))) g.FillRectangle(kb, 0, G - 26, W, 38); Coil(g, -10, W, G - 34, 12, Mix(p.wall, Color.Black, 0.35f)); }
+            else Wall(g, r, p);
         }
         px = Nz.Get(b); Ground(px, p, seed); Nz.Set(b, px);
         using (var g = Graphics.FromImage(b))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias; Haze(g, p.haze, 545, G + 14, 70); for (int i = 0; i < 34; i++) { float a = 1 - Math.Abs(i - 17) / 17f; Glow(g, r.Next(W), G + 4 + r.Next(26), 130 + r.Next(200), 12 + r.Next(18), (int)(46 * a), p.haze); }
             var rim = C(255, (int)(Math.Min(1, p.hor[0] + 0.1f) * 235), (int)(p.hor[1] * 235), (int)(p.hor[2] * 235)); Glow(g, 1700, 632, 280, 60, 150, p.fire); Glow(g, 806, 630, 240, 50, 130, p.fire); Wreck(g, 1742, 662, 0.86f, C(255, 40, 30, 32), rim); Wreck(g, 800, 646, 0.66f, C(255, 34, 36, 44), rim);
-            for (int i = 0; i < 9; i++) Zombie(g, r, 930 + r.Next(420), G + 10 + r.Next(16), 66 + r.Next(20), Mix(p.near, p.far, 0.12f));
-            if (p.dawn) Heli(g, 640, 210, 1.15f, C(255, 40, 30, 36)); else if (!p.hospital) Heli(g, 1640, 116, 0.30f, C(255, 30, 10, 14));
+            for (int i = 0; i < 9; i++) Zombie(g, r, p.metro ? (i < 5 ? 560 + r.Next(170) : 1210 + r.Next(260)) : 930 + r.Next(420), G + 10 + r.Next(p.metro ? 60 : 16), 66 + r.Next(20), Mix(p.near, p.far, 0.12f));
+            if (p.metro) Station(g, r, p);
+            if (p.dawn) Heli(g, 640, 210, 1.15f, C(255, 40, 30, 36)); else if (!p.hospital && !p.metro) Heli(g, 1640, 116, 0.30f, C(255, 30, 10, 14));
             // latar depan gelap: puing dan kawat duri membingkai bagian bawah
             using (var d = new SolidBrush(C(255, 5, 4, 6)))
             {
@@ -221,10 +279,13 @@ public static class MenuScenes
     static void Jpg(Bitmap b, string f) { ImageCodecInfo ci = null; foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") ci = c; using (var e = new EncoderParameters(1)) { e.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 93L); b.Save(f, ci, e); } }
     static void Card(Bitmap src, Rectangle cut, string f) { using (var o = new Bitmap(420, 560, PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(o)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(src, new Rectangle(0, 0, 420, 560), cut, GraphicsUnit.Pixel); Jpg(o, f); } }
 
+    public static void Chapter3(string dir) { using (var m = Scene(Metro(), 21)) Card(m, new Rectangle(638, 60, 645, 860), dir + "\\chapter_3.jpg"); }
+
     public static void All(string dir)
     {
         using (var n = Scene(Night(), 7)) { Jpg(n, dir + "\\menu_night.jpg"); Card(n, new Rectangle(1150, 60, 645, 860), dir + "\\chapter_1.jpg"); }
         using (var d = Scene(Dawn(), 7)) Jpg(d, dir + "\\menu_dawn.jpg");
         using (var h = Scene(Ward(), 12)) Card(h, new Rectangle(640, 40, 645, 860), dir + "\\chapter_2.jpg");
+        Chapter3(dir);
     }
 }

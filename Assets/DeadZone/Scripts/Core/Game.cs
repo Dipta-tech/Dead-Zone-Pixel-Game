@@ -129,6 +129,14 @@ namespace DeadZone
             ShowArmory();
         }
 
+        // PILIH CHAPTER -> chapter 2 (terbuka sesudah chapter 1 tamat): lanjut dari save (upgrade & kredit tetap), mulai dari atap
+        public void PlayChapter2()
+        {
+            var saved = RunState.Load(); if (saved == null || saved.nextMission < 2) return;
+            run = saved;
+            StartChapter2();
+        }
+
         public void ShowArmory()
         {
             ClearWorld();
