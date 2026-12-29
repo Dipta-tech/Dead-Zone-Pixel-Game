@@ -29,6 +29,20 @@ namespace DeadZone
 
         public int kind;
         public bool following;
+        // regu lantai 4 rumah sakit (chapter 2): 4 polisi + 2 warga sipil bertahan di LORONG DARURAT; polisi sudah menembak
+        // sebelum diajak, setelah bergabung semua ikut pemain turun ke lantai 3. Warga sipil tanpa senjata, tidak menembak.
+        bool hosp, civ; int slotIx = -1;
+        static readonly Vector2[] HospSlots = { new Vector2(-1.3f, -0.9f), new Vector2(1.3f, -0.9f), new Vector2(-1.9f, 0.7f), new Vector2(1.9f, 0.7f), new Vector2(-0.6f, -2.0f), new Vector2(0.7f, -2.2f) };
+        Vector2 SlotPos => slotIx >= 0 ? HospSlots[slotIx] : Slots[kind];
+        public static Survivor CreateSquad(Transform parent, Vector2 pos, int slot, SoldierLook look, WeaponId gun, bool civilian, bool joined)
+        {
+            var s = Create(parent, pos, gun == WeaponId.Shotgun ? 1 : 0, look);
+            s.hosp = true; s.civ = civilian; s.slotIx = slot; s.name = civilian ? "Warga " + slot : "Polisi " + slot;
+            s.aimDir = Vector2.right;
+            if (civilian) s.rig.HideGun(true);
+            if (joined) { s.following = true; s.mark.enabled = false; Rescued = true; }
+            return s;
+        }
         Rigidbody2D rb;
         Transform visual;
         SpriteRenderer shadow, mark;
@@ -46,7 +60,7 @@ namespace DeadZone
 
         public WeaponDef Gun => Balance.Weapons[(int)Guns[kind]];
 
-        public static Survivor Create(Transform parent, Vector2 pos, int kind)
+        public static Survivor Create(Transform parent, Vector2 pos, int kind, SoldierLook look = null)
         {
             var go = new GameObject("Survivor " + Names[kind % 5]);
             go.transform.SetParent(parent, false);
@@ -69,7 +83,7 @@ namespace DeadZone
             s.visual = new GameObject("Visual").transform;
             s.visual.SetParent(go.transform, false);
             s.visual.localPosition = new Vector3(0, Feet, 0);
-            s.rig = SoldierRig.Create(s.visual, SoldierLook.Survivors[s.kind], Guns[s.kind]); s.rig.SoftTurn = true; s.rig.Enable3D();
+            s.rig = SoldierRig.Create(s.visual, look ?? SoldierLook.Survivors[s.kind], Guns[s.kind]); s.rig.SoftTurn = true; s.rig.Enable3D();
             s.aimDir = kind % 2 == 0 ? Vector2.right : Vector2.left;
             // tanda "!" kuning di atas kepala sebelum diselamatkan
             s.mark = Art.MakeSprite("help", go.transform, Art.Frame("glow", 0), Order.Overhead + 18, Art.Unlit);
@@ -96,6 +110,15 @@ namespace DeadZone
         {
             if (Rescued) return;
             Rescued = true;
+            bool squad = false; foreach (var s in All) if (s && s.hosp) squad = true;
+            if (squad)
+            {
+                foreach (var s in All) if (s && s.hosp) { s.following = true; s.mark.enabled = false; s.greetT = 0.8f + s.slotIx * 0.18f; }
+                AudioManager.I.Play("sfx_area_clear");
+                HUD.I?.Banner("REGU POLISI BERGABUNG!", UIKit.Green);
+                HUD.I?.Toast("2 POLISI PISTOL - 2 POLISI SHOTGUN - 2 WARGA SIPIL IKUT TURUN KE LANTAI 3", UIKit.Green);
+                return;
+            }
             foreach (var s in All) if (s && s.kind != Sergeant) { s.following = true; s.mark.enabled = false; s.greetT = 0.9f + s.kind * 0.2f; }
             AudioManager.I.Play("sfx_area_clear");
             HUD.I?.Banner("4 SURVIVOR DISELAMATKAN!", UIKit.Green);
@@ -157,11 +180,12 @@ namespace DeadZone
                 else if (!pl.Dead && Vector2.Distance(pos, pp) < 12f)
                 {
                     helpT -= dt;
-                    if (helpT <= 0 && kind == 0) { helpT = 6f; HUD.I?.Toast("SURVIVOR: \"TOLONG! KAMI DI SINI!\"", UIKit.Amber); }
+                    if (helpT <= 0 && (hosp ? slotIx == 0 : kind == 0)) { helpT = 6f; HUD.I?.Toast(hosp ? "POLISI: \"DI SINI! KAMI BERTAHAN DI LORONG DARURAT!\"" : "SURVIVOR: \"TOLONG! KAMI DI SINI!\"", UIKit.Amber); }
                 }
+                if (hosp && !civ && GuardFight(dt, pos)) return; // polisi berjaga di balik barikade: menembak zombie yang mendekat
                 // minta tolong bergiliran: pemain dekat = melambai lalu istirahat; pemain jauh = jongkok waspada & mengawasi sekitar
                 float dp = Vector2.Distance(pos, pp), cyc = Mathf.Repeat(Time.time + kind * 1.3f, 4.6f); bool call = dp < 14f && cyc < 2.8f;
-                waveV = Mathf.MoveTowards(waveV, call ? 1f : 0f, dt * 3f); rig.motion.kneel = dp >= 14f && kind % 2 == 1 && waveV < 0.1f;
+                waveV = Mathf.MoveTowards(waveV, call ? 1f : 0f, dt * 3f); rig.motion.kneel = civ ? waveV < 0.1f : dp >= 14f && kind % 2 == 1 && waveV < 0.1f; // warga sipil meringkuk ketakutan
                 if (dp < 14f) { if (Mathf.Abs(pp.x - pos.x) > 0.3f) aimDir = new Vector2(Mathf.Sign(pp.x - pos.x), 0f); }
                 else LookAround(kind % 2 == 0 ? Vector2.right : Vector2.left);
                 Pose(dt, Vector2.zero, false);
@@ -190,7 +214,7 @@ namespace DeadZone
             }
             // cari target tiap 0.15 dtk
             scanT -= dt;
-            if (scanT <= 0) { scanT = 0.15f; Acquire(pos); }
+            if (scanT <= 0) { scanT = 0.15f; if (!civ) Acquire(pos); }
             if (target != null && !Valid(target)) target = null;
             cd -= dt;
             if (target != null)
@@ -217,6 +241,27 @@ namespace DeadZone
             aimedT = target != null ? aimedT + dt : 0f;
             reloadT -= dt;
             Pose(dt, rb.linearVelocity, target != null);
+        }
+
+        // polisi lantai 4 sebelum diajak: tetap di posnya, membidik & menembak zombie terdekat, jongkok saat mengisi peluru
+        bool GuardFight(float dt, Vector2 pos)
+        {
+            var pl = Player.I; if (!pl || !HospitalWorld.InF4(pl.transform.position)) return false; // pemain belum turun ke lantai 4
+            scanT -= dt; if (scanT <= 0f) { scanT = 0.15f; Acquire(pos); }
+            if (target != null && !Valid(target)) target = null;
+            cd -= dt; reloadT -= dt;
+            if (target == null) { aimedT = 0f; return false; }
+            Vector2 tp = TargetPos(target); var d = tp - rig.GunPivot; if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
+            aimPoint = tp; aimedT += dt;
+            bool lined = Mathf.Abs(Mathf.DeltaAngle(aimAng, Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg)) < 14f;
+            if (cd <= 0f && reloadT <= 0f && aimedT > 0.15f && lined)
+            {
+                Fire(pos); cd = 1f / Rate[kind] * Random.Range(0.95f, 1.25f);
+                if (++shots >= Gun.mag) { shots = 0; reloadT = Gun.reload; AudioManager.I.Play("sfx_reload_" + Gun.key, 0.4f, 0.05f, pos); }
+            }
+            waveV = Mathf.MoveTowards(waveV, 0f, dt * 5f); rig.motion.kneel = reloadT > 0.3f;
+            Pose(dt, Vector2.zero, true);
+            return true;
         }
 
         // berlari bergiliran ke pintu helikopter lalu masuk kabin
@@ -301,11 +346,11 @@ namespace DeadZone
             float distP = Vector2.Distance(pos, pp);
             // tertinggal jauh (terhalang pintu terkunci dll.) -> menyusul ke dekat pemain
             if (distP > 20f) { TeleportNear(pp); return; }
-            Vector2 slot = pp + Slots[kind];
+            Vector2 slot = pp + SlotPos;
             var c = Level.Cell(slot);
             if (Level.IsSolidChar(Level.I.At(c.x, c.y)) || Physics2D.Linecast(pp, slot, Layers.MoveMask)) slot = pp;
             float d = Vector2.Distance(pos, slot);
-            Vector2 vel = Vector2.zero; guardDir = Slots[kind].normalized;
+            Vector2 vel = Vector2.zero; guardDir = SlotPos.normalized;
             walking = d > (walking ? 0.3f : 0.85f) && distP > 1.1f; // histeresis: tidak maju-mundur kecil saat pemain bergeser sedikit
             if (walking)
             {

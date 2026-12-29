@@ -323,7 +323,7 @@ namespace DeadZone
             torch.intensity = TorchPower * on * dim;
             spill.intensity = SpillPower * on * dim;
             torch.volumeIntensity = HazePower * on * dim;
-            aura.intensity = torchOn ? 1.35f : 0.5f; aura.transform.position = Vector2.Lerp(body, lens, 0.45f); // cukup terang agar badan & senjata di tangan terbaca
+            aura.intensity = HospitalWorld.Blackout ? (torchOn ? 0.55f : 0.16f) : torchOn ? 1.35f : 0.5f; // listrik padam: hanya siluet tipis di sekitar badan aura.transform.position = Vector2.Lerp(body, lens, 0.45f); // cukup terang agar badan & senjata di tangan terbaca
             float beam = 3.4f;
             if (torchOn)
             {

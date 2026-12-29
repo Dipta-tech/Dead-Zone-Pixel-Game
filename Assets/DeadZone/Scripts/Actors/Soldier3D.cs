@@ -10,6 +10,7 @@ namespace DeadZone
         Body3D b3; float yaw3 = -999f, legYaw, dead3, muz3T; Vector2 vel3;
         SpriteRenderer muz3, lens3, flare3; float lampOn3;
         public bool Is3D => b3 != null && Body3DKit.On;
+        public Transform GunNode => b3 != null ? b3.gun : null; // simpul senjata 3D di tangan (cutscene: mesh diganti linggis)
 
         // dipanggil pemain & survivor (bukan tokoh cutscene)
         public void Enable3D()

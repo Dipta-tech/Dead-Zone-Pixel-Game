@@ -352,23 +352,33 @@
    "kind": "staff"
   },
   {
-   "id": "4KD",
-   "name": "KORIDOR D",
+   "id": "4KE",
+   "name": "LORONG DARURAT",
    "x": 2,
    "y": 147,
-   "w": 108,
+   "w": 19,
+   "h": 8,
+   "kind": "hall",
+   "mark": "D"
+  },
+  {
+   "id": "4KD",
+   "name": "KORIDOR D",
+   "x": 20,
+   "y": 147,
+   "w": 90,
    "h": 8,
    "kind": "hall",
    "mark": "D"
   },
   {
    "id": "4C1",
-   "name": "TANGGA DARURAT",
+   "name": "GUDANG ALAT",
    "x": 2,
    "y": 154,
    "w": 14,
    "h": 13,
-   "kind": "stairs"
+   "kind": "store"
   },
   {
    "id": "4C2",
@@ -702,7 +712,7 @@
   },
   {
    "type": "stairs",
-   "param": "4C1",
+   "param": "4KE",
    "text": "CARI TANGGA DARURAT"
   },
   {

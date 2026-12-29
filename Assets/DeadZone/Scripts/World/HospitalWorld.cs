@@ -49,6 +49,7 @@ namespace DeadZone
 
         public static bool InRoof(Vector2 p) => RoofRect.width > 0f && RoofRect.Contains(p);
         public static bool InF4(Vector2 p) => Floor4Rect.width > 0f && Floor4Rect.Contains(p);
+        public static Vector2 CineSpot => new Vector2(Floor4Rect.center.x, Floor4Rect.yMin - 9.5f); // ruang kosong antara lantai 4 & 3 (set cutscene lift)
         public static bool InF3(Vector2 p) => Floor3Rect.width > 0f && Floor3Rect.Contains(p);
         static bool F4Room(string id) => id.StartsWith("4");
         static bool F3Room(string id) => id.StartsWith("3");
@@ -128,9 +129,22 @@ namespace DeadZone
             foreach (var m in new[] { RoofLift, FloorLift, SvcLift, F4Lift, F3Lift, F1Lift })
             {   // muka dinding di depan kabin lift dibuang (diganti kusen & kabin dari HospitalLift)
                 if (m == Vector2.zero) continue;
-                var q = Level.Cell(m); int wy = q.y; while (wy < H - 1 && lv.At(q.x, wy) != '#') wy++;
+                var q = Level.Cell(m);
+                if (m != RoofLift && HospitalLift.EastWall(lv, m, out int wx))
+                {   // lift di dinding timur (lift barang lantai 5): muka barat dinding dilubangi
+                    for (int d = -1; d <= 1; d++) skipFace.Add(new Vector3Int(wx, q.y + d, 2));
+                    for (int d = -2; d <= 2; d++) shaft.Add(new Vector2Int(wx, q.y + d));
+                    continue;
+                }
+                int wy = q.y; while (wy < H - 1 && lv.At(q.x, wy) != '#') wy++;
                 for (int dx = -1; dx <= 1; dx++) skipFace.Add(new Vector3Int(q.x + dx, wy, 0));
                 if (m != RoofLift) for (int dx = -2; dx <= 2; dx++) shaft.Add(new Vector2Int(q.x + dx, wy)); // kusen lift 2,44 lebih tinggi dari dinding dalam 1,8
+            }
+            foreach (var m in new[] { Exit ?? Vector2.zero, F3Stairs })
+            {   // pintu darurat (lantai 4 keluar, lantai 3 tiba): dinding di sekitar kusen setinggi papan EMERGENCY EXIT
+                if (m == Vector2.zero) continue;
+                var q = Level.Cell(m); int wy = q.y; while (wy < H - 1 && lv.At(q.x, wy) != '#') wy++;
+                for (int dx = -1; dx <= 1; dx++) shaft.Add(new Vector2Int(q.x + dx, wy));
             }
             kindAt = new string[W, H];
             foreach (var r in lv.rooms)
@@ -144,12 +158,13 @@ namespace DeadZone
             keep = new bool[W, H];
             foreach (var g in gaps) Keep(g.vert ? new Rect(g.y - 2.5f, g.x0 - 1.5f, 6f, g.x1 - g.x0 + 4f) : new Rect(g.x0 - 1.5f, g.y - 2.5f, g.x1 - g.x0 + 4f, 6f));
             Keep(new Rect(RoofLift.x - 2.5f, RoofLift.y - 2.5f, 5f, 4f)); Keep(new Rect(FloorLift.x - 4.5f, FloorLift.y - 3f, 9f, 6f));
-            Keep(new Rect(SvcLift.x - 4.5f, SvcLift.y - 4f, 9f, 7f)); Keep(new Rect(F4Lift.x - 4.5f, F4Lift.y - 4f, 9f, 7f));
+            Keep(new Rect(SvcLift.x - 4.5f, SvcLift.y - 4.5f, 9f, 9f)); Keep(new Rect(F4Lift.x - 4.5f, F4Lift.y - 4f, 9f, 7f));
             if (F3Lift != Vector2.zero) Keep(new Rect(F3Lift.x - 4.5f, F3Lift.y - 4f, 9f, 7f));
             if (F1Lift != Vector2.zero) Keep(new Rect(F1Lift.x - 4.5f, F1Lift.y - 4f, 9f, 7f));
             if (MainExit != Vector2.zero) Keep(new Rect(MainExit.x - 6f, MainExit.y - 2.5f, 12f, 7f));
             if (PanelPos != Vector2.zero) Keep(new Rect(PanelPos.x - 2.5f, PanelPos.y - 3f, 5f, 4f));
             if (Exit.HasValue) Keep(new Rect(Exit.Value.x - 2f, Exit.Value.y - 2f, 4f, 4f));
+            if (F3Stairs != Vector2.zero) Keep(new Rect(F3Stairs.x - 2f, F3Stairs.y - 2.5f, 4f, 4.5f));
             for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if ((Level.Center(x, y) - Pad).sqrMagnitude < 8.2f * 8.2f) keep[x, y] = true;
             // celah besar (aula penghubung, lobi, ruang tunggu) juga dijaga supaya jalur tidak tertutup perabot
             for (int x = 1; x < W - 1; x++)
@@ -234,6 +249,7 @@ namespace DeadZone
             if (MainExit != Vector2.zero) HospitalExit.Create(root, MainExit);
             if (PanelPos != Vector2.zero && FusePos != Vector2.zero) HospitalPower.Create(root);
             if (Exit.HasValue) StairExit.Create(root, Exit.Value);
+            if (F3Stairs != Vector2.zero) StairExit.ArrivalDoor(root, F3Stairs);
         }
 
         // ---- lantai: ubin vinil (dalam) dan beton (atap); warna per jenis ruangan
@@ -318,19 +334,18 @@ namespace DeadZone
                     for (int d = 0; d < 4; d++)
                     {
                         int nx = x + dx[d], ny = y + dy[d];
-                        if (IsWall(nx, ny))
-                        {   // sisi dinding yang lebih tinggi dari tetangganya (sumur lift): tutup celah di atas dinding tetangga
-                            if (roof || d < 2) continue; float nh = HeightAt(nx, ny); if (nh >= h - 0.01f) continue;
-                            Vector2 s0 = d == 2 ? new Vector2(x, y + 1) : new Vector2(x + 1, y), s1 = d == 2 ? new Vector2(x, y) : new Vector2(x + 1, y + 1);
-                            Band(m, s0, s1, new Vector3(dx[d], 0f, 0f), nh, h, G(196, 194, 186), PaintMat, 3f); continue;
-                        }
-                        if (skipFace.Contains(new Vector3Int(x, y, d))) continue;
                         Vector3 n = new Vector3(dx[d], dy[d], 0);
                         Vector2 a0, a1; // ujung muka (dilihat dari luar: kiri -> kanan)
                         if (d == 0) { a0 = new Vector2(x, y); a1 = new Vector2(x + 1, y); }
                         else if (d == 1) { a0 = new Vector2(x + 1, y + 1); a1 = new Vector2(x, y + 1); }
                         else if (d == 2) { a0 = new Vector2(x, y + 1); a1 = new Vector2(x, y); }
                         else { a0 = new Vector2(x + 1, y); a1 = new Vector2(x + 1, y + 1); }
+                        if (IsWall(nx, ny))
+                        {   // sisi dinding yang lebih tinggi dari tetangganya (sumur lift): tutup celah di atas dinding tetangga
+                            if (roof || (d < 2 && !shaft.Contains(new Vector2Int(x, y)))) continue; float nh = HeightAt(nx, ny); if (nh >= h - 0.01f) continue;
+                            Band(m, a0, a1, n, nh, h, G(196, 194, 186), PaintMat, 3f); continue;
+                        }
+                        if (skipFace.Contains(new Vector3Int(x, y, d))) continue;
                         string k = Open(nx, ny) ? KindAt(nx, ny) : null;
                         float seed = (x * 7 + y * 13 + d * 5) % 59;
                         if (k == null) { Band(m, a0, a1, n, 0f, h, G(116, 114, 108), PaintMat, 1f); continue; } // muka luar gedung: beton polos
@@ -685,7 +700,11 @@ namespace DeadZone
         }
 
         // atap / dalam gedung: cahaya bulan, batas kamera, lubang tembus pandang dinding di depan pemain
-        public static void Indoor(bool on) => Shader.SetGlobalFloat("_DZIndoor", on ? 1f : 0f);
+        public static void Indoor(bool on) => Indoor(on, false);
+        // listrik padam (lantai 4, lantai 3 sebelum generator): 2 = gelap gulita, cahaya bulan & pantulan langit dimatikan di shader,
+        // yang tersisa hanya lampu 2D (lampu darurat merah, senter, night vision yang menaikkan cahaya global)
+        public static bool Blackout { get; private set; }
+        public static void Indoor(bool on, bool dark) { Blackout = on && dark; Shader.SetGlobalFloat("_DZIndoor", !on ? 0f : dark ? 2f : 1f); }
 
         // ------------------------------------------------------------ penghuni
         public static void Populate(Level level, Transform ents)
@@ -701,6 +720,7 @@ namespace DeadZone
                     case "or": n = 7; break; case "staff": n = 7; break; case "ward": n = 5; break; case "hallv": n = 6; break; case "lobby": n = 2; break;
                     case "stairs": n = 3; break; default: n = 5; break;
                 }
+                if (room.id == Squad4) continue; // lorong darurat: dijaga regu polisi
                 if (k == "vhall") n = 24; else if (k == "elec") n = 7; else if (k == "gen") n = 10; else if (k == "tech") n = 5;
                 bool f3 = F3Room(room.id); if (f3) n = Mathf.RoundToInt(n * 1.45f); // lantai 3: rumah sakit yang benar-benar kacau
                 if (F1Room(room.id)) n = Mathf.RoundToInt(n * (k == "lobby" ? 2.2f : 1.3f)); // lobi utama: gerombolan yang terkurung di gedung
@@ -717,14 +737,14 @@ namespace DeadZone
             // raksasa: ruang tunggu lantai 5, koridor B dekat lift barang, dan di lantai 4 di koridor D dekat tangga darurat
             var wait = lv.rooms.Find(x => KindOf(x.id) == "wait" && !F4Room(x.id)); if (wait != null) Enemy.Spawn(Balance.Tank, wait.interior.center, false);
             void TankAt(Vector2 p) { var c = Level.Cell(p); if (lv.At(c.x, c.y) == '.') Enemy.Spawn(Balance.Tank, p, false); }
-            if (SvcLift != Vector2.zero) TankAt(SvcLift + new Vector2(-14f, 6f));
-            if (Exit.HasValue) TankAt(Exit.Value + new Vector2(16f, 10f));
+            if (SvcLift != Vector2.zero) TankAt(SvcLift + new Vector2(-16f, 9f)); // posisi lama tetap (penanda lift pindah 2 kanan, 3 ke bawah)
+            if (Exit.HasValue) TankAt(Exit.Value + new Vector2(24f, -1f)); // koridor D, tepat di luar sekat lorong darurat
             // mayat warga & petugas di lantai, sebagian sedang dimakan
             var bodies = new GameObject("Bodies").transform; bodies.SetParent(ents, false);
             int made = 0;
             foreach (var room in lv.rooms)
             {
-                string k = KindOf(room.id); if (k == "roof" || k == "lobby" || k == "stairs") continue;
+                string k = KindOf(room.id); if (k == "roof" || k == "lobby" || k == "stairs" || room.id == Squad4) continue;
                 bool f3 = F3Room(room.id);
                 int want = k == "hall" ? 5 : k == "vhall" ? 4 : k == "morgue" ? 2 : 1;
                 if (f3) want = want * 3 + 1; else if (F1Room(room.id)) want = k == "lobby" ? 14 : want * 2 + 1;
@@ -740,6 +760,28 @@ namespace DeadZone
                         for (int z = 0; z < 2; z++) { var e = Enemy.Spawn(Balance.Walker, p + Rot(Vector2.right, z * 160f + 20f) * 1.0f, false); if (e) e.Feed(p); }
                 }
             }
+            Squad(ents);
+        }
+
+        // regu lantai 4: 4 polisi (2 pistol, 2 shotgun) di balik barikade sekat timur lorong darurat, 2 warga sipil meringkuk
+        // di belakang mereka. Sudah lewat lantai 4 (Retry di lantai 3 ke atas): langsung ikut pemain.
+        public const string Squad4 = "4KE";
+        static void Squad(Transform ents)
+        {
+            var room = lv.RoomById(Squad4); if (room == null) return;
+            var it = room.interior; float cx = it.xMax, cy = it.center.y; bool joined = HospitalLift.Stage >= 3 && HospitalLift.Stage < 5;
+            var cops = SoldierLook.Officers;
+            Survivor.CreateSquad(ents, new Vector2(cx - 1.9f, cy + 0.55f), 0, cops[0], WeaponId.Shotgun, false, joined);
+            Survivor.CreateSquad(ents, new Vector2(cx - 1.9f, cy - 0.6f), 1, cops[1], WeaponId.Shotgun, false, joined);
+            Survivor.CreateSquad(ents, new Vector2(cx - 3.2f, cy + 1.9f), 2, cops[2], WeaponId.Pistol, false, joined);
+            Survivor.CreateSquad(ents, new Vector2(cx - 3.4f, cy - 1.8f), 3, cops[0], WeaponId.Pistol, false, joined);
+            var civ = SoldierLook.Civilians;
+            Survivor.CreateSquad(ents, new Vector2(it.xMin + 8.6f, cy - 2.0f), 4, civ[3 % civ.Length], WeaponId.Pistol, true, joined);
+            Survivor.CreateSquad(ents, new Vector2(it.xMin + 10.2f, cy - 1.6f), 5, civ[8 % civ.Length], WeaponId.Pistol, true, joined);
+            // lentera baterai: satu-satunya cahaya hangat di lantai 4
+            var l = LightKit.Make("HospLight", ents, Light2D.LightType.Point); l.transform.position = new Vector2(cx - 5.5f, cy - 1.2f);
+            l.pointLightOuterRadius = 4.6f; l.pointLightInnerRadius = 0.4f; l.intensity = 0.55f; l.color = new Color(1f, 0.78f, 0.5f); l.falloffIntensity = 0.7f;
+            l.gameObject.AddComponent<HospFlicker>().mode = 0;
         }
 
         // jejak darah panjang (tubuh diseret) dari mayat
@@ -791,25 +833,29 @@ namespace DeadZone
     public class HospitalZone : MonoBehaviour
     {
         static readonly int HoleId = Shader.PropertyToID("_DZHolePos"), AmbId = Shader.PropertyToID("_DZAmb");
+        // cutscene (LiftScene): kamera dikunci ke set kabin, cahaya seperti lantai padam (hanya lampu 2D set)
+        public static Rect CineRect;
+        internal static void ResetStatics() { CineRect = Rect.zero; }
         int zone = -1;
         void LateUpdate()
         {
             var p = Player.I; var lv = Level.I; if (!p || !lv) return;
-            Vector2 pp = p.transform.position;
-            int z = HospitalWorld.InRoof(pp) ? 0 : HospitalWorld.InF4(pp) ? 2 : HospitalWorld.InF3(pp) ? (HospitalPower.On ? 1 : 2) + 10 : 1;
+            Vector2 pp = p.transform.position; bool cine = CineRect.width > 0f;
+            int z = cine ? 20 : HospitalWorld.InRoof(pp) ? 0 : HospitalWorld.InF4(pp) ? 2 : HospitalWorld.InF3(pp) ? (HospitalPower.On ? 1 : 2) + 10 : 1;
             if (z != zone)
             {
-                zone = z; HospitalWorld.Indoor(z != 0); if (z >= 10) z -= 10; // 10+: lantai 3 (gelap seperti lantai 4 sampai listrik menyala)
-                if (CameraRig.I) CameraRig.I.bounds = HospitalWorld.ZoneRect(pp);
+                zone = z; if (z >= 20) z = 2; else if (z >= 10) z -= 10; HospitalWorld.Indoor(z != 0, z == 2); // 10+: lantai 3 (gelap seperti lantai 4 sampai listrik menyala)
+                if (CameraRig.I) CameraRig.I.bounds = cine ? CineRect : HospitalWorld.ZoneRect(pp);
                 // lantai 4: listrik padam, nyaris gelap total (hanya senter, night vision & lampu darurat merah)
                 if (lv.globalLight)
                 {
-                    lv.globalLight.intensity = z == 0 ? 0.16f : z == 1 ? 0.085f : 0.012f;
+                    lv.globalLight.intensity = z == 0 ? 0.16f : z == 1 ? 0.085f : 0.004f;
                     lv.globalLight.color = z == 0 ? new Color(0.52f, 0.6f, 0.86f) : z == 1 ? new Color(0.62f, 0.72f, 0.9f) : new Color(0.45f, 0.5f, 0.7f);
                 }
             }
             if (lv.globalLight) Shader.SetGlobalFloat(AmbId, lv.globalLight.intensity);
-            if (View.On)
+            if (cine) Shader.SetGlobalVector(HoleId, Vector4.zero);
+            else if (View.On)
             {
                 float a = View.TiltDeg * Mathf.Deg2Rad;
                 var c = p.transform.position + new Vector3(0f, Mathf.Cos(a), -Mathf.Sin(a)) * 0.6f;

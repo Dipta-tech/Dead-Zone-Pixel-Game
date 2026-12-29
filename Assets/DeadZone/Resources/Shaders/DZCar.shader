@@ -52,7 +52,7 @@ Shader "DeadZone/Car"
             float _DZCot; // global: > 0 saat kamera 3D
             float4 _DZHolePos; // DZ_HOLE (fasad 3D): lubang tembus pandang di depan pemain, sama seperti DZFacade3D
             static const float dzBayer[16] = { 0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34 };
-            float _DZIndoor; // 1 = di dalam gedung (rumah sakit): cahaya bulan diredam, hanya lampu 2D & senter
+            float _DZIndoor; // 1 = di dalam gedung (rumah sakit): cahaya bulan diredam, hanya lampu 2D & senter; 2 = listrik padam (gelap gulita)
             float4 _DZTorch, _DZTorchDir; // senter pemain: xyz posisi + w nyala; xy arah + w jangkauan
 
             // sinar vs kotak: jarak masuk (atau 1e5), n = sisi yang kena
@@ -362,7 +362,8 @@ Shader "DeadZone/Car"
                 half nl = saturate(dot(N, Lm) * 0.75 + 0.25);
                 bool floorish = (i.uv.x > 8.5 && i.uv.x < 9.5) || (i.uv.x > 10.5 && i.uv.x < 11.5);
                 half ao = floorish ? 1.0 : lerp(0.42, 1.0, smoothstep(0.0, 0.45, cloth || hd || i.uv.x < 0.5 ? max(h, -i.posWS.z) : h)); // gelap menjelang tanah (karakter: tinggi dunia)
-                half moon = 1.0 - _DZIndoor * 0.82;
+                half dark = saturate(_DZIndoor - 1.0); // 2 = listrik padam: tanpa bulan & pantulan langit sama sekali
+                half moon = (1.0 - min(_DZIndoor, 1.0) * 0.82) * (1.0 - dark);
                 half3 light = (half3(0.42, 0.50, 0.64) * nl * nl * 0.95 + half3(0.055, 0.06, 0.075)) * moon + Lg * (0.42 + 0.36 * (1 - up) + 0.26 * up);
                 half3 c = albedo * light * ao;
                 if (glassy && burnt < 0.5)
@@ -384,7 +385,7 @@ Shader "DeadZone/Car"
                 env *= 0.7 + 0.6 * smoothstep(0.35, 0.7, Noise(R.xy * 0.3 + i.seed).b);
                 half shine = glassy && burnt < 0.5 ? 1.0 : paint ? gloss * 0.80 : 0.10 + 0.6 * metal;
                 if (burnt > 0.5) shine *= 0.25;
-                c += (env + L2 * 0.16) * shine * (fres + 0.13);
+                c += (env * (1.0 - dark) + L2 * 0.16) * shine * (fres + 0.13);
                 half pw = glassy ? 110 : paint ? 64 : 22, sk = (glassy ? 0.9 : paint ? 0.42 * gloss : 0.08 + 0.4 * metal) * (1 - burnt * 0.8);
                 c += half3(0.65, 0.78, 1.0) * pow(saturate(dot(N, H)), pw) * sk * moon;
                 if (paint && burnt < 0.5) c += half3(0.85, 0.92, 1.0) * pow(saturate(dot(N, H)), 420) * gloss * 0.7; // lapisan bening: titik kilap tajam
