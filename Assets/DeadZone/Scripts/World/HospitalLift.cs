@@ -200,7 +200,7 @@ namespace DeadZone
 
             // ---- congkel pintu: tiap tarikan pintu tersentak, logam menjerit, percikan api di celah
             yield return ls.Walk(0f, 0.55f, 1.4f);
-            ls.LookAt(0f, 2f); ls.Raise = true; ls.Zoom = 0.5f;
+            ls.LookAt(0f, 2f); ls.Raise = true; ls.Zoom = 0.3f;
             cine.Say("BUKA PAKSA PINTUNYA!");
             yield return Wait(0.8f);
             float[] steps = { 0.07f, 0.18f, 0.34f, 0.58f, 1f };

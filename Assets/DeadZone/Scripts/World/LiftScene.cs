@@ -19,9 +19,9 @@ namespace DeadZone
         const float HW = 1.3f, D = 1.0f, H = 2.5f, DW = 0.64f, DH = 2.1f; // setengah lebar kabin, setengah dalam, tinggi; setengah lebar & tinggi pintu
         Vector2 o;
         Transform doorL, doorR, glass, shelfBar, led;
-        Light2D lamp, red, torch, beyond;
+        Light2D lamp, red, torch, beyond; Canvas hud;
         float lampK = 1f, redK, torchK, beyondK, doorK, flickT;
-        public float Zoom = 0.62f;
+        public float Zoom = 0.36f;
         // boneka
         Transform pup; SoldierRig rig; Vector2 feet, aim = Vector2.down, vel; float aimAng, waveK, drop; bool faceLeft, armed, aimInit;
         public bool Talk, Kneel, Raise;
@@ -70,6 +70,8 @@ namespace DeadZone
             rig = SoldierRig.Create(vis, SoldierLook.Hero, WeaponId.Shotgun); rig.SoftTurn = true; rig.Enable3D(); rig.HideGun(true);
             Cop.Fill(pup);
             SetFeet(W(0.15f, -0.25f));
+            View.Zoom = View.WantZoom = Zoom;                                       // langsung dekat (layar masih hitam)
+            if (HUD.I) { hud = HUD.I.GetComponentInParent<Canvas>(); if (hud) { hud = hud.rootCanvas; hud.enabled = false; } } // HUD disembunyikan selama adegan
         }
 
         // ---------------------------------------------------------------- kendali adegan
@@ -109,7 +111,8 @@ namespace DeadZone
         public void TakeBar()
         {   // linggis dari kotak ke tangan: pose dua tangan seperti shotgun, mesh senjata diganti linggis
             if (shelfBar) shelfBar.gameObject.SetActive(false);
-            armed = true; rig.HideGun(false); var g = rig.GunNode; if (g) g.GetComponent<MeshFilter>().sharedMesh = HospitalWorld.Get("LsBarHand", BarHand);
+            armed = true; rig.HideGun(false); var g = rig.GunNode;
+            if (g) g.GetComponent<MeshFilter>().sharedMesh = HospitalWorld.Get("LsBarHand", BarHand); else rig.GunSprite(BarSprite());
         }
         public void Sparks(Vector2 local, float h, int n, float spread = 0.6f)
         {
@@ -150,7 +153,37 @@ namespace DeadZone
             torch.transform.rotation = Quaternion.Euler(0f, 0f, aimAng - 90f);
         }
 
-        void OnDestroy() { View.WantZoom = 1f; }
+        void OnDestroy() { View.WantZoom = 1f; View.Zoom = 1f; if (hud) hud.enabled = true; }
+
+        // linggis untuk rangka sprite: digambar di tekstur seukuran sprite shotgun (pivot genggaman & skala sama) - batang merah bergaris
+        // terang, garis tepi gelap seperti sprite senjata, cakar baja melengkung di depan, ujung pipih di belakang
+        static Sprite bar;
+        static Sprite BarSprite()
+        {
+            if (bar) return bar;
+            var s = SoldierArt.Gun(Balance.Weapons[(int)WeaponId.Shotgun], false); if (!s) return null;
+            int tw = s.texture.width, th = s.texture.height; var px = new Color32[tw * th];
+            var rc = s.rect; float gx = rc.x + s.pivot.x, gy = rc.y + s.pivot.y, L = gx + (rc.width - s.pivot.x) * 0.78f, k = rc.height / 88f;
+            void Dot(float x, float y, float r, Color32 c)
+            {
+                for (int yy = Mathf.FloorToInt(y - r); yy <= Mathf.CeilToInt(y + r); yy++)
+                    for (int xx = Mathf.FloorToInt(x - r); xx <= Mathf.CeilToInt(x + r); xx++)
+                        if (xx >= 0 && yy >= 0 && xx < tw && yy < th && (xx - x) * (xx - x) + (yy - y) * (yy - y) <= r * r) px[xx + yy * tw] = c;
+            }
+            void Line(Vector2 a, Vector2 e, float r, Color32 c) { int n = Mathf.CeilToInt(Vector2.Distance(a, e)) + 1; for (int i = 0; i <= n; i++) { var p = Vector2.Lerp(a, e, i / (float)n); Dot(p.x, p.y, r, c); } }
+            var path = new[] { new Vector2(gx - 34f * k, gy - 3f * k), new Vector2(gx - 24f * k, gy), new Vector2(L, gy) };
+            var claw = new[] { new Vector2(L, gy), new Vector2(L + 8f * k, gy + 5f * k), new Vector2(L + 13f * k, gy + 14f * k), new Vector2(L + 11f * k, gy + 23f * k), new Vector2(L + 4f * k, gy + 27f * k) };
+            Color32 ink = new Color32(18, 14, 14, 255), red = new Color32(168, 30, 26, 255), hi = new Color32(222, 78, 60, 255), steel = new Color32(132, 136, 142, 255), shine = new Color32(206, 210, 216, 255);
+            for (int i = 1; i < path.Length; i++) Line(path[i - 1], path[i], 5.2f * k, ink);
+            for (int i = 1; i < claw.Length; i++) Line(claw[i - 1], claw[i], 5.2f * k, ink);
+            Line(path[0], path[1], 3f * k, steel); Line(path[1], path[2], 3.4f * k, red); Line(path[1] + new Vector2(0, 1.6f * k), path[2] + new Vector2(0, 1.6f * k), 1.1f * k, hi);
+            for (int i = 1; i < claw.Length; i++) { Line(claw[i - 1], claw[i], 3.2f * k - i * 0.35f * k, steel); Line(claw[i - 1] + new Vector2(-1f, 1f) * k, claw[i] + new Vector2(-1f, 1f) * k, 0.9f * k, shine); }
+            Line(path[0], path[1], 1f * k, shine);
+            var tex = new Texture2D(tw, th, TextureFormat.RGBA32, false) { filterMode = s.texture.filterMode, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px); tex.Apply(false);
+            bar = Sprite.Create(tex, rc, new Vector2(s.pivot.x / rc.width, s.pivot.y / rc.height), s.pixelsPerUnit, 0, SpriteMeshType.FullRect); bar.name = "linggis";
+            return bar;
+        }
 
         // ---------------------------------------------------------------- model set
         // kabin: lantai pelat bordes, dinding baja bersambungan, kusen & rel pintu, pegangan, panel tombol, interkom, papan kapasitas,
@@ -191,7 +224,15 @@ namespace DeadZone
             CarModel.Box(b, P(HW - 0.34f, -D + 0.34f, 0.441f), new Vector3(0.08f, 0.46f, 0.004f), G(200, 190, 150));
             CarModel.Box(b, P(-HW + 0.42f, -D + 0.5f, 0.45f), new Vector3(0.62f, 0.86f, 0.7f), G(70, 112, 150, 0.6f)); CarModel.Box(b, P(-HW + 0.42f, -D + 0.5f, 0.82f), new Vector3(0.58f, 0.8f, 0.12f), G(226, 228, 222));
             foreach (int sy in new[] { -1, 1 }) foreach (int sx in new[] { -1, 1 }) CarModel.Cyl(b, P(-HW + 0.42f + sx * 0.25f, -D + 0.5f + sy * 0.36f, 0.05f), P(-HW + 0.42f + sx * 0.25f + 0.02f, -D + 0.5f + sy * 0.36f, 0.05f), 0.045f, 0.045f, G(34, 34, 36), 8);
-            for (int i = 0; i < 5; i++) CarModel.Box(b, P(-0.3f + i * 0.17f, -0.5f + (i % 2) * 0.3f, 0.006f), new Vector3(0.18f, 0.24f, 0.004f), G(232, 230, 220));
+            // kertas berserakan (miring acak), bekas sepatu kotor
+            var m = b.m; var rr = new System.Random(5);
+            for (int i = 0; i < 4; i++)
+            {
+                b.m = m * Matrix4x4.TRS(P(-0.55f + i * 0.33f + (float)rr.NextDouble() * 0.1f, -0.55f + (float)rr.NextDouble() * 0.4f, 0.004f + i * 0.001f), Quaternion.Euler(0f, 0f, (float)rr.NextDouble() * 360f), Vector3.one);
+                CarModel.Box(b, P(0f, 0f, 0f), new Vector3(0.13f, 0.18f, 0.003f), i == 2 ? G(214, 226, 236) : G(226, 224, 214));
+            }
+            b.m = m;
+            for (int i = 0; i < 6; i++) CarModel.Box(b, P(-0.2f + i * 0.09f, 0.15f + (i % 2) * 0.12f, 0.003f), new Vector3(0.07f, 0.12f, 0.002f), G(34, 32, 30, 0.8f));
         }
         // daun pintu baja kabin (di balik dinding: terlihat lewat bukaan, bergeser masuk ke balik panel samping)
         static void Door(MB b, int s)

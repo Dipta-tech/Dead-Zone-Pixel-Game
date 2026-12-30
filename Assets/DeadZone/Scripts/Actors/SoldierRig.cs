@@ -227,6 +227,7 @@ namespace DeadZone
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
         // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
+        public void GunSprite(Sprite g) { gun.sprite = g; mag.sprite = null; } // cutscene: benda lain di tangan (linggis)
         public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; if (b3 != null) b3.SetGun(hide ? (WeaponId?)null : motion.weapon); } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
         // berdiri di palka tank: hanya tampak dari pinggang ke atas
         public void HideLegs() { noLegs = true; legs.enabled = false; }
