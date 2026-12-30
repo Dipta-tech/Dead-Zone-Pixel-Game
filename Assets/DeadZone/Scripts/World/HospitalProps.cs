@@ -470,14 +470,14 @@ namespace DeadZone
 
         static void Stairs(Rect r)
         {
-            // ruang depan tangga darurat lantai 3: pintu EMERGENCY EXIT di dinding utara (StairExit), di ruangan ini barang yang
+            // ruang depan tangga darurat lantai 3: pintu EMERGENCY EXIT di dinding sisi barat gedung (StairExit), di ruangan ini barang yang
             // diseret ke tangga saat evakuasi: brankar, kursi roda, kardus, tabung oksigen, kursi tunggu
             Place("bin", new Vector2(r.xMin + 0.5f, r.yMax - 0.5f), 0f, new Vector2(0.45f, 0.45f));
             Place("gurney", new Vector2(r.xMax - 0.7f, r.center.y + 0.6f), 0f, new Vector2(0.75f, 2.2f), true, "sheet");
             Place("wheelchair", new Vector2(r.xMax - 1.9f, r.yMin + 1.0f), Rf(-40f, 40f), new Vector2(0.7f, 0.95f));
             Place("boxes", new Vector2(r.xMin + 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
             Place("boxes", new Vector2(r.xMin + 1.6f, r.yMin + 0.6f), Rf(-15f, 15f), new Vector2(0.9f, 0.9f));
-            Place("seats", new Vector2(r.xMin + 0.42f, r.center.y - 0.4f), -90f, new Vector2(2.6f, 0.75f));
+            Place("seats", new Vector2(r.center.x - 1.2f, r.yMax - 0.42f), 180f, new Vector2(2.6f, 0.75f));
             Place("oxy1", new Vector2(r.xMax - 0.4f, r.yMin + 0.5f), 0f, new Vector2(0.4f, 0.4f));
             Place("barricade", new Vector2(r.center.x + 1.5f, r.yMin + 1.6f), Rf(-25f, 25f), new Vector2(2.6f, 1.3f));
         }
@@ -498,7 +498,7 @@ namespace DeadZone
             Place("chair", new Vector2(r.xMin + 9.6f, cy - 0.9f), Rf(0f, 360f), new Vector2(0.55f, 0.55f), false);
             Place("chair", new Vector2(r.xMin + 11.4f, cy - 0.4f), Rf(0f, 360f), new Vector2(0.55f, 0.55f), false);
             Place("linen", new Vector2(r.xMin + 1.0f, r.yMin + 0.6f), 0f, new Vector2(0.8f, 0.6f));
-            Place("water", new Vector2(r.xMin + 0.5f, cy - 0.3f), -90f, new Vector2(0.45f, 0.45f));
+            Place("water", new Vector2(r.xMin + 3.4f, r.yMax - 0.45f), 180f, new Vector2(0.45f, 0.45f));
         }
 
         // lobi lift barang lantai 5: palet kardus, troli linen, brankar, rambu lantai basah, kotak sampah medis

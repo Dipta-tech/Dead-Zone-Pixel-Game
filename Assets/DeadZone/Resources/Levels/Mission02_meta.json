@@ -280,12 +280,12 @@
   },
   {
    "id": "4A7",
-   "name": "LOBI LIFT BARANG",
+   "name": "RUANG GENSET",
    "x": 90,
    "y": 116,
    "w": 20,
    "h": 13,
-   "kind": "lobby"
+   "kind": "store"
   },
   {
    "id": "4KC",
@@ -427,12 +427,12 @@
   },
   {
    "id": "4C7",
-   "name": "RUANG GENSET",
+   "name": "LOBI LIFT BARANG",
    "x": 92,
    "y": 154,
    "w": 18,
    "h": 13,
-   "kind": "store"
+   "kind": "svc"
   },
   {
    "id": "3A1",

@@ -16,8 +16,8 @@ namespace DeadZone
         const float Ambient = 1.05f, Gain = 0.6f; // cahaya sekitar saat menyala (malam biasa 0,16) & penguatan gambar
         Volume volume;
         ColorAdjustments grade;
-        float baseLight = -1f, surge;
-        Color baseColor;
+        float baseLight = -1f, surge, wrote = -1f;
+        Color baseColor, wroteColor;
 
         void Awake()
         {
@@ -56,8 +56,12 @@ namespace DeadZone
             grade.postExposure.Override(Gain + surge * surge * 1.7f);
             var gl = Level.I ? Level.I.globalLight : null;
             if (!gl) return;
-            if (baseLight < 0f) { baseLight = gl.intensity; baseColor = gl.color; }
+            // cahaya dasar diambil ulang setiap kali skrip lain mengubahnya (zona lantai rumah sakit: padam / menyala). Dulu hanya
+            // diambil sekali di awal, sehingga gelap-terangnya lantai bergantung pada tempat misi dimulai (turun tangga ke lantai 3
+            // tidak gelap, tapi setelah Retry di lantai 3 gelap gulita).
+            if (baseLight < 0f || gl.intensity != wrote || gl.color != wroteColor) { baseLight = gl.intensity; baseColor = gl.color; }
             gl.intensity = Mathf.Lerp(baseLight, Ambient, K); gl.color = Color.Lerp(baseColor, Color.white, K * 0.8f);
+            wrote = gl.intensity; wroteColor = gl.color;
         }
 
         void OnDestroy() { On = false; K = 0f; }

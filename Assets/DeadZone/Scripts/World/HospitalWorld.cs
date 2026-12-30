@@ -146,10 +146,11 @@ namespace DeadZone
                 if (m != RoofLift) for (int dx = -2; dx <= 2; dx++) shaft.Add(new Vector2Int(q.x + dx, wy)); // kusen lift 2,44 lebih tinggi dari dinding dalam 1,8
             }
             foreach (var m in new[] { Exit ?? Vector2.zero, F3Stairs })
-            {   // pintu darurat (lantai 4 keluar, lantai 3 tiba): dinding di sekitar kusen setinggi papan EMERGENCY EXIT
+            {   // pintu darurat (lantai 4 keluar, lantai 3 tiba; di dinding sisi barat gedung): dinding di sekitar kusen setinggi papan EMERGENCY EXIT
                 if (m == Vector2.zero) continue;
-                var q = Level.Cell(m); int wy = q.y; while (wy < H - 1 && lv.At(q.x, wy) != '#') wy++;
-                for (int dx = -1; dx <= 1; dx++) shaft.Add(new Vector2Int(q.x + dx, wy));
+                var q = Level.Cell(m);
+                if (StairExit.WestWall(lv, m, out int w)) for (int d = -1; d <= 1; d++) shaft.Add(new Vector2Int(w, q.y + d));
+                else for (int dx = -1; dx <= 1; dx++) shaft.Add(new Vector2Int(q.x + dx, w));
             }
             kindAt = new string[W, H];
             foreach (var r in lv.rooms)
@@ -163,13 +164,13 @@ namespace DeadZone
             keep = new bool[W, H];
             foreach (var g in gaps) Keep(g.vert ? new Rect(g.y - 2.5f, g.x0 - 1.5f, 6f, g.x1 - g.x0 + 4f) : new Rect(g.x0 - 1.5f, g.y - 2.5f, g.x1 - g.x0 + 4f, 6f));
             Keep(new Rect(RoofLift.x - 2.5f, RoofLift.y - 2.5f, 5f, 4f)); Keep(new Rect(FloorLift.x - 4.5f, FloorLift.y - 3f, 9f, 6f));
-            Keep(new Rect(SvcLift.x - 4.5f, SvcLift.y - 4.5f, 9f, 9f)); Keep(new Rect(F4Lift.x - 4.5f, F4Lift.y - 4f, 9f, 7f));
+            Keep(new Rect(SvcLift.x - 4.5f, SvcLift.y - 4.5f, 9f, 9f)); Keep(new Rect(F4Lift.x - 4.5f, F4Lift.y - 4.5f, 9f, 9f)); // lift lantai 4 di dinding timur (satu sumur dengan lift barang lantai 5)
             if (F3Lift != Vector2.zero) Keep(new Rect(F3Lift.x - 4.5f, F3Lift.y - 4f, 9f, 7f));
             if (F1Lift != Vector2.zero) Keep(new Rect(F1Lift.x - 4.5f, F1Lift.y - 4f, 9f, 7f));
             if (MainExit != Vector2.zero) Keep(new Rect(MainExit.x - 6f, MainExit.y - 2.5f, 12f, 7f));
             if (PanelPos != Vector2.zero) Keep(new Rect(PanelPos.x - 2.5f, PanelPos.y - 3f, 5f, 4f));
-            if (Exit.HasValue) Keep(new Rect(Exit.Value.x - 2f, Exit.Value.y - 2f, 4f, 4f));
-            if (F3Stairs != Vector2.zero) Keep(new Rect(F3Stairs.x - 2f, F3Stairs.y - 2.5f, 4f, 4.5f));
+            if (Exit.HasValue) Keep(new Rect(Exit.Value.x - 2.5f, Exit.Value.y - 2f, 5f, 4f));
+            if (F3Stairs != Vector2.zero) Keep(new Rect(F3Stairs.x - 2.5f, F3Stairs.y - 2.2f, 5.5f, 4.4f));
             for (int x = 0; x < W; x++) for (int y = 0; y < H; y++) if ((Level.Center(x, y) - Pad).sqrMagnitude < 8.2f * 8.2f) keep[x, y] = true;
             // celah besar (aula penghubung, lobi, ruang tunggu) juga dijaga supaya jalur tidak tertutup perabot
             for (int x = 1; x < W - 1; x++)
@@ -616,7 +617,7 @@ namespace DeadZone
             CarModel.Text(b, "LIFT BARANG", P(FloorLift.x + 9f, FloorLift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
             CarModel.Text(b, "LIFT", P(FloorLift.x - 7f, FloorLift.y - 11.6f, 0.005f), Vector3.right, Vector3.up, 0.075f, G(52, 104, 170));
             if (MainExit != Vector2.zero) CarModel.Text(b, "PINTU KELUAR", P(MainExit.x, MainExit.y + 5.5f, 0.005f), Vector3.right, Vector3.up, 0.075f, floorText);
-            if (F3Stairs != Vector2.zero) CarModel.Text(b, "GENERATOR", P(F3Stairs.x + 14f, F3Stairs.y - 11.2f, 0.005f), Vector3.right, Vector3.up, 0.075f, G(200, 150, 30));
+            if (F3Stairs != Vector2.zero) CarModel.Text(b, "GENERATOR", P(F3Stairs.x + 18f, F3Stairs.y - 6.2f, 0.005f), Vector3.right, Vector3.up, 0.075f, G(200, 150, 30));
             foreach (var r in lv.rooms)
             {   // lorong panel listrik: garis peringatan kuning-hitam di kedua sisi
                 if (KindOf(r.id) != "elec") continue;
@@ -908,7 +909,7 @@ namespace DeadZone
                 // lantai 4: listrik padam, nyaris gelap total (hanya senter, night vision & lampu darurat merah)
                 if (lv.globalLight)
                 {
-                    lv.globalLight.intensity = z == 0 ? 0.16f : z == 1 ? 0.085f : 0.004f;
+                    lv.globalLight.intensity = z == 0 ? 0.16f : z == 1 ? 0.13f : 0.004f; // lantai menyala 0,13 = terang yang selama ini terlihat (dulu tertimpa night vision)
                     lv.globalLight.color = z == 0 ? new Color(0.52f, 0.6f, 0.86f) : z == 1 ? new Color(0.62f, 0.72f, 0.9f) : new Color(0.45f, 0.5f, 0.7f);
                 }
             }

@@ -23,6 +23,7 @@ namespace DeadZone
         internal static void ResetStatics() { Down = Fell = false; Roof = Floor = Service = Broken = Ground = Lobby = null; Stage = 0; clips = null; }
 
         public Vector2 Front => At(0f, 1.35f); // titik berdiri di depan pintu
+        public Vector2 Out => outD;           // arah keluar dari pintu ke ruangan
         // lift menempel di dinding utara (pintu menghadap selatan) atau timur (menghadap barat): face = tengah pintu di muka dinding,
         // outD = arah keluar dari pintu ke ruangan, along = arah sumbu x lokal kusen
         Vector2 face, outD = Vector2.down, along = Vector2.right;
@@ -224,16 +225,16 @@ namespace DeadZone
             yield return Wait(0.4f);
 
             // ---- pemain di depan lift lantai 4 (pintu sudah terbongkar, kabin tersangkut di atas ambang)
-            var bl = Broken; Vector2 at = bl ? bl.Front + Vector2.up * 0.55f : HospitalWorld.F4Lift;
+            var bl = Broken; Vector2 bo = bl ? bl.Out : Vector2.down, at = bl ? bl.Front - bo * 0.55f : HospitalWorld.F4Lift;
             Destroy(ls.gameObject); HospitalZone.CineRect = Rect.zero; View.WantZoom = 1f;
             foreach (var e in Enemy.Alive.ToArray()) if (e && e.Active && ((Vector2)e.transform.position - at).sqrMagnitude < 25f) e.Kill();
-            p.Teleport(at); p.Face(Vector2.down); CameraRig.I?.Snap(at + Vector2.down * 1.5f);
+            p.Teleport(at); p.Face(bo); CameraRig.I?.Snap(at + bo * 1.5f);
             Fell = true; Stage = 2;
             if (bl) { bl.Emergency(); bl.open = bl.openTo = 1f; bl.Place(); }
             cine.Say("");
             p.CineHide(false); FX.I?.Dust(at);
             ScreenFade.To(0f, 0.7f);
-            Player.CineTo = at + Vector2.down * 1.6f;
+            Player.CineTo = at + bo * 1.6f;
             yield return Wait(1.2f);
             cine.Hide();
             Player.Cine = false; Player.CineTo = null;
@@ -319,11 +320,11 @@ namespace DeadZone
         public static void Checkpoint()
         {
             var p = Player.I; if (!p) return;
-            Vector2 at;
+            Vector2 at, look = Vector2.down;
             if (Stage >= 4 && Lobby) at = Lobby.Front + Vector2.down * 1.8f;
-            else if (Stage >= 3 && HospitalWorld.F3Stairs != Vector2.zero) at = StairExit.Arrival;
-            else { var l = Stage >= 2 ? Broken : Floor; if (!l) return; at = l.Front + Vector2.down * 1.3f; }
-            p.Teleport(at); p.Face(Vector2.down); CameraRig.I?.Snap(at); Down = true; if (Stage >= 2) Fell = true;
+            else if (Stage >= 3 && HospitalWorld.F3Stairs != Vector2.zero) { at = StairExit.Arrival; look = StairExit.ArrivalOut; }
+            else { var l = Stage >= 2 ? Broken : Floor; if (!l) return; look = l.Out; at = l.Front + look * 1.3f; }
+            p.Teleport(at); p.Face(look); CameraRig.I?.Snap(at); Down = true; if (Stage >= 2) Fell = true;
             HUD.I?.Toast(Stage >= 4 ? "KELUAR LEWAT PINTU UTAMA DI SELATAN" : Stage >= 3 ? "MENUJU GENERATOR  -  [F] SENTER   [N] NIGHT VISION" : Stage >= 2 ? "CARI TANGGA DARURAT  -  [F] SENTER   [N] NIGHT VISION" : "CARI LIFT BARANG", UIKit.White);
         }
 
@@ -462,29 +463,39 @@ namespace DeadZone
         }
     }
 
-    // Tangga darurat lantai 4: pintu baja EMERGENCY EXIT berukuran wajar di dinding utara lorong darurat. Pemain mendekat ->
+    // Tangga darurat lantai 4: pintu baja EMERGENCY EXIT berukuran wajar di dinding sisi barat gedung (ujung lorong darurat). Pemain mendekat ->
     // pintu ditarik terbuka, masuk, layar hitam, langkah menuruni tangga -> keluar dari pintu darurat yang sama di lantai 3
     // (kalau lantai 3 tidak ada di peta: chapter 2 selesai)
     public class StairExit : MonoBehaviour
     {
-        Vector2 at, face; bool fired; Transform leaf;
-        static Transform arrLeaf; static Vector2 arrFace;
-        internal static void ResetStatics() { arrLeaf = null; arrFace = Vector2.zero; }
-        public static Vector2 Arrival => (arrFace != Vector2.zero ? arrFace : HospitalWorld.F3Stairs + new Vector2(0f, 0.5f)) + new Vector2(0f, -1.3f); // di depan pintu darurat lantai 3
+        Vector2 at, face, outD = Vector2.down; bool fired; Transform leaf;
+        static Transform arrLeaf; static Vector2 arrFace, arrOut = Vector2.down;
+        internal static void ResetStatics() { arrLeaf = null; arrFace = Vector2.zero; arrOut = Vector2.down; }
+        public static Vector2 Arrival => (arrFace != Vector2.zero ? arrFace : HospitalWorld.F3Stairs + new Vector2(0f, 0.5f)) + arrOut * 1.3f; // di depan pintu darurat lantai 3
+        public static Vector2 ArrivalOut => arrOut;
         public static StairExit Create(Transform parent, Vector2 pos)
         {
             var go = new GameObject("StairExit"); go.transform.SetParent(parent, false); go.transform.position = pos;
-            var s = go.AddComponent<StairExit>(); s.at = pos; s.leaf = Door(parent, pos, out s.face); return s;
+            var s = go.AddComponent<StairExit>(); s.at = pos; s.leaf = Door(parent, pos, out s.face, out s.outD); return s;
         }
         // pintu tiba lantai 3 (hanya tampilan; terbuka sebentar saat pemain keluar dari tangga)
-        public static void ArrivalDoor(Transform parent, Vector2 marker) { arrLeaf = Door(parent, marker, out arrFace); }
+        public static void ArrivalDoor(Transform parent, Vector2 marker) { arrLeaf = Door(parent, marker, out arrFace, out arrOut); }
+        // pintu di dinding sisi barat gedung bila dinding barat lebih dekat ke penanda daripada dinding utara
+        public static bool WestWall(Level lv, Vector2 marker, out int wall)
+        {
+            var c = Level.Cell(marker);
+            int wy = c.y; while (wy < lv.H - 1 && lv.At(c.x, wy) != '#') wy++;
+            int wx = c.x; while (wx > 0 && lv.At(wx, c.y) != '#') wx--;
+            bool west = c.x - wx < wy - c.y; wall = west ? wx : wy; return west;
+        }
 
         const float DW = 0.56f, DH = 2.02f; // setengah lebar & tinggi daun pintu
-        static Transform Door(Transform parent, Vector2 marker, out Vector2 face)
+        static Transform Door(Transform parent, Vector2 marker, out Vector2 face, out Vector2 outD)
         {
-            var lv = Level.I; var c = Level.Cell(marker); int wy = c.y; while (wy < lv.H - 1 && lv.At(c.x, wy) != '#') wy++;
-            face = new Vector2(c.x + 0.5f, wy);
-            var go = new GameObject("EmergencyDoor"); go.transform.SetParent(parent, false); go.transform.position = face;
+            var lv = Level.I; var c = Level.Cell(marker); float rot = 0f;
+            if (WestWall(lv, marker, out int w)) { face = new Vector2(w + 1f, c.y + 0.5f); outD = Vector2.right; rot = 90f; } // dinding barat: muka timurnya
+            else { face = new Vector2(c.x + 0.5f, w); outD = Vector2.down; }
+            var go = new GameObject("EmergencyDoor"); go.transform.SetParent(parent, false); go.transform.position = face; go.transform.rotation = Quaternion.Euler(0f, 0f, rot);
             CarModel.Part(go.transform, "frame", HospitalWorld.Get("EmergencyFrame", DoorFrame), CarModel.Mat, Order.Wall + 1);
             var lf = new GameObject("leaf").transform; lf.SetParent(go.transform, false); lf.localPosition = new Vector3(-DW, 0f, 0f);
             CarModel.Part(lf, "m", HospitalWorld.Get("EmergencyLeaf", DoorLeaf), CarModel.Mat, Order.Wall + 1);
@@ -554,7 +565,7 @@ namespace DeadZone
             yield return new WaitForSeconds(0.35f);
             AudioManager.I?.Play("sfx_door_open", 0.7f); StartCoroutine(Swing(leaf, -100f, 0.45f)); // pintu darurat ditarik terbuka
             yield return new WaitForSeconds(0.35f);
-            Player.CineTo = face + Vector2.down * 0.15f;
+            Player.CineTo = face + outD * 0.15f;
             ScreenFade.To(1f, 0.5f);
             yield return new WaitForSeconds(0.55f);
             if (leaf) leaf.localRotation = Quaternion.identity;
@@ -565,13 +576,13 @@ namespace DeadZone
             var to = Arrival;
             foreach (var e in Enemy.Alive.ToArray()) if (e && e.Active && ((Vector2)e.transform.position - to).sqrMagnitude < 36f) e.Kill();
             if (arrLeaf) arrLeaf.localRotation = Quaternion.Euler(0f, 0f, -100f);
-            p.Teleport(to); p.Face(Vector2.down); CameraRig.I?.Snap(to);
+            p.Teleport(to); p.Face(arrOut); CameraRig.I?.Snap(to);
             HospitalLift.Stage = 3;
             yield return new WaitForSeconds(0.3f);
             if (arrLeaf) StartCoroutine(Swing(arrLeaf, 0f, 1.4f));                 // pintu lantai 3 menutup sendiri di belakang pemain
             p.CineHide(false);
             ScreenFade.To(0f, 0.9f);
-            Player.CineTo = to + Vector2.down * 1.2f;
+            Player.CineTo = to + arrOut * 1.2f;
             yield return new WaitForSeconds(1.0f);
             Player.Cine = false; Player.CineTo = null;
             HUD.I?.Banner("LANTAI 3", UIKit.Amber);

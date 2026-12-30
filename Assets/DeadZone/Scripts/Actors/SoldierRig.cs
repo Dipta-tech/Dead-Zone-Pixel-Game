@@ -146,7 +146,7 @@ namespace DeadZone
         SpriteRenderer lampLens, lampFlare, lampBeam;
         Sprite[] legFr, runFr, lowFr;
         bool running; float turn = 1f;
-        public bool SoftTurn;       // berbalik kiri-kanan lewat putaran singkat (NPC)
+        public bool SoftTurn;       // berbalik kiri-kanan lewat putaran badan singkat (NPC, tokoh cutscene): lewat tampak belakang, tidak dipipihkan
         SpriteRenderer itemN, itemF; // barang di tangan (makanan, karung)
         bool visible = true, dead, noGun, noLegs;
         public bool shut;           // mata terpejam (tak sadar)
@@ -356,7 +356,7 @@ namespace DeadZone
             blinkT -= dt; if (blinkT < -0.13f) blinkT = Random.Range(1.8f, 5f);
             talkT = talking ? talkT + dt : 0f;
             running = runFr != null && speed > (running ? 2.2f : 2.7f);
-            turn = SoftTurn ? Mathf.MoveTowards(turn, Left ? -1f : 1f, dt * 13f) : Left ? -1f : 1f;
+            turn = SoftTurn ? Mathf.MoveTowards(turn, Left ? -1f : 1f, dt * 10f) : Left ? -1f : 1f;
             Apply();
             Drive3D(dt, aimGround, vel);
             if (flashT > 0f) { flashT -= dt; if (flashT <= 0f) foreach (var r in all) r.sharedMaterial = BaseMat; }
@@ -365,7 +365,10 @@ namespace DeadZone
         void Apply()
         {
             var p = motion.pose;
-            flip.localScale = new Vector3(Mathf.Sign(turn) * Mathf.Max(0.25f, Mathf.Abs(turn)), 1f, 1f);
+            // berbalik: dulu gambar dipipihkan sampai 25% lebarnya (terlihat gepeng seperti kartu). Sekarang lebar badan tetap
+            // (menyempit sedikit saja) dan di tengah putaran tampil punggung, jadi terbaca sebagai badan yang memutar.
+            float at = Mathf.Abs(turn); bool spin = at < 0.62f;
+            flip.localScale = new Vector3(Mathf.Sign(turn) * Mathf.Lerp(0.9f, 1f, at), 1f, 1f);
             var fr = running && runFr.Length > 0 ? runFr : legFr; int li = motion.legFrame;
             if (p.low > 0f && lowFr != null && lowFr.Length > 9) { fr = lowFr; li = Mathf.Clamp(Mathf.RoundToInt(p.low * 5f) - 1, 0, 4) + (p.sitting ? 0 : 5); }
             if (fr.Length > 0) legs.sprite = fr[Mathf.Clamp(li, 0, fr.Length - 1)];
@@ -376,8 +379,8 @@ namespace DeadZone
             Put(nearU, p.nearU); Put(nearF, p.nearF); Put(nearH, p.nearH);
             Put(gun, p.gun); Put(mag, p.mag);
             gun.transform.localScale = new Vector3(p.gun.s * p.fs, p.gun.s, 1f); mag.transform.localScale = new Vector3(p.mag.s * p.fs, p.mag.s, 1f);
-            bool back = p.rear && torsoB && headB;
-            torso.sprite = Left && torsoFM ? (back ? torsoBM : torsoFM) : back ? torsoB : torsoF;
+            bool back = (p.rear || spin) && torsoB && headB, mir = turn < 0f; // mir: gambar sedang dicerminkan (tulisan rompi versi hadap kiri)
+            torso.sprite = mir && torsoFM ? (back ? torsoBM : torsoFM) : back ? torsoB : torsoF;
             // wajah: berkedip sesekali, bibir bergerak tak beraturan seperti orang bicara
             bool mouth = talkT > 0f && Mathf.Sin(talkT * 17f) + Mathf.Sin(talkT * 11.3f + 1f) > 0.1f;
             head.sprite = back ? headB : (shut || blinkT < 0f) && headK ? headK : mouth && headT ? headT : headF;
