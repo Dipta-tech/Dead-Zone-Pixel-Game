@@ -35,6 +35,8 @@ namespace DeadZone
         float fogT, scanT;
         Level texFor;
         bool open;
+        // level bertingkat (rumah sakit): peta hanya menampilkan lantai pemain, lantai lain tertutup gelap
+        Rect area; bool[] shown; Color32[] fogShow; bool floors;
         readonly List<Label> labels = new List<Label>();
         readonly HashSet<Room> visited = new HashSet<Room>();
         readonly List<Vector2> route = new List<Vector2>(), line = new List<Vector2>(); readonly List<(Vector2 at, string icon)> marks = new List<(Vector2, string)>();
@@ -232,36 +234,53 @@ namespace DeadZone
                 fogPx[i] = new Color32(7, 10, 15, FogA);
                 if (!MapArt.Wall(lv.At(i % lv.W, i / lv.W)) && lv.At(i % lv.W, i / lv.W) != '~' && lv.At(i % lv.W, i / lv.W) != '=') { floor[i] = true; floorCount++; }
             }
-            fogTex.SetPixels32(fogPx); fogTex.Apply(false);
+            shown = new bool[fogPx.Length]; fogShow = new Color32[fogPx.Length]; visited.Clear();
             mini.img.texture = full.img.texture = tex;
             mini.fog.texture = full.fog.texture = fogTex;
-
-            // muat seluruh peta ke bidangnya dengan rasio aspek tetap
-            float s = Mathf.Min(MapW / lv.W, MapH / lv.H);
-            var sz = new Vector2(lv.W * s, lv.H * s);
-            full.root.anchoredPosition = new Vector2(MapX + (MapW - sz.x) * 0.5f, -(MapY + (MapH - sz.y) * 0.5f));
-            full.root.sizeDelta = sz; full.size = sz;
-
-            scaleBar.sizeDelta = new Vector2(20f * s, 0.8f); scaleBar.anchoredPosition = new Vector2(MapX + MapW - 20f * s, -172.5f); scaleText.rectTransform.anchoredPosition = new Vector2(MapX + MapW - 20f * s - 13f, -170.5f);
             marks.Clear(); CampModel.Landmarks(lv, marks);
-            BuildLabels(lv, s);
             BuildGates(lv, mini, 0.7f);
             BuildGates(lv, full, 0.75f);
+            area = new Rect(-1f, -1f, 0f, 0f); Layout(lv, Player.I ? (Vector2)Player.I.transform.position : Vector2.zero);
+        }
+
+        // ganti lantai: tutup sel lantai lain di kabut, muat lantai ini ke bidang peta penuh, susun ulang nama ruangan
+        void Layout(Level lv, Vector2 pp)
+        {
+            if (HospitalZone.CineRect.width > 0f && area.width > 0f) return;   // cutscene: tetap lantai terakhir
+            var a = HospitalWorld.MapArea(pp); floors = a.width > 0f;
+            if (!floors) a = new Rect(0f, 0f, lv.W, lv.H);
+            if (a == area) return;
+            area = a;
+            for (int i = 0; i < shown.Length; i++) shown[i] = !floors || HospitalWorld.OnFloor(area, new Vector2(i % lv.W + 0.5f, i / lv.W + 0.5f));
+            UploadFog();
+            // muat area ke bidangnya dengan rasio aspek tetap
+            float s = Mathf.Min(MapW / area.width, MapH / area.height);
+            var sz = new Vector2(area.width * s, area.height * s);
+            full.root.anchoredPosition = new Vector2(MapX + (MapW - sz.x) * 0.5f, -(MapY + (MapH - sz.y) * 0.5f));
+            full.root.sizeDelta = sz; full.size = sz;
+            scaleBar.sizeDelta = new Vector2(20f * s, 0.8f); scaleBar.anchoredPosition = new Vector2(MapX + MapW - 20f * s, -172.5f); scaleText.rectTransform.anchoredPosition = new Vector2(MapX + MapW - 20f * s - 13f, -170.5f);
+            BuildLabels(lv, s);
+        }
+        void UploadFog()
+        {
+            var hide = new Color32(7, 10, 15, 255);
+            for (int i = 0; i < fogPx.Length; i++) fogShow[i] = shown[i] ? fogPx[i] : hide;
+            fogTex.SetPixels32(fogShow); fogTex.Apply(false);
         }
 
         void BuildLabels(Level lv, float s)
         {
-            visited.Clear();
             foreach (var l in labels) { Destroy(l.title.gameObject); Destroy(l.sub.gameObject); }
             labels.Clear();
             const float K = 0.55f, K2 = 0.42f;
             foreach (var r in lv.rooms)
             {
+                if (floors && !HospitalWorld.OnFloor(area, r.interior.center)) continue;
                 // "CORRIDOR A - GUDANG SENJATA" -> judul + keterangan kecil
                 int cut = r.name.IndexOf(" - ", System.StringComparison.Ordinal);
                 var l = new Label { room = r, name = cut > 0 ? r.name.Substring(0, cut) : r.name, detail = cut > 0 ? r.name.Substring(cut + 3) : "" };
                 float w = r.interior.width * s;
-                var at = new Vector2(r.interior.center.x * s, r.interior.yMax * s - 4f);
+                var at = new Vector2((r.interior.center.x - area.x) * s, (r.interior.yMax - area.y) * s - 4f);
                 l.title = Small(full.labels, l.name, 0, 0, w, 14, UIKit.Grey, K, TextAnchor.UpperCenter, true);
                 float drop = (l.title.PreferredHeight(w / K) + 2f) * K + 0.6f;
                 l.title.Text = "?";
@@ -273,6 +292,7 @@ namespace DeadZone
                 }
                 l.title.rectTransform.anchoredPosition = at;
                 l.sub.rectTransform.anchoredPosition = at - new Vector2(0, drop);
+                if (visited.Contains(r)) { l.title.Text = l.name; l.title.color = UIKit.White; l.sub.Text = l.detail; }
                 labels.Add(l);
             }
         }
@@ -309,7 +329,7 @@ namespace DeadZone
                     int i = x + y * lv.W;
                     if (fogPx[i].a > a) { fogPx[i].a = a; dirty = true; }
                 }
-            if (dirty) { fogTex.SetPixels32(fogPx); fogTex.Apply(false); }
+            if (dirty) UploadFog();
             var room = lv.RoomAt(p);
             if (room == null || !visited.Add(room)) return;
             foreach (var l in labels) if (l.room == room) { l.title.Text = l.name; l.title.color = UIKit.White; l.sub.Text = l.detail; }
@@ -318,7 +338,7 @@ namespace DeadZone
         bool Seen(Vector2 p)
         {
             var c = Level.Cell(p); var lv = Level.I;
-            return c.x >= 0 && c.y >= 0 && c.x < lv.W && c.y < lv.H && fogPx[c.x + c.y * lv.W].a < FogA / 2;
+            return c.x >= 0 && c.y >= 0 && c.x < lv.W && c.y < lv.H && fogPx[c.x + c.y * lv.W].a < FogA / 2 && shown[c.x + c.y * lv.W];
         }
 
         // ------------------------------------------------------------ tiap frame
@@ -340,6 +360,7 @@ namespace DeadZone
             if (!tex) return;
             var lv = Level.I; var ms = Mission.I;
             var pp = (Vector2)Player.I.transform.position;
+            Layout(lv, pp);
 
             fogT -= Time.unscaledDeltaTime;
             if (fogT <= 0f)
@@ -362,14 +383,16 @@ namespace DeadZone
             if (open)
             {
                 distText.Text = far.Length > 0 ? "JARAK " + far : "";
-                Draw(full, new Rect(0, 0, lv.W, lv.H), goal);
+                Draw(full, area, goal);
             }
             else Draw(mini, new Rect(pp.x - MiniCells * 0.5f, pp.y - MiniCells * 0.5f, MiniCells, MiniCells), goal);
         }
 
         void Panel(Mission ms)
         {
-            var here = Level.I.RoomAt(Player.I.transform.position); areaText.Text = here != null ? "LOKASI: " + here.name : "";
+            Vector2 pp = Player.I.transform.position; var here = Level.I.RoomAt(pp);
+            string fl = floors ? HospitalWorld.FloorName(pp) + "  -  " : "";
+            areaText.Text = here != null ? fl + "LOKASI: " + here.name : fl.TrimEnd(' ', '-');
             if (!ms) return;
             objText.Text = ms.ObjectiveText;
             killText.Text = ms.kills.ToString();
@@ -410,13 +433,14 @@ namespace DeadZone
         }
 
         // gerbang: merah/biru berdenyut selama terkunci, pucat bila boleh lewat
-        static void DrawGates(View v, Rect world, bool big, float now)
+        void DrawGates(View v, Rect world, bool big, float now)
         {
             var doors = Level.I.doors;
             float unit = v.size.x / world.width, thick = big ? 1.6f : 2f;
             for (int i = 0; i < v.gateBars.Count && i < doors.Count; i++)
             {
                 var d = doors[i]; var im = v.gateBars[i];
+                if (floors && !area.Contains(d.Center)) { Hide(im); continue; }
                 if (!Place(v, im, world, d.Center)) continue;
                 bool shut = d.kind != DoorKind.Auto && !d.unlockedByKey;
                 im.rectTransform.sizeDelta = d.vertical ? new Vector2(thick, d.Bounds.height * unit) : new Vector2(d.Bounds.width * unit, thick);
@@ -503,7 +527,7 @@ namespace DeadZone
             int n = 0;
             foreach (var e in Enemy.Alive)
             {
-                if (!e || !e.Active) continue;
+                if (!e || !e.Active || (floors && !area.Contains(e.At))) continue;
                 var q = Spot(v, world, e.At); if (q.x < -2f || q.y < -2f || q.x > v.size.x + 2f || q.y > v.size.y + 2f) continue;
                 bool tank = e.def.id == "tank";
                 v.swarm.Add(q, v.dot * (tank ? 1.6f : 1f), tank ? new Color(1f, 0.5f, 0.15f) : Foe);
@@ -515,7 +539,7 @@ namespace DeadZone
             n = 0;
             foreach (var s in Survivor.All)
             {
-                if (!s || (!s.following && !Seen(s.transform.position))) continue;
+                if (!s || (!s.following && !Seen(s.transform.position)) || (floors && !area.Contains(s.transform.position))) continue;
                 var im = Pooled(v.survivors, n, v.foes, v.dot * 1.4f, MapArt.Icon("dot"));
                 if (!Place(v, im, world, s.transform.position, -2f)) continue;
                 im.color = s.following ? Friend : Lost; n++;

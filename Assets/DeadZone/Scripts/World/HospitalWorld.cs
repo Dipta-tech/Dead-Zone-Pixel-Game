@@ -40,12 +40,12 @@ namespace DeadZone
         static bool[,] keep;
         static string[,] kindAt;
         static System.Random rnd;
-        internal static void ResetStatics() { lv = null; Exit = null; SvcLift = F4Lift = F3Stairs = F3Lift = GenPos = FusePos = PanelPos = F1Lift = MainExit = Vector2.zero; Mains3 = null; pits.Clear(); cache.Clear(); items.Clear(); gaps.Clear(); skipFace.Clear(); shaft.Clear(); keep = null; kindAt = null; Indoor(false); }
+        internal static void ResetStatics() { codes.Clear(); lv = null; Exit = null; SvcLift = F4Lift = F3Stairs = F3Lift = GenPos = FusePos = PanelPos = F1Lift = MainExit = Vector2.zero; Mains3 = null; pits.Clear(); cache.Clear(); items.Clear(); gaps.Clear(); skipFace.Clear(); shaft.Clear(); keep = null; kindAt = null; Indoor(false); }
 
         internal class Item { public string kind, text; public Vector2 pos, size; public float rot; public int seed; public bool solid = true; }
         // celah di dinding mendatar (x0..x1 pada baris y; roomSide = +1 ruangan di utara) atau tegak (vert: baris x0..x1 pada kolom y;
         // diputar 90 derajat sehingga +y lokal = barat, roomSide = +1 ruangan di barat)
-        class Gap { public int x0, x1, y; public bool door, vert; public int roomSide; public string sign; }
+        class Gap { public int x0, x1, y; public bool door, vert; public int roomSide; public string sign; public Room room; }
 
         public static bool InRoof(Vector2 p) => RoofRect.width > 0f && RoofRect.Contains(p);
         public static bool InF4(Vector2 p) => Floor4Rect.width > 0f && Floor4Rect.Contains(p);
@@ -56,6 +56,10 @@ namespace DeadZone
         public static bool InF1(Vector2 p) => Floor1Rect.width > 0f && Floor1Rect.Contains(p);
         static bool F1Room(string id) => id.StartsWith("1");
         public static Rect ZoneRect(Vector2 p) => InRoof(p) ? RoofRect : InF4(p) ? Floor4Rect : InF3(p) ? Floor3Rect : InF1(p) ? Floor1Rect : FloorRect;
+        // peta (MapUI): hanya lantai tempat pemain berada; Rect.zero = bukan level rumah sakit (peta utuh)
+        public static Rect MapArea(Vector2 p) => lv != null && lv == Level.I && FloorRect.width > 0f ? ZoneRect(p) : Rect.zero;
+        public static bool OnFloor(Rect area, Vector2 p) => area.Contains(p) && ZoneRect(p) == area;
+        public static string FloorName(Vector2 p) => InRoof(p) ? "ATAP" : InF4(p) ? "LANTAI 4" : InF3(p) ? "LANTAI 3" : InF1(p) ? "LANTAI 1 - LOBI" : "LANTAI 5";
 
         // ------------------------------------------------------------ alat
         internal static Color G(int r, int g, int b, float matte = 1f) => new Color(r / 255f, g / 255f, b / 255f, matte);
@@ -99,6 +103,7 @@ namespace DeadZone
         // ------------------------------------------------------------ rencana: titik penting, celah pintu, perabot
         public static void Plan(Level level)
         {
+            codes.Clear();
             ResetStatics(); lv = level; rnd = new System.Random(5021);
             int W = lv.W, H = lv.H;
             RoofRect = Rect.zero; FloorRect = Rect.zero; Floor4Rect = Rect.zero; Floor3Rect = Rect.zero; Floor1Rect = Rect.zero;
@@ -196,7 +201,7 @@ namespace DeadZone
                         string up = KindAt(x, y + 1);
                         g.roomSide = up == "hall" || up == "hallv" || up == "vhall" || up == "elec" ? -1 : 1;
                         var room = lv.RoomAt(new Vector2(x + 0.5f, y + 0.5f + g.roomSide * 2f));
-                        g.sign = room != null ? Short(room.name) : null;
+                        g.sign = room != null ? Short(room.name) : null; g.room = room;
                         gaps.Add(g);
                     }
                     x = x1;
@@ -475,6 +480,17 @@ namespace DeadZone
                         Put(root, "DoorLeaf", Get("DoorLeaf" + leaf.ToString("0.00") + (i % 3), b => DoorLeaf(b, leaf, i % 3)), At(hinge - cx, sd * 0.5f), a + br, true);
                     }
                 }
+                if (g.door && !g.vert && g.room != null && !g.sign.StartsWith("TANGGA") && !g.sign.StartsWith("LIFT") && KindOf(g.room.id) != "hall")
+                {   // papan nama ruangan & lampu panggil perawat di sisi koridor, hand rub di dinding seberang engsel
+                    if (g.roomSide > 0)
+                    {
+                        string code = RoomCode(g.room), nm = PlateName(g.room.name);
+                        Put(root, "RoomPlate", Get("RoomPlate" + code + nm, b => RoomPlate(b, code, nm)), new Vector2(g.x1 + 1.46f, g.y), 0f, false);
+                        if (KindOf(g.room.id) == "ward" || KindOf(g.room.id) == "icu" || KindOf(g.room.id) == "iso") Put(root, "CallLamp", Get("CallLamp" + (i % 4 == 1 ? 1 : 0), b => CallLamp(b, i % 4 == 1)), new Vector2(cx, g.y), 0f, false);
+                        Put(root, "HandRub", Get("HandRub", HandRub), new Vector2(g.x0 - 0.42f, g.y), 0f, false);
+                    }
+                    else Put(root, "HandRub", Get("HandRub", HandRub), new Vector2(g.x1 + 1.42f, g.y), 0f, false);
+                }
                 if (g.sign != null && !g.vert) Put(root, "Sign " + g.sign, Get("HangSign" + g.sign, b => HangSign(b, g.sign, g.sign.StartsWith("TANGGA") || g.sign.StartsWith("LIFT"))), new Vector2(cx, g.y + 0.5f - g.roomSide * 0.95f), 0f, false);
             }
             // papan arah di koridor: lift & lift barang (lantai 5) / lift & tangga darurat (lantai 4)
@@ -488,6 +504,49 @@ namespace DeadZone
                     Put(root, "WaySign", Get("WaySign" + (east ? 1 : 0) + to, b => WaySign(b, east, to)), new Vector2(x, r.interior.center.y + 0.6f), 0f, false);
                 }
             }
+        }
+
+        // nomor ruangan: angka dari namanya (RUANG RAWAT 501 -> 501) atau lantai + urutan (5.07)
+        static readonly Dictionary<Room, string> codes = new Dictionary<Room, string>();
+        static string RoomCode(Room r)
+        {
+            if (codes.TryGetValue(r, out var c)) return c;
+            string digits = ""; foreach (char ch in r.name) if (char.IsDigit(ch)) digits += ch;
+            char fl = char.IsDigit(r.id[0]) ? r.id[0] : '5'; int n = 1; foreach (var k in codes.Keys) if ((char.IsDigit(k.id[0]) ? k.id[0] : '5') == fl) n++;
+            c = digits.Length >= 3 ? digits : fl + "." + n.ToString("00"); codes[r] = c; return c;
+        }
+        static string PlateName(string n)
+        {
+            n = n.Replace("RUANG RAWAT", "RAWAT INAP").Replace("RUANG ", "").Trim();
+            var s = new System.Text.StringBuilder(); foreach (char ch in n) if (!char.IsDigit(ch)) s.Append(ch); return s.ToString().Trim();
+        }
+        // papan nama di dinding (menghadap -y): pelat biru tua, pita atas putih, nomor besar, nama kecil, lampu status
+        static void RoomPlate(MB b, string code, string name)
+        {
+            var navy = G(28, 56, 96, 0.3f); var white = G(240, 240, 236);
+            CarModel.Box(b, P(0f, -0.008f, 1.55f), new Vector3(0.46f, 0.016f, 0.3f), navy);
+            CarModel.Box(b, P(0f, -0.017f, 1.685f), new Vector3(0.46f, 0.004f, 0.03f), G(70, 170, 150));
+            CarModel.Text(b, code, P(-0.03f, -0.02f, 1.6f), Vector3.right, Vector3.back, 0.022f, white);
+            float px = Mathf.Min(0.0085f, 0.42f / Mathf.Max(1f, SignFont.Width(name)));
+            CarModel.Text(b, name, P(0f, -0.02f, 1.47f), Vector3.right, Vector3.back, px, G(200, 214, 230));
+            CarModel.Box(b, P(0.19f, -0.02f, 1.6f), new Vector3(0.03f, 0.006f, 0.03f), G(60, 220, 110, 1f), LampMat);
+            CarModel.Box(b, P(0f, -0.004f, 1.55f), new Vector3(0.48f, 0.008f, 0.32f), G(160, 164, 170, 0.3f));       // bingkai
+        }
+        // lampu panggil perawat di atas pintu kamar rawat (sebagian masih menyala merah)
+        static void CallLamp(MB b, bool on)
+        {
+            CarModel.Box(b, P(0f, -0.03f, 2.18f), new Vector3(0.16f, 0.06f, 0.07f), G(226, 226, 220));
+            CarModel.Box(b, P(0f, -0.062f, 2.18f), new Vector3(0.12f, 0.006f, 0.05f), on ? G(255, 50, 40, 1f) : G(120, 40, 36), on ? LampMat : 0f);
+        }
+        // dispenser hand rub di dinding: badan putih, jendela isi biru, tuas tekan abu-abu, nampan tetes, stiker
+        static void HandRub(MB b)
+        {
+            CarModel.Box(b, P(0f, -0.05f, 1.22f), new Vector3(0.12f, 0.1f, 0.24f), G(236, 236, 232));
+            CarModel.Box(b, P(0f, -0.101f, 1.26f), new Vector3(0.07f, 0.004f, 0.08f), G(90, 160, 220, 0.6f), LampMat);
+            CarModel.Box(b, P(0f, -0.09f, 1.15f), new Vector3(0.09f, 0.03f, 0.05f), G(130, 134, 140));
+            CarModel.Box(b, P(0f, -0.05f, 1.06f), new Vector3(0.1f, 0.08f, 0.015f), G(200, 200, 196));
+            CarModel.Box(b, P(0f, -0.004f, 1.43f), new Vector3(0.16f, 0.008f, 0.1f), G(46, 120, 200));
+            CarModel.Text(b, "HAND RUB", P(0f, -0.01f, 1.43f), Vector3.right, Vector3.back, 0.0042f, G(240, 240, 236));
         }
 
         static void DoorFrame(MB b, float w)
