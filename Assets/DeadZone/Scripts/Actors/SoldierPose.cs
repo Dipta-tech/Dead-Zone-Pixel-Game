@@ -78,6 +78,7 @@ namespace DeadZone
         public float swap;           // 1 -> 0 saat baru ganti senjata
         public float toss = -1f;     // 0..1 lempar granat
         public float wave;           // 0..1 melambai minta tolong
+        public int shells = 4;       // jumlah selongsong yang dimasukkan saat reload shotgun (1..6)
         public float hurt;           // 1 -> 0
         public float dt;             // selang waktu frame, untuk menghaluskan tangan
         public float low;            // 0..1 turun (duduk / jongkok), sudah dibulatkan ke frame kaki
@@ -206,7 +207,7 @@ namespace DeadZone
                 else
                 {
                     float w = Sm(0.02f, 0.12f, reload) * (1 - Sm(0.84f, 0.95f, reload));
-                    float q = 0.5f - 0.5f * Cos(Cl((reload - 0.06f) / 0.78f, 0, 1) * 4f * 2f * (float)Math.PI); // 4 selongsong
+                    float q = 0.5f - 0.5f * Cos(Cl((reload - 0.06f) / 0.78f, 0, 1) * Math.Max(1, Math.Min(6, shells)) * 2f * (float)Math.PI); // satu ayunan tangan per selongsong
                     hxL = L(hxL, L(mx, pxh, q), w); hyL = L(hyL, L(my - 0.03f, pyh, q), w); hA = L(a, a + 25f, w);
                 }
             }

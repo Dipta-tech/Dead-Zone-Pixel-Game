@@ -380,7 +380,13 @@ namespace DeadZone
             reloadDur = w.reload / Run.ReloadDiv;
             reloadT = reloadDur;
             autoReloadT = -1;
-            AudioManager.I.Play("sfx_reload_" + w.key, 1f, 0.015f, null, w.reload / reloadDur);
+            string snd = "sfx_reload_" + w.key;
+            if (cur == WeaponId.Shotgun)
+            {   // suara & gerak tangan mengikuti jumlah selongsong yang benar-benar masuk (1 peluru = 1 kali dorong)
+                int n = Mathf.Clamp(reserve[i] < 0 ? w.mag - mag[i] : Mathf.Min(w.mag - mag[i], reserve[i]), 1, 6);
+                rig.motion.shells = n; snd += n;
+            }
+            AudioManager.I.Play(snd, 1f, 0.015f, null, w.reload / reloadDur);
         }
 
         void FinishReload()

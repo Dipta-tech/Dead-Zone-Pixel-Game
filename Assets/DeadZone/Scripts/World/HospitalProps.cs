@@ -93,7 +93,7 @@ namespace DeadZone
                     case "radio": Radiology(it); break;
                     case "wait": Waiting(it); break;
                     case "pharm": Pharmacy(it); break;
-                    case "store": Storage(it); break;
+                    case "store": if (room.name.Contains("ARSIP")) Archive(it); else Storage(it); break;
                     case "lab": Lab(it); break;
                     case "staff": Staff(it); break;
                     case "morgue": Morgue(it); break;
@@ -109,7 +109,7 @@ namespace DeadZone
                     case "hallv": HallV(it); break;
                     case "roof": Roof(it); break;
                 }
-                if (k != "roof" && k != "hall" && k != "vhall" && k != "hallv" && k != "elec") { Dress(it, k); Decor(it, k); }
+                if (k != "roof" && k != "hall" && k != "vhall" && k != "hallv" && k != "elec") { Dress(it, k); Dress(it, k); Center(it, k); Decor(it, k); }
                 if (k != "roof" && k != "stairs") Litter(it, k);
             }
         }
@@ -122,15 +122,15 @@ namespace DeadZone
         {
             switch (k)
             {
-                case "ward": case "iso": return new[] { Fi("cab", 0.55f, 0.5f), Fi("iv", 0.4f, 0.4f, false), Fi("chair", 0.55f, 0.55f, false), Fi("bin", 0.45f, 0.45f), Fi("oxy1", 0.4f, 0.4f), Fi("linen", 0.9f, 0.6f), Fi("wheelchair", 0.7f, 0.95f), Fi("wardrobe", 0.92f, 0.58f), Fi("wardrobe", 0.92f, 0.58f), Fi("pilltrolley", 0.75f, 0.55f), Fi("sanit", 0.36f, 0.3f, false), Fi("biobin", 0.6f, 0.6f), Fi("overbed", 0.95f, 0.5f) };
-                case "icu": return new[] { Fi("cab", 0.55f, 0.5f), Fi("iv", 0.4f, 0.4f, false), Fi("oxy1", 0.4f, 0.4f), Fi("crash", 0.75f, 0.6f), Fi("vent", 0.6f, 0.6f), Fi("pilltrolley", 0.75f, 0.55f), Fi("sanit", 0.36f, 0.3f, false), Fi("biobin", 0.6f, 0.6f), Fi("linen", 0.9f, 0.6f), Fi("trolley", 0.9f, 0.5f) };
-                case "or": return new[] { Fi("trolley", 0.9f, 0.5f), Fi("crash", 0.75f, 0.6f), Fi("oxy1", 0.4f, 0.4f), Fi("bin", 0.45f, 0.45f), Fi("biobin", 0.6f, 0.6f), Fi("iv", 0.4f, 0.4f, false), Fi("glasscab", 2.2f, 0.5f), Fi("linen", 0.9f, 0.6f) };
-                case "radio": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("filecab", 0.5f, 0.64f), Fi("chair", 0.55f, 0.55f, false), Fi("bin", 0.45f, 0.45f), Fi("wheelchair", 0.7f, 0.95f), Fi("linen", 0.9f, 0.6f), Fi("boxes", 0.9f, 0.9f) };
+                case "ward": case "iso": return new[] { Fi("cab", 0.55f, 0.5f), Fi("iv", 0.4f, 0.4f, false), Fi("chair", 0.55f, 0.55f, false), Fi("bin", 0.45f, 0.45f), Fi("oxy1", 0.4f, 0.4f), Fi("linen", 0.9f, 0.6f), Fi("wheelchair", 0.7f, 0.95f), Fi("wardrobe", 0.92f, 0.58f), Fi("wardrobe", 0.92f, 0.58f), Fi("pilltrolley", 0.75f, 0.55f), Fi("sanit", 0.36f, 0.3f, false), Fi("biobin", 0.6f, 0.6f), Fi("overbed", 0.95f, 0.5f), Fi("monitor", 0.5f, 0.5f), Fi("crash", 0.75f, 0.6f) };
+                case "icu": return new[] { Fi("cab", 0.55f, 0.5f), Fi("iv", 0.4f, 0.4f, false), Fi("oxy1", 0.4f, 0.4f), Fi("crash", 0.75f, 0.6f), Fi("vent", 0.6f, 0.6f), Fi("pilltrolley", 0.75f, 0.55f), Fi("sanit", 0.36f, 0.3f, false), Fi("biobin", 0.6f, 0.6f), Fi("linen", 0.9f, 0.6f), Fi("trolley", 0.9f, 0.5f), Fi("monitor", 0.5f, 0.5f), Fi("ultrasound", 0.62f, 0.8f) };
+                case "or": return new[] { Fi("trolley", 0.9f, 0.5f), Fi("crash", 0.75f, 0.6f), Fi("oxy1", 0.4f, 0.4f), Fi("bin", 0.45f, 0.45f), Fi("biobin", 0.6f, 0.6f), Fi("iv", 0.4f, 0.4f, false), Fi("glasscab", 2.2f, 0.5f), Fi("linen", 0.9f, 0.6f), Fi("monitor", 0.5f, 0.5f), Fi("ultrasound", 0.62f, 0.8f) };
+                case "radio": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("filecab", 0.5f, 0.64f), Fi("chair", 0.55f, 0.55f, false), Fi("bin", 0.45f, 0.45f), Fi("wheelchair", 0.7f, 0.95f), Fi("linen", 0.9f, 0.6f), Fi("boxes", 0.9f, 0.9f), Fi("ultrasound", 0.62f, 0.8f), Fi("recordrack", 2.0f, 0.5f), Fi("exam", 0.75f, 1.95f, true, true) };
                 case "wait": return new[] { Fi("seats", 2.6f, 0.75f), Fi("seats", 2.6f, 0.75f), Fi("plant", 0.55f, 0.55f), Fi("bin", 0.45f, 0.45f), Fi("water", 0.45f, 0.45f), Fi("table", 1.2f, 0.6f), Fi("chair", 0.55f, 0.55f, false), Fi("wheelchair", 0.7f, 0.95f), Fi("sanit", 0.36f, 0.3f, false) };
                 case "pharm": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("boxes", 0.9f, 0.9f), Fi("filecab", 0.5f, 0.64f), Fi("pilltrolley", 0.75f, 0.55f), Fi("fridge", 0.9f, 0.75f), Fi("bin", 0.45f, 0.45f) };
-                case "store": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("boxes", 0.9f, 0.9f), Fi("boxes", 0.9f, 0.9f), Fi("linen", 0.9f, 0.6f), Fi("oxy1", 0.4f, 0.4f), Fi("wheelchair", 0.7f, 0.95f), Fi("gurney", 0.75f, 2.2f, true, true, "sheet"), Fi("filecab", 0.5f, 0.64f), Fi("ladder", 0.62f, 0.8f) };
+                case "store": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("boxes", 0.9f, 0.9f), Fi("boxes", 0.9f, 0.9f), Fi("linen", 0.9f, 0.6f), Fi("oxy1", 0.4f, 0.4f), Fi("wheelchair", 0.7f, 0.95f), Fi("gurney", 0.75f, 2.2f, true, true, "sheet"), Fi("filecab", 0.5f, 0.64f), Fi("ladder", 0.62f, 0.8f), Fi("recordrack", 2.0f, 0.5f) };
                 case "lab": return new[] { Fi("labbench", 2.6f, 0.8f), Fi("fridge", 0.9f, 0.75f), Fi("filecab", 0.5f, 0.64f), Fi("bin", 0.45f, 0.45f), Fi("biobin", 0.6f, 0.6f), Fi("shelf", 2.2f, 0.55f), Fi("chair", 0.55f, 0.55f, false), Fi("pcdesk", 1.8f, 0.8f) };
-                case "staff": return new[] { Fi("filecab", 0.5f, 0.64f), Fi("filecab", 0.5f, 0.64f), Fi("locker", 0.58f, 0.55f), Fi("desk", 1.7f, 0.8f), Fi("pcdesk", 1.8f, 0.8f), Fi("plant", 0.55f, 0.55f), Fi("bin", 0.45f, 0.45f), Fi("water", 0.45f, 0.45f), Fi("wardrobe", 0.92f, 0.58f), Fi("shelf", 2.2f, 0.55f) };
+                case "staff": return new[] { Fi("filecab", 0.5f, 0.64f), Fi("filecab", 0.5f, 0.64f), Fi("locker", 0.58f, 0.55f), Fi("desk", 1.7f, 0.8f), Fi("pcdesk", 1.8f, 0.8f), Fi("plant", 0.55f, 0.55f), Fi("bin", 0.45f, 0.45f), Fi("water", 0.45f, 0.45f), Fi("wardrobe", 0.92f, 0.58f), Fi("shelf", 2.2f, 0.55f), Fi("recordrack", 2.0f, 0.5f), Fi("exam", 0.75f, 1.95f, true, true) };
                 case "morgue": return new[] { Fi("gurney", 0.75f, 2.2f, true, true, "bag"), Fi("gurney", 0.75f, 2.2f, true, true, "sheet"), Fi("trolley", 0.9f, 0.5f), Fi("bin", 0.45f, 0.45f), Fi("biobin", 0.6f, 0.6f), Fi("shelf", 2.2f, 0.55f), Fi("linen", 0.9f, 0.6f) };
                 case "lobby": case "foyer": return new[] { Fi("seats", 2.6f, 0.75f), Fi("plant", 0.55f, 0.55f), Fi("bin", 0.45f, 0.45f), Fi("wheelchair", 0.7f, 0.95f), Fi("water", 0.45f, 0.45f), Fi("sanit", 0.36f, 0.3f, false), Fi("gurney", 0.75f, 2.2f, true, true, null) };
                 case "svc": case "stairs": return new[] { Fi("boxes", 0.9f, 0.9f), Fi("linen", 0.9f, 0.6f), Fi("gurney", 0.75f, 2.2f, true, true, "sheet"), Fi("wheelchair", 0.7f, 0.95f), Fi("bin", 0.45f, 0.45f), Fi("oxy1", 0.4f, 0.4f) };
@@ -148,7 +148,7 @@ namespace DeadZone
                 {
                     var f = pool[rnd.Next(pool.Length)];
                     float run = f.along ? f.d : f.w, depth = f.along ? f.w : f.d;
-                    if (t + run > len - 0.2f || R01() < 0.22f) { t += 0.6f; continue; }
+                    if (t + run > len - 0.2f || R01() < 0.1f) { t += 0.6f; continue; }
                     float c = t + run * 0.5f, off = depth * 0.5f + 0.04f; Vector2 pos; float rot;
                     if (side == 0) { pos = new Vector2(r.xMin + c, r.yMin + off); rot = 0f; }
                     else if (side == 1) { pos = new Vector2(r.xMin + off, r.yMin + c); rot = -90f; }
@@ -160,6 +160,68 @@ namespace DeadZone
                 }
             }
         }
+        // ---- isian tengah ruangan: grid jarang (ada lorong jalan di antaranya), tidak di depan pintu, isinya sesuai jenis ruangan
+        static Fill[] CenterPool(string k)
+        {
+            switch (k)
+            {
+                case "ward": case "iso": return new[] { Fi("monitor", 0.5f, 0.5f), Fi("wheelchair", 0.7f, 0.95f), Fi("iv", 0.4f, 0.4f, false), Fi("pilltrolley", 0.75f, 0.55f), Fi("oxy1", 0.4f, 0.4f) };
+                case "icu": return new[] { Fi("monitor", 0.5f, 0.5f), Fi("crash", 0.75f, 0.6f), Fi("vent", 0.6f, 0.6f), Fi("ultrasound", 0.62f, 0.8f), Fi("trolley", 0.9f, 0.5f) };
+                case "or": return new[] { Fi("trolley", 0.9f, 0.5f), Fi("monitor", 0.5f, 0.5f), Fi("ultrasound", 0.62f, 0.8f), Fi("iv", 0.4f, 0.4f, false), Fi("crash", 0.75f, 0.6f) };
+                case "radio": return new[] { Fi("exam", 0.75f, 1.95f), Fi("ultrasound", 0.62f, 0.8f), Fi("monitor", 0.5f, 0.5f), Fi("wheelchair", 0.7f, 0.95f), Fi("gurney", 0.75f, 2.2f, true, false, "sheet") };
+                case "lab": return new[] { Fi("labbench", 2.6f, 0.8f), Fi("trolley", 0.9f, 0.5f), Fi("fridge", 0.9f, 0.75f), Fi("chair", 0.55f, 0.55f, false) };
+                case "staff": return new[] { Fi("table", 1.2f, 0.6f), Fi("exam", 0.75f, 1.95f), Fi("recordrack", 2.0f, 0.5f), Fi("desk", 1.7f, 0.8f), Fi("chair", 0.55f, 0.55f, false), Fi("monitor", 0.5f, 0.5f) };
+                case "store": return new[] { Fi("shelf", 2.2f, 0.55f), Fi("recordrack", 2.0f, 0.5f), Fi("boxes", 0.9f, 0.9f), Fi("linen", 0.9f, 0.6f), Fi("gurney", 0.75f, 2.2f, true, false, null), Fi("wheelchair", 0.7f, 0.95f) };
+                case "pharm": return new[] { Fi("island", 2.2f, 1.05f), Fi("boxes", 0.9f, 0.9f), Fi("pilltrolley", 0.75f, 0.55f), Fi("fridge", 0.9f, 0.75f) };
+                case "wait": case "lobby": case "foyer": return new[] { Fi("seats", 2.6f, 0.75f), Fi("seats", 2.6f, 0.75f), Fi("plant", 0.55f, 0.55f), Fi("wheelchair", 0.7f, 0.95f), Fi("table", 1.2f, 0.6f), Fi("gurney", 0.75f, 2.2f, true, false, "sheet") };
+                case "morgue": return new[] { Fi("autopsy", 0.85f, 2.2f), Fi("gurney", 0.75f, 2.2f, true, false, "bag"), Fi("gurney", 0.75f, 2.2f, true, false, "sheet"), Fi("trolley", 0.9f, 0.5f) };
+                case "tech": case "gen": return new[] { Fi("workbench", 2.0f, 0.8f), Fi("drum", 1.1f, 1.1f), Fi("reel", 0.95f, 0.8f), Fi("toolcab", 2.2f, 0.6f), Fi("boxes", 0.9f, 0.9f) };
+                case "svc": return new[] { Fi("boxes", 0.9f, 0.9f), Fi("linen", 0.9f, 0.6f), Fi("gurney", 0.75f, 2.2f, true, false, "sheet") };
+            }
+            return null;
+        }
+        static bool NearDoor(Vector2 p, float d)
+        {
+            foreach (var g in gaps)
+            {
+                float c = (g.x0 + g.x1 + 1) * 0.5f; var q = g.vert ? new Vector2(g.y + 0.5f, c) : new Vector2(c, g.y + 0.5f);
+                if ((q - p).sqrMagnitude < d * d) return true;
+            }
+            return false;
+        }
+        static void Center(Rect r, string k)
+        {
+            var pool = CenterPool(k); if (pool == null) return;
+            const float M = 1.6f, SX = 3.2f, SY = 2.9f;
+            var a = new Rect(r.xMin + M, r.yMin + M, r.width - 2f * M, r.height - 2f * M);
+            if (a.width < 0.5f || a.height < 0.5f) return;
+            int nx = Mathf.Max(1, Mathf.RoundToInt(a.width / SX) + 1), ny = Mathf.Max(1, Mathf.RoundToInt(a.height / SY) + 1);
+            for (int iy = 0; iy < ny; iy++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    if (R01() < 0.2f) continue;
+                    var pos = new Vector2(nx == 1 ? a.center.x : a.xMin + a.width * ix / (nx - 1), ny == 1 ? a.center.y : a.yMin + a.height * iy / (ny - 1)) + new Vector2(Rf(-0.3f, 0.3f), Rf(-0.25f, 0.25f));
+                    if (NearDoor(pos, 2.8f)) continue;
+                    for (int tr = 0; tr < 3; tr++)
+                    {
+                        var f = pool[rnd.Next(pool.Length)];
+                        float rot = f.solid && f.kind != "wheelchair" ? rnd.Next(4) * 90f : Rf(0f, 360f);
+                        if (!f.solid) { var q = Level.Cell(pos); if (!Plain(q.x, q.y)) break; }
+                        if (Place(f.kind, pos, rot, new Vector2(f.w, f.d), f.solid, f.text, 0.3f)) break;
+                    }
+                }
+        }
+
+        // ruang arsip: rak rekam medis berderet (lorong di antaranya), troli map, meja petugas
+        static void Archive(Rect r)
+        {
+            for (float y = r.yMax - 0.3f; y > r.yMin + 1.6f; y -= 2.2f)
+                for (float x = r.xMin + 1.3f; x < r.xMax - 1.1f; x += 2.3f) Place("recordrack", new Vector2(x, y), 180f, new Vector2(2.0f, 0.5f), true, null, 0.05f);
+            Place("desk", new Vector2(r.xMax - 1.2f, r.yMin + 0.6f), 0f, new Vector2(1.7f, 0.8f));
+            Place("pilltrolley", new Vector2(r.center.x, r.yMin + 0.6f), 0f, new Vector2(0.75f, 0.55f));
+            Place("boxes", new Vector2(r.xMin + 0.6f, r.yMin + 0.6f), 0f, new Vector2(0.9f, 0.9f));
+        }
+
         // hiasan dinding utara (sisi yang menghadap kamera): poster kesehatan, papan pengumuman, APAR, jam, lemari obat dinding,
         // rambu tegangan tinggi di ruang teknik. Tidak di celah pintu, kusen lift, atau dekat hiasan lain.
         static void Decor(Rect r, string k)
@@ -198,7 +260,7 @@ namespace DeadZone
             var f = Fwd(rot); var s = Side(rot); var head = c - f * 0.95f;
             Place("cab", head + s * 0.95f, rot, new Vector2(0.55f, 0.5f));
             if (icu) { Place("monitor", head - s * 1.0f, rot, new Vector2(0.5f, 0.5f)); Place("vent", head - s * 1.0f + f * 0.85f, rot, new Vector2(0.6f, 0.6f)); }
-            else Place("iv", head - s * 0.85f + f * 0.25f, rot, new Vector2(0.4f, 0.4f), false);
+            else { Place("iv", head - s * 0.85f + f * 0.25f, rot, new Vector2(0.4f, 0.4f), false); if (R01() < 0.45f) Place("monitor", head - s * 1.0f + f * 0.9f, rot, new Vector2(0.5f, 0.5f)); }
             if (R01() < 0.8f) Place("overbed", c + f * 0.75f + s * 0.92f, rot, new Vector2(0.95f, 0.5f));          // meja makan pasien
             if (!icu && R01() < 0.6f) Place("chair", c - s * 1.05f + f * 0.9f, rot + Rf(-40f, 40f), new Vector2(0.55f, 0.55f), false); // kursi penunggu
             if (icu && R01() < 0.7f) Place("oxy1", c + f * 0.2f + s * 0.95f, rot, new Vector2(0.4f, 0.4f));
@@ -706,6 +768,9 @@ namespace DeadZone
                     case "reception": me = Get("reception", ReceptionM); break;
                     case "hsign": me = Get("HangSign" + it.text, b => HangSign(b, it.text, false)); shadow = false; break;
                     case "workbench": me = Get("workbench" + (v % 2), b => WorkbenchM(b, v % 2)); break;
+                    case "recordrack": me = Get("recordrack" + (v % 3), b => RecordRackM(b, v % 3)); break;
+                    case "ultrasound": me = Get("ultrasound", UltrasoundM); break;
+                    case "exam": me = Get("exam" + (v % 2), b => ExamM(b, v % 2)); break;
                     case "nursepost": me = Get("nursepost" + (v % 2), b => NursePostM(b, v % 2)); break;
                     case "toolcab": me = Get("toolcab" + (it.text ?? "") + (v % 2), b => ToolCabM(b, v % 2, it.text == "e")); break;
                     case "drum": me = Get("drum" + (v % 2), b => DrumM(b, v % 2)); break;
@@ -1016,6 +1081,68 @@ namespace DeadZone
             Cy(b, 0f, 0.62f, 0.09f, 0f, 0.62f, 0.42f, 0.025f, Chrome, 6);
             Bx(b, 0f, 0.62f, 0.46f, 0.48f, 0.46f, 0.07f, Black); Bx(b, 0f, 0.86f, 0.8f, 0.44f, 0.06f, 0.5f, Black);
             foreach (int s in new[] { -1, 1 }) { Bx(b, s * 0.25f, 0.6f, 0.62f, 0.04f, 0.3f, 0.03f, G(40, 40, 42)); Cy(b, s * 0.25f, 0.68f, 0.48f, s * 0.25f, 0.68f, 0.62f, 0.012f, G(40, 40, 42), 4); }
+        }
+        // rak rekam medis (depan = +y): rak baja terbuka 5 tingkat penuh map berwarna dengan tab, label REKAM MEDIS. Varian 2: berantakan
+        static void RecordRackM(MB b, int v)
+        {
+            Color st = G(150, 156, 160, 0.3f); var r = new System.Random(71 + v);
+            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) Bx(b, sx * 0.98f, sy * 0.23f, 1.0f, 0.04f, 0.04f, 2.0f, st);
+            Color[] fc = { G(214, 70, 60), G(60, 120, 200), G(236, 196, 60), G(80, 160, 100), G(230, 226, 214), G(170, 110, 190), G(236, 150, 60) };
+            for (int lv = 0; lv < 5; lv++)
+            {
+                float h = 0.08f + lv * 0.42f; Bx(b, 0f, 0f, h, 2.0f, 0.48f, 0.025f, st); Bx(b, 0f, 0.235f, h + 0.03f, 1.96f, 0.012f, 0.05f, G(120, 126, 132, 0.3f));
+                if (lv == 4) break;
+                float x = -0.94f;
+                while (x < 0.92f)
+                {
+                    float w = 0.025f + (float)r.NextDouble() * 0.03f; if (r.NextDouble() < (v == 2 ? 0.22 : 0.06)) { x += 0.08f; continue; }
+                    var c = fc[r.Next(fc.Length)]; float hh = 0.28f + (float)r.NextDouble() * 0.06f, lean = v == 2 && r.NextDouble() < 0.2 ? 0.04f : 0f;
+                    Bx(b, x + w * 0.5f + lean, 0.02f, h + 0.0125f + hh * 0.5f, w, 0.36f, hh, c);
+                    Bx(b, x + w * 0.5f + lean, 0.205f, h + 0.0125f + hh * 0.72f, w * 0.9f, 0.01f, 0.05f, Color.Lerp(c, Color.white, 0.6f));
+                    x += w + 0.004f;
+                }
+            }
+            Bx(b, 0f, 0.245f, 1.95f, 0.62f, 0.01f, 0.1f, G(236, 236, 230)); CarModel.Text(b, "REKAM MEDIS", P(0f, 0.252f, 1.95f), Vector3.left, Vector3.back, 0.0085f, G(30, 60, 140));
+            if (v == 2) for (int i = 0; i < 5; i++) Bx(b, -0.6f + i * 0.3f, 0.45f + (float)r.NextDouble() * 0.25f, 0.006f + i * 0.002f, 0.24f, 0.32f, 0.01f, fc[i]);
+            CampModel.Worn(b, 401 + v, st);
+        }
+        // mesin USG beroda: alas 5 roda, tiang, konsol dengan keyboard & trackball, layar di lengan (gambar kipas abu), tiga probe
+        // di dudukan dengan kabel melingkar, printer termal kecil
+        static void UltrasoundM(MB b)
+        {
+            Color body = G(226, 228, 224), dark = G(54, 58, 64);
+            for (int i = 0; i < 5; i++) { var d = Rot(Vector2.up, i * 72f) * 0.28f; Cy(b, 0f, 0f, 0.08f, d.x, d.y, 0.06f, 0.025f, dark, 5); Wheel(b, d.x, d.y, 0.035f); }
+            Bx(b, 0f, -0.05f, 0.42f, 0.44f, 0.4f, 0.62f, body); Bx(b, 0f, 0.155f, 0.4f, 0.36f, 0.01f, 0.4f, G(200, 202, 198));
+            Bx(b, 0f, 0.02f, 0.78f, 0.56f, 0.5f, 0.08f, body); Bx(b, 0f, 0.1f, 0.825f, 0.42f, 0.22f, 0.012f, dark);
+            for (int i = 0; i < 18; i++) Bx(b, -0.18f + (i % 6) * 0.072f, 0.04f + (i / 6) * 0.06f, 0.835f, 0.05f, 0.04f, 0.008f, G(90, 96, 104));
+            Cy(b, 0.14f, 0.16f, 0.83f, 0.14f, 0.16f, 0.845f, 0.025f, G(40, 40, 44), 10); Bl(b, 0.14f, 0.16f, 0.85f, 0.018f, 0.018f, 0.014f, G(120, 180, 230, 1f), 8);
+            Cy(b, 0f, -0.2f, 0.82f, 0f, -0.2f, 1.2f, 0.025f, Chrome, 6);
+            Bx(b, 0f, -0.18f, 1.38f, 0.5f, 0.06f, 0.36f, dark); Bx(b, 0f, -0.148f, 1.38f, 0.44f, 0.006f, 0.3f, G(8, 10, 14, 1f), LampMat);
+            for (int i = 0; i < 7; i++) { float t = i / 6f; Bx(b, (t - 0.5f) * 0.18f * (0.3f + t), -0.144f, 1.48f - t * 0.2f, 0.03f + t * 0.06f, 0.004f, 0.025f, G(150, 156, 160, 1f), LampMat); }
+            for (int i = 0; i < 3; i++)
+            {
+                float x = -0.22f + i * 0.08f; Bx(b, x, 0.27f, 0.74f, 0.05f, 0.05f, 0.1f, G(70, 74, 80));
+                Bl(b, x, 0.27f, 0.84f, 0.022f, 0.022f, 0.05f, G(236, 236, 232), 8);
+                Cy(b, x, 0.29f, 0.7f, x + 0.05f, 0.34f, 0.35f, 0.006f, G(40, 40, 44), 4); Cy(b, x + 0.05f, 0.34f, 0.35f, x + 0.1f, 0.24f, 0.55f, 0.006f, G(40, 40, 44), 4);
+            }
+            Bx(b, 0.22f, -0.05f, 0.72f, 0.14f, 0.16f, 0.08f, G(60, 64, 70)); Bx(b, 0.22f, 0.04f, 0.74f, 0.08f, 0.01f, 0.03f, G(240, 240, 236));
+        }
+        // ranjang periksa: kabinet baja berlaci, matras vinil toska dengan sandaran kepala terangkat, gulungan kertas penutup,
+        // anak tangga dua undakan di samping. Varian 1: kertas sobek & bercak darah
+        static void ExamM(MB b, int v)
+        {
+            Color cab = G(214, 216, 212), vin = G(60, 130, 136, 0.4f), white = G(240, 240, 234);
+            Bx(b, 0f, 0f, 0.3f, 0.66f, 1.8f, 0.52f, cab);
+            for (int i = 0; i < 3; i++) { Bx(b, 0.335f, -0.5f + i * 0.5f, 0.32f, 0.01f, 0.44f, 0.34f, G(196, 198, 194)); Bx(b, 0.343f, -0.5f + i * 0.5f, 0.42f, 0.012f, 0.14f, 0.02f, Chrome); }
+            Bx(b, 0f, 0.15f, 0.62f, 0.7f, 1.45f, 0.12f, vin);
+            var m = b.m; b.m = m * Matrix4x4.TRS(P(0f, -0.58f, 0.62f), Quaternion.Euler(-28f, 0f, 0f), Vector3.one);
+            Bx(b, 0f, -0.2f, 0.06f, 0.7f, 0.42f, 0.12f, vin); b.m = m;
+            Bx(b, 0f, 0.1f, 0.685f, 0.5f, 1.5f, 0.006f, white);
+            if (v == 1) { Bx(b, 0.1f, 0.5f, 0.69f, 0.3f, 0.4f, 0.004f, G(250, 250, 246)); Bl(b, -0.05f, 0.2f, 0.69f, 0.12f, 0.08f, 0.006f, Blood, 8); }
+            Cy(b, -0.28f, 0.9f, 0.6f, 0.28f, 0.9f, 0.6f, 0.05f, white, 10); Cy(b, -0.3f, 0.9f, 0.6f, -0.3f, 0.9f, 0.5f, 0.008f, Chrome, 4); Cy(b, 0.3f, 0.9f, 0.6f, 0.3f, 0.9f, 0.5f, 0.008f, Chrome, 4);
+            Bx(b, 0.55f, 0.2f, 0.1f, 0.34f, 0.5f, 0.2f, G(170, 174, 178, 0.3f)); Bx(b, 0.55f, 0.12f, 0.25f, 0.34f, 0.3f, 0.1f, G(170, 174, 178, 0.3f));
+            Bx(b, 0.55f, 0.2f, 0.205f, 0.32f, 0.46f, 0.01f, G(40, 40, 42)); Bx(b, 0.55f, 0.12f, 0.305f, 0.32f, 0.26f, 0.01f, G(40, 40, 42));
+            CampModel.Worn(b, 451 + v, cab);
         }
         // kursi kantor kaki bintang beroda (dipakai pos perawat)
         static void OChair(MB b, float x, float y, float yaw, Color seat)

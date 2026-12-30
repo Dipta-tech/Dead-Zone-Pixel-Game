@@ -85,6 +85,7 @@ public static partial class Synth
         Slide(o, at - 0.09, 0.09, 1900 / size, 750 / size, 0.9 * g, 0.75);
         Clack(o, at, 1.45 * g, size, 1.05); Thud(o, at, 0.85 * g, 115 / size, 0.032); Tick(o, at, 0.6 * g, 150, 1200, 0.012); // "CHUNK"
         Click(o, at + 0.012, 0.9 * g, 1.25); // pengunci magasin menggigit
+        Tick(o, at + 0.002, 0.45 * g, 3500, 13000, 0.0012); Ring(o, at + 0.004, 0.16 * g, 3000, 7800, 10, 0.05); // kilau logam "ting" di ujung
     }
     static void Slap(float[] o, double at, double g) { Tick(o, at, 0.8 * g, 200, 1500, 0.007); Thud(o, at, 0.6 * g, 170, 0.018); Ring(o, at, 0.3 * g, 600, 2600, 8, 0.016); }
     // tuas/baut ditarik lalu dilepas: kunci terbuka, gesek mundur + pegas, hentak di belakang, lalu menutup keras
@@ -94,6 +95,7 @@ public static partial class Synth
         Clack(o, back, 0.7 * g, 0.85 * size, bright); Slide(o, fwd - 0.03, 0.03, 2600 / size, 1300 / size, 0.6 * g, 0.4);
         Clack(o, fwd, 1.5 * g, size, 1.15 * bright); Thud(o, fwd, 0.6 * g, 140 / size, 0.026); Tick(o, fwd, 0.45 * g, 3000, 12000, 0.0015);
         Ring(o, fwd, 0.18 * g, 2800, 7400, 10, 0.07); // pegas masih bergetar
+        Tick(o, fwd + 0.001, 0.4 * g, 4000, 14000, 0.001); Thud(o, fwd, 0.35 * g, 95 / size, 0.04); // "ka-CHAK" lebih tajam & berbobot
     }
 
     static float[] Finish(float[] o, double drive)
@@ -102,7 +104,7 @@ public static partial class Synth
         Normalize(o, 1f); double env = 0; for (int i = 0; i < o.Length; i++) { double a = Math.Abs(o[i]); env = a > env ? env + (a - env) * 0.25 : env * 0.9996; o[i] = (float)(o[i] / Math.Pow(0.08 + env, 0.45)); }
         Normalize(o, 1f); for (int i = 0; i < o.Length; i++) o[i] = (float)Tanh(o[i] * drive);
         // kehadiran: frekuensi 2,5 kHz ke atas ditambah sedikit supaya klik logam terdengar renyah di tengah tembakan
-        var hp = new HP(); hp.Set(2500, SR); for (int i = 0; i < o.Length; i++) o[i] += (float)(hp.Tick(o[i]) * 0.35);
+        var hp = new HP(); hp.Set(2500, SR); for (int i = 0; i < o.Length; i++) o[i] += (float)(hp.Tick(o[i]) * 0.45);
         Normalize(o, 0.98f);
         o = Reverb(Pad(o, 0.12), 0.06, 0.3, SR); Fade(o, 0.001, 0.08); return o;
     }
@@ -147,18 +149,26 @@ public static partial class Synth
         Cloth(o, 0.0, 0.2, 0.24); Click(o, 0.12 * T, 0.6, 1.2); MagOut(o, 0.155 * T, 0.95, 0.9); Cloth(o, 0.19 * T, 0.42, 0.36); Rattle(o, 0.37 * T, 0.12, 0.2, 5); Tick(o, 0.31 * T, 0.22, 400, 3200, 0.005);
         MagIn(o, 0.645 * T, 1.05, 0.92); Slap(o, 0.70 * T, 0.5); Click(o, 0.85 * T, 0.7, 1.1); Clack(o, 0.865 * T, 1.15, 0.9, 1.2); Ring(o, 0.865 * T, 0.18, 2600, 6800, 10, 0.06); Cloth(o, 0.9 * T, 0.14, 0.16); return Finish(o, 2.0);
     }
-    public static float[] ReloadShotgun() // 2,0 dtk: empat selongsong didorong ke tabung, lalu dikokang "cek-cek"
+    public static float[] ReloadShotgun() { return ReloadShotgun(4); }
+    // 2,0 dtk: n selongsong (1..6) didorong ke tabung, lalu dikokang "cek-cek". Waktunya sama dengan ayunan tangan di
+    // SoldierPose (selongsong ke-k masuk pada 0,06 + 0,78 * k / n), jadi 1 peluru = 1 kali dorong.
+    public static float[] ReloadShotgun(int n)
     {
-        const double T = 2.0; var o = Track(T, 6505); double[] at = { 0.245, 0.44, 0.635, 0.83 };
-        Cloth(o, 0.0, 0.3, 0.25);
-        for (int i = 0; i < 4; i++)
+        const double T = 2.0; var o = Track(T, 6505 + n * 17); n = Math.Max(1, Math.Min(6, n));
+        Cloth(o, 0.0, 0.3, 0.25); Rattle(o, 0.05, 0.08, 0.16, 2); // senjata dimiringkan, lubang pengisi menghadap atas
+        for (int k = 1; k <= n; k++)
         {
-            double t = at[i] * T; Cloth(o, t - 0.25, 0.2, 0.26); Rattle(o, t - 0.21, 0.06, 0.22, 3);
-            Tick(o, t - 0.075, 0.45, 500, 4000, 0.004); Slide(o, t - 0.07, 0.085, 700 + i * 60, 1700 + i * 90, 0.75, 0.6); Ring(o, t - 0.04, 0.12, 1800, 4200, 8, 0.04); // pegas tabung
-            Clack(o, t + 0.012, 0.75 + 0.04 * i, 0.8, 0.9); Click(o, t + 0.03, 0.5, 1.0);
+            double t = (0.06 + 0.78 * k / n) * T - 0.01, mid = (0.06 + 0.78 * (k - 0.5) / n) * T, g = 0.92 + 0.03 * k;
+            Cloth(o, mid - 0.09, 0.18, 0.24); Rattle(o, mid - 0.03, 0.06, 0.24, 3); Tick(o, mid, 0.22, 900, 6000, 0.002); // selongsong dicabut dari sabuk
+            Tick(o, t - 0.075, 0.5, 500, 4500, 0.004); Ring(o, t - 0.075, 0.12, 2200, 5200, 8, 0.02); // kuningan menyentuh bibir lubang
+            Slide(o, t - 0.07, 0.085, 650 + k * 50, 1700 + k * 80, 0.8, 0.6); Ring(o, t - 0.035, 0.14, 1800, 4400, 8, 0.045); // pegas tabung tertekan
+            Clack(o, t + 0.012, 0.8 * g, 0.78, 0.95); Thud(o, t + 0.012, 0.35, 160, 0.02); Click(o, t + 0.03, 0.6, 1.1); // "tek" pengunci menahan selongsong
         }
-        double p = 0.905 * T; Click(o, p - 0.035, 0.4, 0.9); Slide(o, p - 0.03, 0.06, 800, 1900, 1.0, 0.6); Clack(o, p + 0.03, 1.05, 1.15, 0.9); Slide(o, p + 0.075, 0.055, 1900, 800, 1.0, 0.6); Clack(o, p + 0.135, 1.25, 1.2, 1.0);
-        return Finish(Pad(o, 0.12), 2.1);
+        double p = 0.905 * T; Click(o, p - 0.04, 0.5, 0.9);
+        Slide(o, p - 0.03, 0.06, 800, 1900, 1.05, 0.6); Clack(o, p + 0.03, 1.15, 1.15, 0.95); Tick(o, p + 0.03, 0.5, 2500, 11000, 0.0015); // "CEK"
+        Slide(o, p + 0.075, 0.055, 1900, 800, 1.05, 0.6); Clack(o, p + 0.135, 1.4, 1.2, 1.05); Thud(o, p + 0.135, 0.7, 120, 0.03); Tick(o, p + 0.135, 0.55, 3000, 12000, 0.0015); // "CEK!"
+        Ring(o, p + 0.14, 0.16, 2600, 7000, 10, 0.07);
+        return Finish(Pad(o, 0.12), 2.2);
     }
 
     // ---- teropong malam: klik sakelar, tabung penguat cahaya mengisi (dengung naik), lalu mendesis pelan

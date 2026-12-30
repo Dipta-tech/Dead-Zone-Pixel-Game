@@ -85,6 +85,7 @@ namespace DeadZone
         public WeaponId weapon;
         public bool aiming = true;
         public bool unarmed;
+        public int shells = 4; // selongsong yang sedang diisi (reload shotgun)
         float readyV = 1f, kick, shotT = 9f, swap, toss = -1f, hurt, move;
         readonly float seed = (count++ % 16) * 0.63f; // napas tiap tentara tidak serempak (bukan Random: dilarang Unity di konstruktor)
         static int count;
@@ -118,7 +119,7 @@ namespace DeadZone
             pose.low = Mathf.Ceil(lowV * 5f - 0.001f) / 5f; pose.dt = dt; gestT += dt; pose.gestT = gestT;
             braceV = Mathf.MoveTowards(braceV, brace, dt * (brace > braceV ? 6f : 2.4f)); pose.brace = braceV;
             pose.aim = aimDeg; pose.ready = readyV * readyV * (3f - 2f * readyV); pose.move = move; pose.time = time + seed;
-            pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave; pose.unarmed = unarmed;
+            pose.kick = kick; pose.shotT = shotT; pose.reload = reload01; pose.swap = swap; pose.toss = toss; pose.hurt = hurt; pose.wave = wave; pose.unarmed = unarmed; pose.shells = shells;
             pose.Solve(look, Hold);
         }
     }
