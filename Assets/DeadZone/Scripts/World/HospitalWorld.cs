@@ -256,6 +256,7 @@ namespace DeadZone
             if (PanelPos != Vector2.zero && FusePos != Vector2.zero) HospitalPower.Create(root);
             if (Exit.HasValue) StairExit.Create(root, Exit.Value);
             if (F3Stairs != Vector2.zero) StairExit.ArrivalDoor(root, F3Stairs);
+            RoofScars.Place(root); // bekas hantaman rudal helikopter di atap
         }
 
         // ---- lantai: ubin vinil (dalam) dan beton (atap); warna per jenis ruangan

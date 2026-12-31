@@ -420,6 +420,7 @@ namespace DeadZone
         public void RocketHit(Vector2 p)
         {
             FX.I.ExplosionFx(p);
+            if (Chapter2Intro.Active) RoofScars.Hit(p); // atap rumah sakit retak & cekung, bekasnya tetap ada sesudah cutscene
             AudioManager.I.Play(Random.value < 0.5f ? "sfx_explosion_1" : "sfx_explosion_2", 0.9f, 0.08f);
             CameraRig.I?.Shake(0.2f, 0.25f);
             float R = Balance.HeliRocketRadius * (gunship ? 1.3f : 1f);

@@ -216,7 +216,7 @@ namespace DeadZone
             if (View.On) boom.transform.SetPositionAndRotation((Vector3)pos + View.Upright * new Vector3(0, 0.6f, -1.8f), View.Upright * Quaternion.Euler(0, 0, Random.Range(-25f, 25f)));
             boom.flipX = Random.value < 0.5f;
             Anim("glow", pos, 0, 6f, Order.Fx + 1, Art.Additive, 6f, new Color(1f, 0.6f, 0.2f, 0.8f));
-            Decal(Art.Frame("scorch", Random.Range(0, 2)), pos, Random.Range(0, 360f), Order.Scorch, 1.2f);
+            if (!Chapter2Intro.Active) Decal(Art.Frame("scorch", Random.Range(0, 2)), pos, Random.Range(0, 360f), Order.Scorch, 1.2f); // cutscene atap: bekas hangus diganti kawah beton + darah (RoofScars)
             LightFlash(pos, new Color(1f, 0.6f, 0.25f), 5f, 2.2f, 0.15f);
             for (int i = 0; i < 9; i++) // cincin debu terdorong keluar
             {

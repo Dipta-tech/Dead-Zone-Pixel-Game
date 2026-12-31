@@ -214,7 +214,7 @@ namespace DeadZone
 
         void Init(Vector2 pos, bool emerge, Vector2 exit, float wait, float inset)
         {
-            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false; horde = byAlly = false; stall = 0; lured = false; lureCop = null; scripted = false;
+            exitDir = exit; exitWait = wait; exitIn = inset; gaitSeed = Random.value * 100f; tiltS = 0f; feeding = false; horde = byAlly = noLoot = false; stall = 0; lured = false; lureCop = null; scripted = false;
             transform.position = pos;
             rb.position = pos;
             rb.simulated = true;
@@ -324,6 +324,7 @@ namespace DeadZone
         public void Raid() { if (!CampModel.FenceOn) return; plan = Plan.Raid; raidAt = CampModel.RaidGoal; planT = 40f; lured = true; }
         public void Rush() { if (!CampModel.FenceOn || def.id == "tank") return; plan = Plan.Rush; rushGap = Random.value < 0.62f ? 4 + Random.Range(0, 60) : Random.Range(0, 4); planT = 16f; }
         public bool byAlly;                    // peluru terakhir dari tentara pos (Siege.Ally)
+        public bool noLoot;                    // tidak menjatuhkan barang saat mati (zombie cutscene helikopter Chapter 2)
         public bool horde;                     // lahir dari serbuan pos militer: tidak menjatuhkan barang (serbuannya tidak ada habisnya)
         int stall; public bool Stalled => stall >= 4; // beberapa detik tidak maju (tersangkut bangkai mobil jauh di jalan tol)
         public void Warp(Vector2 p) { rb.position = p; transform.position = p; At = p; lastPos = p; stall = 0; knockVel = Vector2.zero; } // dipindah diam-diam di luar layar (CampCrowd)
@@ -637,7 +638,7 @@ namespace DeadZone
             if (def.id == "tank") CameraRig.I.Shake(0.06f, 0.15f);
             if (!reward || horde && byAlly) return; // zombie serbuan yang dibunuh tentara / pagar listrik tidak memberi uang: serbuannya tak berujung
             Mission.I.OnEnemyKilled(this);
-            if (horde || Level.I && Level.I.Apocalypse) return; // serbuan kiamat: tanpa barang jatuh supaya tidak lag
+            if (horde || noLoot || Level.I && Level.I.Apocalypse) return; // serbuan kiamat: tanpa barang jatuh supaya tidak lag
             if (def.weaponDrop > 0 && Random.value < def.weaponDrop && Pickup.RandomWeapon(out var wid))
                 Pickup.CreateWeapon(Level.I.transform, p + Random.insideUnitCircle * 0.3f, wid, true, p);
             else if (Random.value < def.dropChance)
