@@ -10,7 +10,46 @@ namespace DeadZone
     {
         static readonly Dictionary<string, Sprite[]> legs = new Dictionary<string, Sprite[]>();
         static Sprite[] flash;
-        internal static void ResetStatics() { legs.Clear(); flash = null; }
+        static readonly Dictionary<int, Sprite> sup = new Dictionary<int, Sprite>();
+        internal static void ResetStatics() { legs.Clear(); flash = null; sup.Clear(); }
+
+        // Peredam (silencer) dari armory: tabung baja gelap yang disambung di ujung laras. Panjang dalam piksel senjata (GunPPU).
+        public static float SupLen(WeaponId w) => w == WeaponId.Sniper ? 18f : w == WeaponId.Pistol ? 12f : w == WeaponId.Smg ? 13f : 15f;
+        public static Sprite Suppressor(WeaponId w)
+        {
+            int len = Mathf.RoundToInt(SupLen(w));
+            if (sup.TryGetValue(len, out var s) && s) return s;
+            const int S = 6;                        // supersampling: tetap halus walau senjata diperbesar
+            const float thick = 4.6f;               // tebal tabung (piksel senjata)
+            int W = len * S, H = Mathf.CeilToInt((thick + 1.2f) * S);
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "suppressor_" + len };
+            var px = new Color32[W * H];
+            float half = thick * 0.5f * S, cy = H * 0.5f;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float gx = (x + 0.5f) / S;                          // posisi di sepanjang tabung (piksel senjata)
+                    float hh = half;
+                    if (gx < 1.6f) hh = half * 0.72f;                    // ulir sambungan ke laras, lebih kecil
+                    float tip = len - gx; if (tip < 0.9f) hh *= Mathf.Lerp(0.82f, 1f, tip / 0.9f); // ujung depan dibulatkan
+                    float dy = (y + 0.5f) - cy, d = hh - Mathf.Abs(dy);
+                    float a = Mathf.Clamp01(d + 0.5f);
+                    if (a <= 0f) { px[y * W + x] = new Color32(0, 0, 0, 0); continue; }
+                    float n = Mathf.Clamp(dy / hh, -1f, 1f);            // -1 bawah .. 1 atas (cahaya dari atas)
+                    float lam = 0.42f + 0.58f * Mathf.Sqrt(1f - n * n) * (0.65f + 0.35f * n);
+                    float spec = Mathf.Exp(-Mathf.Pow((n - 0.5f) / 0.13f, 2f)) * 0.42f;
+                    float v = 0.15f * lam + spec;
+                    if (gx < 1.6f) v *= 0.8f;
+                    if (Mathf.Abs(gx - 2.4f) < 0.35f || Mathf.Abs(gx - (len - 2.2f)) < 0.3f) v *= 0.55f; // alur cincin
+                    if (tip < 0.5f) v *= 0.6f;                           // muka depan lebih gelap
+                    float r = v * 0.96f, g = v, b = v * 1.06f;
+                    px[y * W + x] = new Color32((byte)(Mathf.Clamp01(r) * 255), (byte)(Mathf.Clamp01(g) * 255), (byte)(Mathf.Clamp01(b) * 255), (byte)(a * 255));
+                }
+            tex.SetPixels32(px); tex.Apply(false, true);
+            s = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), Balance.GunPPU * S, 0, SpriteMeshType.FullRect);
+            s.name = tex.name; sup[len] = s;
+            return s;
+        }
 
         const float PadX = 24, PadTop = 12, PadBot = 4; // sama dengan Soldier.cs
         public static Sprite Body(SoldierLook k, string part, float px, float py) =>
@@ -149,6 +188,7 @@ namespace DeadZone
         public bool SoftTurn;       // berbalik kiri-kanan lewat putaran badan singkat (NPC, tokoh cutscene): lewat tampak belakang, tidak dipipihkan
         SpriteRenderer itemN, itemF; // barang di tangan (makanan, karung)
         bool visible = true, dead, noGun, noLegs;
+        SpriteRenderer sup; bool silencer, supOn; // peredam di ujung laras (armory)
         public bool shut;           // mata terpejam (tak sadar)
         float flashT, aimDeg, deadT;
 
@@ -195,10 +235,24 @@ namespace DeadZone
 
         SpriteRenderer Part(string n, Sprite s, int order) => Art.MakeSprite(n, flip, s, order, Art.LitStand);
 
+        // pasang/lepas peredam (pemain yang membelinya di armory)
+        public void SetSilencer(bool on) { silencer = on; SetGun(motion.weapon); }
+        public bool Silenced => supOn;
+        // ujung laras dalam piksel senjata: maju sepanjang peredam bila terpasang
+        Vector2 MuzPx(WeaponDef d) => supOn ? d.muzzlePx + new Vector2(SoldierArt.SupLen(d.id) - 1.5f, 0f) : d.muzzlePx;
+
         void SetGun(WeaponId w)
         {
             var d = Balance.Weapons[(int)w];
             gun.sprite = SoldierArt.Gun(d, false); mag.sprite = SoldierArt.Gun(d, true);
+            supOn = silencer && Balance.Silenceable(w);
+            if (supOn)
+            {
+                if (!sup) sup = Art.MakeSprite("suppressor", gun.transform, null, 8, Art.LitStand);
+                sup.sprite = SoldierArt.Suppressor(w);
+                sup.transform.localPosition = (Vector3)((d.muzzlePx - new Vector2(1.5f, 0f)) / Balance.GunPPU);
+            }
+            if (sup) sup.enabled = supOn && gun.enabled;
             if (lampLens) lampLens.transform.localPosition = lampFlare.transform.localPosition = lampBeam.transform.localPosition = (Vector3)(d.lampPx / Balance.GunPPU);
             if (b3 != null) b3.SetGun(noGun ? (WeaponId?)null : w);
         }
@@ -228,14 +282,14 @@ namespace DeadZone
 
         public void Equip(WeaponId w) { motion.Swap(w); SetGun(w); }
         // cutscene pembuka: tangan kosong (senjata disembunyikan), benda lain bisa ditempel di GunMount (pisau), tangan tanpa sarung
-        public void GunSprite(Sprite g) { gun.sprite = g; mag.sprite = null; } // cutscene: benda lain di tangan (linggis)
+        public void GunSprite(Sprite g) { gun.sprite = g; mag.sprite = null; supOn = false; if (sup) sup.enabled = false; } // cutscene: benda lain di tangan (linggis)
         public void HideGun(bool hide) { noGun = hide; motion.unarmed = hide; if (b3 != null) b3.SetGun(hide ? (WeaponId?)null : motion.weapon); } // tanpa senjata: pose tangan kosong (SoldierPose.Empty)
         // berdiri di palka tank: hanya tampak dari pinggang ke atas
         public void HideLegs() { noLegs = true; legs.enabled = false; }
         // terbaring telentang di tandu, kepala ke kiri (atau kanan bila menghadap kiri); titik tengah badan = posisi rangka
         public void Lie() { flip.localRotation = Quaternion.Euler(0f, 0f, Left ? -90f : 90f); flip.localPosition = new Vector3(Left ? -0.78f : 0.78f, 0.17f, 0f); turn = Left ? -1f : 1f; }
         // ujung laras di ruang 3D (tokoh yang berdiri tinggi: menara, tank)
-        public Vector3 Muzzle3 => PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].muzzlePx));
+        public Vector3 Muzzle3 => PlaneToWorld(OnGun(MuzPx(Balance.Weapons[(int)motion.weapon])));
         // barang di tangan dekat / jauh (null = kosong), ikut gerak telapak
         public void Hold(Sprite near, Sprite far)
         {
@@ -260,7 +314,8 @@ namespace DeadZone
             muzzleT = FlashTime;
             muzzle.sprite = fr[Random.Range(0, 2)];
             float k = (d.muzzleSize * 0.42f + 0.28f) * Random.Range(0.88f, 1.15f) / Mathf.Max(0.1f, motion.Hold.scale);
-            muzzle.transform.localPosition = (Vector3)(d.muzzlePx / Balance.GunPPU);
+            if (supOn) k *= 0.45f; // peredam: kilatan kecil
+            muzzle.transform.localPosition = (Vector3)(MuzPx(d) / Balance.GunPPU);
             muzzle.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-5f, 5f));
             muzzle.transform.localScale = new Vector3(k, Random.value < 0.5f ? k : -k, 1f);
             muzzle.color = Color.white; muzzle.enabled = visible;
@@ -320,7 +375,7 @@ namespace DeadZone
             get
             {
                 if (Is3D) return Ground3D(GunInfo.muzzle);
-                return ToGround(PlaneToWorld(OnGun(Balance.Weapons[(int)motion.weapon].muzzlePx)));
+                return ToGround(PlaneToWorld(OnGun(MuzPx(Balance.Weapons[(int)motion.weapon]))));
             }
         }
         // Titik tanah di balik lensa senter: sumber sorot Light2D, jadi cahayanya keluar tepat dari senjata di layar.
@@ -385,10 +440,11 @@ namespace DeadZone
             bool mouth = talkT > 0f && Mathf.Sin(talkT * 17f) + Mathf.Sin(talkT * 11.3f + 1f) > 0.1f;
             head.sprite = back ? headB : (shut || blinkT < 0f) && headK ? headK : mouth && headT ? headT : headF;
             mag.enabled = visible && p.magOn && !noGun; gun.enabled = visible && !noGun;
+            if (sup) sup.enabled = gun.enabled && supOn;
             // membidik ke atas (menjauhi kamera): senjata & lengan bawah berada di balik badan
             int o = p.behind ? -20 : 0;
             farU.sortingOrder = p.behind ? -20 : 1; nearU.sortingOrder = back ? -8 : 12;
-            farF.sortingOrder = 6 + o; mag.sortingOrder = 7 + o; gun.sortingOrder = 8 + o;
+            farF.sortingOrder = 6 + o; mag.sortingOrder = 7 + o; gun.sortingOrder = 8 + o; if (sup) sup.sortingOrder = 8 + o;
             farH.sortingOrder = 9 + o; nearH.sortingOrder = 10 + o; nearF.sortingOrder = 11 + o;
             if (itemN) { itemN.sortingOrder = 9 + o; itemF.sortingOrder = 8 + o; } // makanan di balik jari
             muzzle.sortingOrder = p.behind ? -5 : 13;

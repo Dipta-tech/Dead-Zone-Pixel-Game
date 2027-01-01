@@ -134,6 +134,7 @@ namespace DeadZone
         {
             var saved = RunState.Load(); if (saved == null || saved.nextMission < 2) return;
             run = saved;
+            if (run.nextMission > 2) run.ch2Stripped = false; // main ulang chapter 2 yang sudah tamat: mulai lagi dengan pistol
             StartChapter2();
         }
 
@@ -159,9 +160,14 @@ namespace DeadZone
         public void StartChapter2()
         {
             run.nextMission = 2;
-            run.hasShotgun = run.hasRifle = run.hasSmg = run.hasSniper = run.hasM60 = run.hasScar = false;
-            run.shotgunReserve = run.rifleReserve = run.smgReserve = run.sniperReserve = run.m60Reserve = run.scarReserve = 0;
-            run.pistolReserve = Mathf.Max(run.pistolReserve, 200); run.grenades = Balance.StartGrenades;
+            // senjata chapter 1 dilepas sekali saja: barang yang dibeli di armory chapter 2 tetap ada saat CONTINUE
+            if (!run.ch2Stripped)
+            {
+                run.hasShotgun = run.hasRifle = run.hasSmg = run.hasSniper = run.hasM60 = run.hasScar = false;
+                run.shotgunReserve = run.rifleReserve = run.smgReserve = run.sniperReserve = run.m60Reserve = run.scarReserve = 0;
+                run.pistolReserve = Mathf.Max(run.pistolReserve, 200); run.grenades = Balance.StartGrenades;
+                run.ch2Stripped = true;
+            }
             run.credits = Mathf.Min(run.credits, Balance.Chapter2CreditCap);
             run.Save();
             snapshot = run.Clone();

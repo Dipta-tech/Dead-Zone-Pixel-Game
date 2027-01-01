@@ -79,8 +79,11 @@ namespace DeadZone
         {
             Enemy.ResetAll(transform);
             Survivor.ResetAll();
-            var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}{Part}");
-            var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}{Part}_meta");
+            // akhiran peta hanya untuk chapter 2: latar lobby & cutscene membangun Mission01 secara langsung, dan sisa "_street"
+            // dari chapter 2 dulu membuat lobby gagal dibangun (jatuh ke lukisan menu lama)
+            string part = mission == 2 ? Part : "";
+            var txt = Resources.Load<TextAsset>($"Levels/Mission0{mission}{part}");
+            var js = Resources.Load<TextAsset>($"Levels/Mission0{mission}{part}_meta");
             data = JsonUtility.FromJson<LevelJson>(js.text);
             Hospital = data.theme == "hospital"; Street = data.theme == "street";
             if (City && !Hospital && data.ambush != null)

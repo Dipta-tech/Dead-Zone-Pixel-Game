@@ -99,6 +99,7 @@ namespace DeadZone
             visual.SetParent(transform, false);
             visual.localPosition = new Vector3(0, Feet, 0);
             rig = SoldierRig.Create(visual, SoldierLook.Hero, WeaponId.Pistol); rig.Enable3D();
+            if (Run != null && Run.hasSilencer) rig.SetSilencer(true); // peredam dari armory
 
             // SENTER TAKTIS yang menempel di senjata (4 lapis):
             //  1. sorot utama: kerucut lebar 118 derajat, inti terang 54 derajat, jangkauan 17 unit. Memunculkan BAYANGAN
@@ -481,12 +482,14 @@ namespace DeadZone
             Mission.I.shotsFired++;
             if (anyHit) Mission.I.shotsHit++;
             rig.Shoot();
-            FX.I.LightFlash(tip, new Color(1f, 0.85f, 0.5f), 3f, 1.5f, w.lightTime);
+            bool quiet = rig.Silenced; // peredam: kilatan redup, suara pelan, zombie tidur yang jauh tidak bangun
+            FX.I.LightFlash(tip, new Color(1f, 0.85f, 0.5f), quiet ? 1.6f : 3f, quiet ? 0.55f : 1.5f, w.lightTime);
             if (cur != WeaponId.Shotgun) FX.I.EjectShell(rig.Ejector, aimDir, w.shellKind);
             string fireKey = AudioManager.I.Clip("sfx_" + w.key + "_fire") ? "sfx_" + w.key + "_fire" : "sfx_" + w.Fx + "_fire"; // suara tiap senjata beda
-            AudioManager.I.Play(fireKey, cur == WeaponId.Sniper || cur == WeaponId.Shotgun ? 1f : 0.85f, 0.05f);
+            if (quiet) AudioManager.I.Play(fireKey, cur == WeaponId.Sniper ? 0.4f : 0.3f, 0.05f, null, 1.22f);
+            else AudioManager.I.Play(fireKey, cur == WeaponId.Sniper || cur == WeaponId.Shotgun ? 1f : 0.85f, 0.05f);
             CameraRig.I.Shake(w.shakeAmp, w.shakeTime);
-            Enemy.Noise(pos, Balance.HearRange);
+            Enemy.Noise(pos, quiet ? Balance.SilencedHear : Balance.HearRange);
             if (mag[i] == 0 && reserve[i] != 0) autoReloadT = Balance.AutoReloadDelay; // [usulan] auto-reload
         }
 

@@ -137,6 +137,8 @@ namespace DeadZone
             recover = 0.6f, range = 1.0f, radius = 0.62f, knockMul = 0.5f, credit = 30, dropChance = 0.4f, flinch = false, mass = 3, spriteUnits = 2, push = 1f, height = 1.6f, weaponDrop = 0.05f };
         public const float BloaterBlastRadius = 2.8f, BloaterBlastPlayer = 22f, BloaterBlastEnemy = 70f;
 
+        public const float SilencedHear = 3.5f; // radius suara tembakan berperedam (zombie tidur di luar radius ini tidak bangun)
+        public static bool Silenceable(WeaponId w) => w != WeaponId.Shotgun && w != WeaponId.M60; // peredam tidak muat di shotgun & M60
         public const float SightRange = 9f, HearRange = 12f, AlertRadius = 4f, AlertDelay = 0.2f;
         public const float DirectChaseRange = 6f, SpeedVariance = 0.10f;
         public const float SeparationRadius = 0.8f, SeparationWeight = 1.2f;
@@ -170,11 +172,18 @@ namespace DeadZone
         {
             new ShopItem { id = "shotgun", category = "SENJATA", name = "SHOTGUN", prices = new[] { 350 }, desc = "8 AMMO, KUAT DI JARAK DEKAT. DATANG DENGAN 36 PELURU." },
             new ShopItem { id = "rifle", category = "SENJATA", name = "RIFLE", prices = new[] { 800 }, desc = "OTOMATIS 9 TEMBAKAN/DTK. SENJATA UTAMA MELAWAN HORDE." },
+            new ShopItem { id = "smg", category = "SENJATA", name = "SMG", prices = new[] { 250 }, desc = "13 TEMBAKAN/DTK, RINGAN. DATANG DENGAN 105 PELURU." },
+            new ShopItem { id = "sniper", category = "SENJATA", name = "SNIPER", prices = new[] { 350 }, desc = "150 DAMAGE, MENEMBUS 4 ZOMBIE, LASER BIDIK. DATANG DENGAN 15 PELURU." },
+            new ShopItem { id = "scar", category = "SENJATA", name = "SCAR-L", prices = new[] { 450 }, desc = "SENAPAN SERBU AKURAT, RELOAD CEPAT. DATANG DENGAN 150 PELURU." },
+            new ShopItem { id = "silencer", category = "SENJATA", name = "PEREDAM (SILENCER)", prices = new[] { 200 }, desc = "TERPASANG DI PISTOL, SMG, RIFLE, SCAR-L & SNIPER. TEMBAKAN SENYAP: ZOMBIE TIDUR TIDAK TERBANGUN, KILATAN KECIL." },
             new ShopItem { id = "ammo_shotgun", category = "AMUNISI", name = "AMMO SHOTGUN +12", prices = new[] { 40 }, desc = "CADANGAN SHOTGUN +12 (MAKS. 60)." },
             new ShopItem { id = "ammo_rifle", category = "AMUNISI", name = "AMMO RIFLE +60", prices = new[] { 80 }, desc = "CADANGAN RIFLE +60 (MAKS. 300)." },
+            new ShopItem { id = "ammo_smg", category = "AMUNISI", name = "AMMO SMG +70", prices = new[] { 40 }, desc = "CADANGAN SMG +70 (MAKS. 280)." },
+            new ShopItem { id = "ammo_sniper", category = "AMUNISI", name = "AMMO SNIPER +10", prices = new[] { 50 }, desc = "CADANGAN SNIPER +10 (MAKS. 120)." },
+            new ShopItem { id = "ammo_scar", category = "AMUNISI", name = "AMMO SCAR-L +60", prices = new[] { 60 }, desc = "CADANGAN SCAR-L +60 (MAKS. 480)." },
             new ShopItem { id = "grenade", category = "AMUNISI", name = "GRANAT X3", prices = new[] { 90 }, desc = "LEDAKAN RADIUS 3. MAKSIMUM 9 DIBAWA." },
             new ShopItem { id = "armor", category = "UPGRADE", name = "ARMOR VEST +25", prices = new[] { 200, 300, 400 }, desc = "ARMOR AWAL MISI +25 DAN BATAS ARMOR +25." },
-            new ShopItem { id = "damage", category = "UPGRADE", name = "DAMAGE +10%", prices = new[] { 150, 250, 350 }, desc = "BERLAKU UNTUK PISTOL, SHOTGUN, DAN RIFLE." },
+            new ShopItem { id = "damage", category = "UPGRADE", name = "DAMAGE +10%", prices = new[] { 150, 250, 350 }, desc = "BERLAKU UNTUK SEMUA SENJATA." },
             new ShopItem { id = "firerate", category = "UPGRADE", name = "FIRE RATE +8%", prices = new[] { 150, 250, 350 }, desc = "SEMUA SENJATA MENEMBAK LEBIH CEPAT." },
             new ShopItem { id = "maxhealth", category = "UPGRADE", name = "MAX HEALTH +20", prices = new[] { 120, 200, 300 }, desc = "HEALTH MAKSIMUM +20 PER LEVEL." },
             new ShopItem { id = "reload", category = "UPGRADE", name = "RELOAD +12%", prices = new[] { 100, 180, 260 }, desc = "WAKTU RELOAD = DASAR / (1 + 0,12 X LEVEL)." },
@@ -190,7 +199,8 @@ namespace DeadZone
         public const int Ch1EarnCap = 250;
         public static int MissionBonus(int mission) => mission == 1 ? 300 : 100 * mission;
         public const int Chapter2CreditCap = 550; // save lama dari sebelum aturan ini (uang ribuan) dipangkas saat chapter 2 dimulai
-        // chapter 2 hanya pistol: senjata & amunisinya tidak dijual di armory
+        // chapter 2 mulai dengan pistol; shotgun & rifle (dan amunisinya) tidak dijual di armory chapter 2,
+        // tetapi SMG, sniper, SCAR-L, peredam, dan amunisinya bisa dibeli
         public static bool ShopHidden(int mission, string id) => mission == 2 && (id == "shotgun" || id == "rifle" || id == "ammo_shotgun" || id == "ammo_rifle");
     }
 

@@ -163,6 +163,12 @@ namespace DeadZone
             {
                 case "shotgun": return Art.Gun(Balance.Weapons[(int)WeaponId.Shotgun]);
                 case "rifle": return Art.Gun(Balance.Weapons[(int)WeaponId.Rifle]);
+                case "smg": return Art.Gun(Balance.Weapons[(int)WeaponId.Smg]);
+                case "sniper": return Art.Gun(Balance.Weapons[(int)WeaponId.Sniper]);
+                case "scar": return Art.Gun(Balance.Weapons[(int)WeaponId.Scar]);
+                case "silencer": return SoldierArt.Suppressor(WeaponId.Rifle);
+                case "ammo_smg": case "ammo_scar": return Art.Icon("v3/city/drop_ammo");
+                case "ammo_sniper": return Art.Icon("v3/city/drop_ammo_sniper");
                 case "ammo_shotgun": return Art.Icon("v3/city/drop_ammo_shotgun");
                 case "ammo_rifle": return Art.Icon("v3/city/drop_ammo");
                 case "grenade": return Art.Icon("v3/city/drop_grenade");
@@ -193,17 +199,27 @@ namespace DeadZone
             MenuKit.Txt(f, "UANG", 230, 8, 82, 6, MenuKit.Soft, 0.55f, TextAnchor.UpperRight);
             UIKit.Text(f, "$" + run.credits, 230, 13.5f, 82, 8, MenuKit.Gold, 1, TextAnchor.UpperRight);
 
-            // ---- daftar barang
+            // ---- daftar barang: tab SENJATA / AMUNISI / UPGRADE (semua barang tidak muat dalam satu daftar)
             MenuKit.Panel(f, 8, 29, 122, 126);
-            float y = 32; string cat = "";
+            string[] tabs = { "SENJATA", "AMUNISI", "UPGRADE" };
+            if (Array.IndexOf(tabs, shopTab) < 0) shopTab = tabs[0];
+            var selIt = Array.Find(Balance.Shop, x => x.id == selectedItem && !Balance.ShopHidden(m, x.id));
+            if (selIt == null || selIt.category != shopTab) { var first = Array.Find(Balance.Shop, x => x.category == shopTab && !Balance.ShopHidden(m, x.id)); if (first != null) selectedItem = first.id; }
+            for (int ti = 0; ti < tabs.Length; ti++)
+            {
+                string tab = tabs[ti]; bool on = tab == shopTab; float tx = 10 + ti * 39.6f;
+                var tb = UIKit.Fill(f, tx, 31, 38.6f, 9, on ? new Color(0.47f, 0.18f, 0.14f, 0.75f) : new Color(1f, 1f, 1f, 0.05f));
+                if (on) UIKit.Fill(f, tx, 39.4f, 38.6f, 0.8f, MenuKit.Gold);
+                tb.raycastTarget = true; tb.gameObject.name = "Tab " + tab;
+                var tbb = tb.gameObject.AddComponent<Button>(); tbb.transition = Selectable.Transition.None;
+                tbb.onClick.AddListener(() => { if (shopTab == tab) return; shopTab = tab; AudioManager.I.Play("sfx_ui_click"); ShowArmory(); });
+                var tl = MenuKit.Txt(f, tab, tx, 33.2f, 38.6f, 6, on ? MenuKit.Gold : MenuKit.Soft, 0.58f, TextAnchor.UpperCenter);
+                if (!on) { var th = tb.gameObject.AddComponent<UIHover>(); th.label = tl; th.normal = tl.color; th.button = tbb; }
+            }
+            float y = 44;
             foreach (var it in Balance.Shop)
             {
-                if (Balance.ShopHidden(m, it.id)) continue;
-                if (it.category != cat)
-                {
-                    cat = it.category; MenuKit.Txt(f, cat, 12, y + 0.6f, 60, 6, MenuKit.Soft, 0.55f);
-                    UIKit.Fill(f, 12 + PixelText.Measure(cat) * 0.55f + 4, y + 2.4f, 110 - PixelText.Measure(cat) * 0.55f - 4, 0.5f, MenuKit.Edge); y += 6f;
-                }
+                if (Balance.ShopHidden(m, it.id) || it.category != shopTab) continue;
                 var item = it; bool sel = it.id == selectedItem; const float RH = 9.3f;
                 var row = UIKit.Fill(f, 10, y, 118, RH - 0.5f, sel ? new Color(0.47f, 0.18f, 0.14f, 0.6f) : new Color(1f, 1f, 1f, 0.035f));
                 if (sel) UIKit.Fill(f, 10, y, 1.5f, RH - 0.5f, MenuKit.Gold);
@@ -222,14 +238,15 @@ namespace DeadZone
 
             // ---- barang terpilih
             var cur = Array.Find(Balance.Shop, x => x.id == selectedItem && !Balance.ShopHidden(m, x.id)) ?? Array.Find(Balance.Shop, x => !Balance.ShopHidden(m, x.id));
+            shopTab = cur.category;
             MenuKit.Panel(f, 134, 29, 94, 126, 0.82f, cur.name);
             UIKit.Img(f, Art.SoftGlow, 139, 37, 84, 46, new Color(0.9f, 0.25f, 0.12f, 0.35f));
             Fit(f, ShopIcon(cur.id), 147, 45, 68, 28, Color.white);
             MenuKit.Txt(f, cur.desc, 139, 80, 86, 18, MenuKit.Bone, 0.6f, TextAnchor.UpperLeft, true);
-            bool gun = cur.id == "shotgun" || cur.id == "rifle";
-            if (gun)
+            var gunId = ShopGun(cur.id);
+            if (gunId.HasValue)
             {
-                var w = Balance.Weapons[(int)(cur.id == "rifle" ? WeaponId.Rifle : WeaponId.Shotgun)];
+                var w = Balance.Weapons[(int)gunId.Value];
                 GunBars(f, w, 139, 99, 84, 7f);
             }
             else
@@ -250,15 +267,16 @@ namespace DeadZone
             string[] heads = { "HP", "ARMOR", "GRANAT" }, vals = { ((int)run.MaxHP).ToString(), (int)run.StartArmor + "/" + (int)run.ArmorCap, run.grenades + "/" + Balance.MaxGrenades };
             for (int i = 0; i < 3; i++) { float by = 97 + i * 6.2f; MenuKit.Txt(f, heads[i], 237, by, 40, 6, MenuKit.Soft, 0.6f); MenuKit.Txt(f, vals[i], 237, by, 70, 6, MenuKit.Bone, 0.6f, TextAnchor.UpperRight); }
             UIKit.Fill(f, 237, 116.5f, 70, 0.5f, MenuKit.Edge);
-            // senjata yang dimiliki (SMG, SNIPER, M60 & SCAR-L hanya bisa ditemukan di lapangan)
+            // senjata yang dimiliki (M60 hanya bisa ditemukan di lapangan)
             var owned = new List<string>();
             for (int i = 0; i < Balance.Weapons.Length; i++)
             {
                 var id = (WeaponId)i; if (!run.Owns(id)) continue;
                 int res = run.Reserve(id); owned.Add(Balance.Weapons[i].name + (res >= 0 ? " " + res : ""));
             }
+            if (run.hasSilencer) owned.Add("+ PEREDAM");
             MenuKit.Txt(f, string.Join("  ", owned), 237, 119.5f, 71, 22, MenuKit.Bone, 0.55f, TextAnchor.UpperLeft, true);
-            MenuKit.Txt(f, "SENJATA LAIN ADA DI LAPANGAN", 237, 148.5f, 72, 6, UIKit.Grey, 0.42f);
+            MenuKit.Txt(f, "M60 HANYA ADA DI LAPANGAN", 237, 148.5f, 72, 6, UIKit.Grey, 0.42f);
 
             MenuKit.Btn(f, "MAIN MENU", 8, 160, 76, 14, Game.I.ShowMainMenu);
             MenuKit.Btn(f, m == 2 ? "MULAI CHAPTER II" : "MULAI MISI " + m, 196, 160, 116, 14, Game.I.StartMission, true);

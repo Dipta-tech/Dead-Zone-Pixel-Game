@@ -15,6 +15,8 @@ namespace DeadZone
         public bool hasShotgun, hasRifle, hasSmg, hasSniper, hasM60, hasScar;
         public int shotgunReserve, rifleReserve, smgReserve, sniperReserve, m60Reserve, scarReserve;
         public int pistolReserve = 200; // pistol tidak lagi tak terbatas
+        public bool hasSilencer;  // peredam dari armory (pistol, SMG, rifle, SCAR-L, sniper)
+        public bool ch2Stripped;  // senjata chapter 1 sudah dilepas untuk chapter 2 (beli di armory sesudahnya tidak ikut dilepas saat CONTINUE)
         public int grenades = Balance.StartGrenades;
         public int upArmor, upDamage, upFireRate, upMaxHealth, upReload, upMove;
         public int kills;

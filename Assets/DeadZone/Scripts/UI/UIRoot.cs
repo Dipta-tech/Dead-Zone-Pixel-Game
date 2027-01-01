@@ -19,6 +19,7 @@ namespace DeadZone
         Action back;      // aksi tombol Esc untuk layar saat ini
         Action modalBack;
         string selectedItem = "shotgun";
+        string shopTab = "SENJATA"; // tab daftar armory: SENJATA / AMUNISI / UPGRADE
 
         public static void Create(Transform parent)
         {
@@ -482,11 +483,43 @@ namespace DeadZone
         }
 
         // ---------------------------------------------------------- armory
+        // barang senjata di toko -> senjatanya (null = bukan senjata)
+        public static WeaponId? ShopGun(string id)
+        {
+            switch (id)
+            {
+                case "shotgun": return WeaponId.Shotgun;
+                case "rifle": return WeaponId.Rifle;
+                case "smg": return WeaponId.Smg;
+                case "sniper": return WeaponId.Sniper;
+                case "scar": return WeaponId.Scar;
+            }
+            return null;
+        }
+        // amunisi baru (SMG, sniper, SCAR-L): senjata, jumlah per beli, batas cadangan
+        static bool ShopAmmo(string id, out WeaponId w, out int add)
+        {
+            switch (id)
+            {
+                case "ammo_smg": w = WeaponId.Smg; add = 70; return true;
+                case "ammo_sniper": w = WeaponId.Sniper; add = 10; return true;
+                case "ammo_scar": w = WeaponId.Scar; add = 60; return true;
+            }
+            w = WeaponId.Pistol; add = 0; return false;
+        }
+        static int AmmoCap(WeaponId w) => Balance.Weapons[(int)w].maxReserve;
+
         string Preview(ShopItem it)
         {
             var r = Game.I.run;
+            if (ShopAmmo(it.id, out var aw, out int add))
+            {
+                int res = r.Reserve(aw);
+                return r.Owns(aw) ? "CADANGAN " + res + " > " + Mathf.Min(AmmoCap(aw), res + add) : "BELUM PUNYA " + Balance.Weapons[(int)aw].name;
+            }
             switch (it.id)
             {
+                case "silencer": return r.hasSilencer ? "SUDAH TERPASANG" : "SUARA TEMBAKAN PELAN\nRADIUS TERDENGAR " + Balance.HearRange + " > " + Balance.SilencedHear;
                 case "shotgun": return "8X10 DMG - 1/DTK - MAG 6";
                 case "rifle": return "12 DMG - 9/DTK - MAG 30";
                 case "ammo_shotgun": return r.hasShotgun ? "CADANGAN " + r.shotgunReserve + " > " + Mathf.Min(60, r.shotgunReserve + 12) : "BELUM PUNYA SHOTGUN";
@@ -511,6 +544,14 @@ namespace DeadZone
             {
                 case "shotgun": if (r.hasShotgun) reason = "DIMILIKI"; break;
                 case "rifle": if (r.hasRifle) reason = "DIMILIKI"; break;
+                case "smg": if (r.hasSmg) reason = "DIMILIKI"; break;
+                case "sniper": if (r.hasSniper) reason = "DIMILIKI"; break;
+                case "scar": if (r.hasScar) reason = "DIMILIKI"; break;
+                case "silencer": if (r.hasSilencer) reason = "DIMILIKI"; break;
+                case "ammo_smg": case "ammo_sniper": case "ammo_scar":
+                    ShopAmmo(it.id, out var aw, out _);
+                    if (!r.Owns(aw)) reason = "BUTUH " + Balance.Weapons[(int)aw].name; else if (r.Reserve(aw) >= AmmoCap(aw)) reason = "PENUH";
+                    break;
                 case "ammo_shotgun": if (!r.hasShotgun) reason = "BUTUH SHOTGUN"; else if (r.shotgunReserve >= 60) reason = "PENUH"; break;
                 case "ammo_rifle": if (!r.hasRifle) reason = "BUTUH RIFLE"; else if (r.rifleReserve >= 300) reason = "PENUH"; break;
                 case "grenade": if (r.grenades >= Balance.MaxGrenades) reason = "PENUH"; break;
@@ -535,6 +576,11 @@ namespace DeadZone
             {
                 case "shotgun": r.hasShotgun = true; r.SetReserve(WeaponId.Shotgun, 36); break;
                 case "rifle": r.hasRifle = true; r.SetReserve(WeaponId.Rifle, 150); break;
+                case "smg": case "sniper": case "scar":
+                    { var w = ShopGun(it.id).Value; r.Give(w); r.SetReserve(w, Mathf.Max(r.Reserve(w), Balance.Weapons[(int)w].startReserve)); break; }
+                case "silencer": r.hasSilencer = true; break;
+                case "ammo_smg": case "ammo_sniper": case "ammo_scar":
+                    { ShopAmmo(it.id, out var w, out int add); r.SetReserve(w, r.Reserve(w) + add); break; }
                 case "ammo_shotgun": r.SetReserve(WeaponId.Shotgun, r.shotgunReserve + 12); break;
                 case "ammo_rifle": r.SetReserve(WeaponId.Rifle, r.rifleReserve + 60); break;
                 case "grenade": r.grenades = Mathf.Min(Balance.MaxGrenades, r.grenades + 3); break;
