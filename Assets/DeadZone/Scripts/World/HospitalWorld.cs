@@ -822,23 +822,69 @@ namespace DeadZone
                 }
             }
             Squad(ents);
+            Guns(ents, r);
+        }
+
+        // senjata di setiap lantai rumah sakit (chapter 2 dimulai hanya dengan pistol + belanja armory): 2 di lantai 5, 4 & 3, 3 di
+        // lantai dasar, di ruangan acak (bukan lorong/atap/tangga). Yang belum dimiliki lebih dulu; kalau semua sudah dimiliki atau
+        // sudah tergeletak di peta, senjata yang sama tetap ditaruh (diambil = tambahan peluru).
+        static readonly WeaponId[] FloorGuns = { WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Smg, WeaponId.Sniper, WeaponId.Scar };
+        static void Guns(Transform ents, System.Random r)
+        {
+            var used = new List<Vector2>();
+            foreach (char f in new[] { '5', '4', '3', '1' })
+            {
+                var rooms = lv.rooms.FindAll(x =>
+                {
+                    string k = KindOf(x.id); char fl = char.IsDigit(x.id[0]) ? x.id[0] : '5';
+                    return fl == f && x.id != Squad4 && k != "roof" && k != "hall" && k != "vhall" && k != "hallv" && k != "stairs" && x.interior.width >= 4f && x.interior.height >= 4f;
+                });
+                if (rooms.Count == 0) continue;
+                int want = f == '1' ? 3 : 2;
+                for (int i = 0, t = 0; i < want && t < 200; t++)
+                {
+                    var room = rooms[r.Next(rooms.Count)]; var it = room.interior;
+                    var p = new Vector2(it.xMin + 1.2f + (float)r.NextDouble() * (it.width - 2.4f), it.yMin + 1.2f + (float)r.NextDouble() * (it.height - 2.4f));
+                    var c = Level.Cell(p); bool ok = true;
+                    for (int dx = -1; dx <= 1 && ok; dx++) for (int dy = -1; dy <= 1 && ok; dy++) ok = lv.At(c.x + dx, c.y + dy) == '.';
+                    foreach (var u in used) if (ok && (u - p).sqrMagnitude < 12f * 12f) ok = false; // tersebar, tidak bertumpuk di satu ruangan
+                    foreach (var fu in items) if (ok && fu.solid) { float rr = Mathf.Max(fu.size.x, fu.size.y) * 0.5f + 0.9f; if ((fu.pos - p).sqrMagnitude < rr * rr) ok = false; } // tidak tertutup ranjang/meja
+                    if (!ok) continue;
+                    if (!Pickup.RandomMissingWeapon(out var w)) w = FloorGuns[r.Next(FloorGuns.Length)];
+                    Pickup.CreateWeapon(ents, p, w, false);
+                    used.Add(p); i++;
+                }
+            }
         }
 
         // regu lantai 4: 4 polisi (2 pistol, 2 shotgun) di balik barikade sekat timur lorong darurat, 2 warga sipil meringkuk
         // di belakang mereka. Sudah lewat lantai 4 (Retry di lantai 3 ke atas): langsung ikut pemain.
         public const string Squad4 = "4KE";
+        // anggota regu (slot 0-3 polisi: 2 shotgun, 2 pistol; 4-5 warga sipil tanpa senjata). Dipakai juga di jalanan kota
+        // untuk cutscene truk militer (StreetWorld.Rescue), dengan wajah & senjata yang sama.
+        public static Survivor SquadMember(Transform ents, Vector2 pos, int slot, bool joined)
+        {
+            var cops = SoldierLook.Officers; var civ = SoldierLook.Civilians;
+            switch (slot)
+            {
+                case 0: return Survivor.CreateSquad(ents, pos, 0, cops[0], WeaponId.Shotgun, false, joined);
+                case 1: return Survivor.CreateSquad(ents, pos, 1, cops[1], WeaponId.Shotgun, false, joined);
+                case 2: return Survivor.CreateSquad(ents, pos, 2, cops[2], WeaponId.Pistol, false, joined);
+                case 3: return Survivor.CreateSquad(ents, pos, 3, cops[0], WeaponId.Pistol, false, joined);
+                case 4: return Survivor.CreateSquad(ents, pos, 4, civ[3 % civ.Length], WeaponId.Pistol, true, joined);
+                default: return Survivor.CreateSquad(ents, pos, 5, civ[8 % civ.Length], WeaponId.Pistol, true, joined);
+            }
+        }
         static void Squad(Transform ents)
         {
             var room = lv.RoomById(Squad4); if (room == null) return;
             var it = room.interior; float cx = it.xMax, cy = it.center.y; bool joined = HospitalLift.Stage >= 3 && HospitalLift.Stage < 5;
-            var cops = SoldierLook.Officers;
-            Survivor.CreateSquad(ents, new Vector2(cx - 1.9f, cy + 0.55f), 0, cops[0], WeaponId.Shotgun, false, joined);
-            Survivor.CreateSquad(ents, new Vector2(cx - 1.9f, cy - 0.6f), 1, cops[1], WeaponId.Shotgun, false, joined);
-            Survivor.CreateSquad(ents, new Vector2(cx - 3.2f, cy + 1.9f), 2, cops[2], WeaponId.Pistol, false, joined);
-            Survivor.CreateSquad(ents, new Vector2(cx - 3.4f, cy - 1.8f), 3, cops[0], WeaponId.Pistol, false, joined);
-            var civ = SoldierLook.Civilians;
-            Survivor.CreateSquad(ents, new Vector2(it.xMin + 8.6f, cy - 2.0f), 4, civ[3 % civ.Length], WeaponId.Pistol, true, joined);
-            Survivor.CreateSquad(ents, new Vector2(it.xMin + 10.2f, cy - 1.6f), 5, civ[8 % civ.Length], WeaponId.Pistol, true, joined);
+            SquadMember(ents, new Vector2(cx - 1.9f, cy + 0.55f), 0, joined);
+            SquadMember(ents, new Vector2(cx - 1.9f, cy - 0.6f), 1, joined);
+            SquadMember(ents, new Vector2(cx - 3.2f, cy + 1.9f), 2, joined);
+            SquadMember(ents, new Vector2(cx - 3.4f, cy - 1.8f), 3, joined);
+            SquadMember(ents, new Vector2(it.xMin + 8.6f, cy - 2.0f), 4, joined);
+            SquadMember(ents, new Vector2(it.xMin + 10.2f, cy - 1.6f), 5, joined);
             // lentera baterai: satu-satunya cahaya hangat di lantai 4
             var l = LightKit.Make("HospLight", ents, Light2D.LightType.Point); l.transform.position = new Vector2(cx - 5.5f, cy - 1.2f);
             l.pointLightOuterRadius = 4.6f; l.pointLightInnerRadius = 0.4f; l.intensity = 0.55f; l.color = new Color(1f, 0.78f, 0.5f); l.falloffIntensity = 0.7f;

@@ -12,11 +12,16 @@ namespace DeadZone
     {
         public static readonly List<Survivor> All = new List<Survivor>();
         public static bool Rescued;
-        internal static void ResetStatics() { All.Clear(); Rescued = false; hitBuf.Clear(); }
-        public static void ResetAll() { All.Clear(); Rescued = false; }
+        internal static void ResetStatics() { All.Clear(); Rescued = false; hitBuf.Clear(); TruckDoor = null; }
+        public static void ResetAll() { All.Clear(); Rescued = false; TruckDoor = null; }
+        // cutscene penyelamatan chapter 2 (StreetWorld.Rescue): regu rumah sakit berlari bergiliran ke bak truk militer lalu naik
+        public static Vector2? TruckDoor;
+        public bool Squad => hosp;   // anggota regu lantai 4 rumah sakit (polisi / warga)
+        public int Slot => slotIx;
 
         public static readonly string[] Names = { "RAKA", "DIMAS", "YOGA", "BAYU", "COMMANDER GAZZ" };
         public const int Sergeant = 4;
+        const float TorchReach = 8.5f; // jangkauan senter Commander
         static readonly WeaponId[] Guns = { WeaponId.Pistol, WeaponId.Shotgun, WeaponId.Rifle, WeaponId.Sniper, WeaponId.M60 };
         // damage, tembakan/detik, jangkauan, pellet, sebaran (derajat), tembus
         static readonly float[] Dmg = { 16f, 9f, 11f, 130f, 15f };
@@ -48,6 +53,7 @@ namespace DeadZone
         SpriteRenderer shadow, mark;
         SoldierRig rig; // rangka yang sama dengan hero: membidik, menggenggam, reload
         float waveV, reloadT;
+        static readonly RaycastHit2D[] torchHits = new RaycastHit2D[8]; static ContactFilter2D torchFilter;
         Light2D torch; float torchOut, torchK = 1f; // senter kecil redup, hanya Commander Gazz
         int shots;
         float cd, scanT, helpT, stuckT;
@@ -95,10 +101,13 @@ namespace DeadZone
             if (s.kind == 3) s.laser = LaserSight.Create(go.transform); // BAYU (sniper): laser bidik merah seperti sniper pemain
             if (s.kind == Sergeant)
             {
-                // jauh lebih kecil & redup dari senter pemain, tanpa bayangan supaya ringan
+                // senter taktis di senjata Commander: lebih kecil & redup dari senter pemain, tanpa bayangan supaya ringan
                 var t = s.torch = LightKit.Make("CommanderTorch", go.transform, Light2D.LightType.Point);
-                t.pointLightOuterRadius = 6.5f; t.pointLightInnerRadius = 0.6f; t.pointLightOuterAngle = 62f; t.pointLightInnerAngle = 20f;
-                t.color = new Color(1f, 0.93f, 0.78f); t.falloffIntensity = 0.65f; t.intensity = 0f;
+                // jari-jari dalam & falloff disamakan dengan senter pemain: dengan jari-jari dalam 0.6 cahayanya habis di dekat lensa
+                // sehingga aspal nyaris tidak terkena (itulah kenapa senter Commander dulu "tidak ada")
+                t.pointLightOuterRadius = TorchReach; t.pointLightInnerRadius = 3f; t.pointLightOuterAngle = 66f; t.pointLightInnerAngle = 24f;
+                t.color = new Color(1f, 0.93f, 0.78f); t.falloffIntensity = 0.42f; t.intensity = 0f;
+                t.volumetricEnabled = true; t.volumeIntensity = 0f; // kabut tipis di dalam sorot, supaya batang cahayanya terlihat
             }
             s.cd = Random.value;
             s.lastPos = pos;
@@ -167,7 +176,7 @@ namespace DeadZone
             var pl = Player.I;
             if (!following) MarkPose();
             if (!pl || Game.I.State != GameState.Playing) { if (Time.timeScale > 0f) Pose(Time.deltaTime, Vector2.zero, following); return; }
-            if (pl.Evacuated) { BoardStep(Time.deltaTime, pl); return; } // ikut naik helikopter
+            if (pl.Evacuated || (hosp && TruckDoor.HasValue)) { BoardStep(Time.deltaTime, pl); return; } // ikut naik helikopter / truk militer
             float dt = Time.deltaTime;
             Vector2 pos = rb.position, pp = pl.transform.position;
 
@@ -271,11 +280,12 @@ namespace DeadZone
             if (!following) { gameObject.SetActive(false); return; }
             if (rb.simulated) { rb.linearVelocity = Vector2.zero; rb.simulated = false; target = null; }
             boardT += dt; rig.motion.kneel = false;
-            Vector2 p = transform.position, d = pl.BoardTo - p;
-            float len = d.magnitude, v = Mathf.Max(5.5f, len / 1.2f);
+            bool truck = hosp && TruckDoor.HasValue;
+            Vector2 p = transform.position, d = (truck ? TruckDoor.Value : pl.BoardTo) - p;
+            float len = d.magnitude, v = truck ? 4.2f : Mathf.Max(5.5f, len / 1.2f); // ke truk: berlari kecil, tidak melesat
             if (len < 0.15f) { gameObject.SetActive(false); return; }
             aimDir = d / len;
-            bool go = boardT > 0.25f + kind * 0.28f;
+            bool go = boardT > 0.25f + (hosp ? slotIx * 0.45f : kind * 0.28f);
             if (go) transform.position = p + aimDir * Mathf.Min(len, v * dt);
             Pose(dt, go ? aimDir * v : Vector2.zero, false);
         }
@@ -326,13 +336,23 @@ namespace DeadZone
             Vector2 at = rig.LampPoint; float want = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg - 90f;
             torch.transform.position = at;
             torch.transform.rotation = Quaternion.Euler(0, 0, Mathf.LerpAngle(torch.transform.eulerAngles.z, want, 1f - Mathf.Exp(-10f * dt)));
-            var hit = Physics2D.Raycast(rb.position, torch.transform.up, 6.5f, Layers.WallMask);
-            torchOut = Mathf.MoveTowards(torchOut, hit ? Mathf.Max(1.2f, hit.distance + 0.6f) : 6.5f, dt * 18f);
-            // dekat pemain (ikut atau berjaga di helipad): sorot Commander padam pelan supaya tidak tampak senter dobel
-            // bertumpuk dengan senter pemain; tinggal titik lampu kecil di senjatanya
-            var pl = Player.I; bool near = pl && !pl.Dead && ((Vector2)pl.transform.position - rb.position).sqrMagnitude < 12f * 12f;
-            torchK = Mathf.MoveTowards(torchK, near ? 0f : 1f, dt * 2.5f);
-            torch.pointLightOuterRadius = torchOut; torch.intensity = 0.85f * torchK; torch.enabled = torchK > 0.01f;
+            // sorot berhenti di tembok / kendaraan tinggi; mobil kecil dilewati (sama seperti senter pemain)
+            float reach = TorchReach; torchFilter.SetLayerMask(Layers.WallMask);
+            int n = Physics2D.Raycast(rb.position, torch.transform.up, torchFilter, torchHits, TorchReach);
+            for (int i = 0; i < n; i++) if (torchHits[i].distance < reach && !torchHits[i].collider.GetComponent<LowCover>()) reach = torchHits[i].distance;
+            torchOut = Mathf.MoveTowards(torchOut, reach < TorchReach ? Mathf.Max(1.2f, reach + 0.6f) : TorchReach, dt * 18f);
+            // Senter Commander selalu menyala (dulu dipadamkan bila dekat pemain, sehingga saat ikut ia tampak tanpa senter).
+            // Hanya saat berdiri rapat DAN menyorot ke arah yang sama dengan pemain sorotnya diredam, supaya tidak menumpuk
+            // menjadi satu kerucut yang terlalu silau.
+            var pl = Player.I; float dimTo = 1f;
+            if (pl && !pl.Dead && pl.TorchOn)
+            {
+                float d = ((Vector2)pl.transform.position - rb.position).magnitude, same = Mathf.Clamp01(Vector2.Dot(torch.transform.up, pl.AimDir));
+                dimTo = 1f - 0.45f * same * same * Mathf.Clamp01(1.6f - d / 3f);
+            }
+            torchK = Mathf.MoveTowards(torchK, dimTo, dt * 2.5f);
+            // kira-kira setengah kekuatan senter pemain (4.8); dulu 0.95 -> di aspal gelap hampir tak terlihat
+            torch.pointLightOuterRadius = torchOut; torch.pointLightInnerRadius = Mathf.Min(3f, torchOut * 0.4f); torch.intensity = 2.5f * torchK; torch.volumeIntensity = 0.02f * torchK; torch.enabled = torchK > 0.01f;
             rig.BeamSide = Mathf.Clamp01((Mathf.Abs(Mathf.Cos(aimAng * Mathf.Deg2Rad)) - 0.2f) / 0.3f);
             rig.Lamp(0.75f * Mathf.Lerp(0.35f, 1f, torchK), Mathf.Min(1.6f, torchOut * 0.3f) * torchK);
         }

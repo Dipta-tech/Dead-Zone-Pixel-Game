@@ -14,9 +14,10 @@ namespace DeadZone
     public static class StreetWorld
     {
         public static Vector2 Station, HospDoor; // tengah mulut tangga stasiun, muka dinding rumah sakit di atas titik awal
+        public static RectInt Lane, Walk;        // jalur truk militer penjemput & jalur lari regu dari pintu ke bak truk (cutscene Rescue): tanpa prop acak
         static float stationWall;
         static readonly List<(Vector2 pos, float rot, int kind)> parked = new List<(Vector2, float, int)>();
-        internal static void ResetStatics() { Station = HospDoor = Vector2.zero; parked.Clear(); }
+        internal static void ResetStatics() { Station = HospDoor = Vector2.zero; Lane = Walk = new RectInt(); parked.Clear(); }
 
         static bool Bld(Level lv, int x, int y) { char c = lv.At(x, y); return c == '#' || c == ' '; }
 
@@ -42,7 +43,11 @@ namespace DeadZone
             // ambulans & mobil polisi yang ditinggalkan di depan IGD (petaknya ditandai supaya mobil acak tidak menumpuk di sini)
             parked.Add((HospDoor + new Vector2(-7.5f, -4.2f), 8f, CarModel.Ambulance));
             parked.Add((HospDoor + new Vector2(8.5f, -5.4f), 196f, CarModel.Ambulance));
-            parked.Add((HospDoor + new Vector2(14f, -10.5f), 120f, CarModel.Police));
+            parked.Add((HospDoor + new Vector2(15.5f, -6.6f), 150f, CarModel.Police)); // digeser dari jalur truk penjemput
+            // jalur truk militer: masuk dari jalan timur, memutar balik di pelataran, berhenti di depan pintu lalu keluar lagi ke timur.
+            // Prop acak tidak ditaruh di sini (CityBuilder.Fits). Zombie peta tetap ada; selama adegan yang berdiri di jalur disembunyikan.
+            Lane = new RectInt(Mathf.FloorToInt(HospDoor.x) - 3, Mathf.FloorToInt(HospDoor.y) - 21, 48, 12);
+            Walk = new RectInt(Mathf.FloorToInt(HospDoor.x) - 2, Mathf.FloorToInt(HospDoor.y) - 10, 6, 10);
             foreach (var p in parked)
             {
                 var sz = CarModel.Size(p.kind); float r = Mathf.Max(sz.x, sz.y) * 0.5f;
@@ -75,7 +80,7 @@ namespace DeadZone
                 CityBuilder.PoliceLights(car.transform, p.pos + fwd * CarModel.BarX, fwd); // lampu rotator masih berputar
             }
             Fire.Create(root, HospDoor + new Vector2(-12f, -9f), 0.6f, true, true);
-            Fire.Create(root, HospDoor + new Vector2(3f, -12f), 0.35f, true, false);
+            Fire.Create(root, HospDoor + new Vector2(-6f, -13f), 0.35f, true, false);
 
             // ---- pintu masuk stasiun bawah tanah
             if (Station == Vector2.zero) return;
@@ -95,19 +100,116 @@ namespace DeadZone
             st.gameObject.AddComponent<SubwayGate>().Init(new Vector2(Station.x, stationWall));
         }
 
-        // dipanggil setelah peta jalanan dibangun (Game.GoStreet): keluar dari pintu kaca, kamera memperlihatkan jalanan
-        public static IEnumerator Arrive()
+        // dipanggil setelah peta jalanan dibangun (Game.GoStreet): keluar dari pintu kaca, kamera memperlihatkan jalanan.
+        // squad = slot regu polisi/warga yang ikut keluar rumah sakit: mereka keluar di belakang pemain lalu dijemput truk militer.
+        public static IEnumerator Arrive(List<int> squad = null)
         {
             var p = Player.I; if (!p) yield break;
             Player.Cine = true; Vector2 at = p.transform.position; p.Face(Vector2.down);
             Player.CineTo = at + Vector2.down * 2.2f;
+            var crew = new List<Survivor>();
+            if (squad != null && Level.I)
+                for (int i = 0; i < squad.Count; i++)
+                {
+                    var s = HospitalWorld.SquadMember(Level.I.transform, HospDoor + new Vector2(-1.5f + (i % 3) * 1.5f, -0.9f - (i / 3) * 0.8f), squad[i], true);
+                    if (s) crew.Add(s);
+                }
             ScreenFade.To(0f, 1.1f);
             float t = 0f; while (t < 1.2f) { t += Time.deltaTime; yield return null; }
+            if (crew.Count > 0) yield return Rescue(p, crew);
             Player.Cine = false; Player.CineTo = null;
             HUD.I?.Banner("JALANAN KOTA", UIKit.Amber);
             HUD.I?.Toast("STASIUN BAWAH TANAH ADA DI UJUNG JALAN TIMUR", UIKit.White);
             AudioManager.I?.Play("sfx_runner_screech", 0.5f, 0.1f);
             Mission.I?.Refresh();
+        }
+
+        // ------------------------------------------------------------ cutscene: truk militer menjemput regu rumah sakit
+        // Truk masuk dari jalan timur, melambat & memutar balik di pelataran, berhenti dengan bak menghadap pintu rumah sakit.
+        // Seorang tentara turun menjaga, polisi & warga berlari bergiliran naik ke bak, truk lalu pergi lagi ke timur.
+        const float TurnR = 3.5f;
+        static readonly Vector2 PathA = new Vector2(30f, -11.5f), PathB = new Vector2(2f, -11.5f), PathStop = new Vector2(5.6f, -18.5f); // relatif pintu RS
+        static float L1 => PathA.x - PathB.x;
+        static float L3 => PathStop.x - PathB.x;
+        static float PathLen => L1 + Mathf.PI * TurnR + L3;
+        // posisi & arah truk pada jarak s sepanjang jalur masuk
+        static void PathAt(float s, out Vector2 pos, out float rot)
+        {
+            var d = HospDoor;
+            if (s <= L1) { pos = d + PathA + Vector2.left * s; rot = 180f; return; }
+            s -= L1; float arc = Mathf.PI * TurnR;
+            if (s <= arc) { float th = Mathf.PI * 0.5f + s / TurnR; var c = d + PathB + Vector2.down * TurnR; pos = c + new Vector2(Mathf.Cos(th), Mathf.Sin(th)) * TurnR; rot = th * Mathf.Rad2Deg + 90f; return; }
+            s -= arc; pos = d + PathB + Vector2.down * (2f * TurnR) + Vector2.right * s; rot = 0f;
+        }
+
+        static IEnumerator Rescue(Player p, List<Survivor> crew)
+        {
+            var d = HospDoor; var cam = CameraRig.I; var oldTarget = cam ? cam.target : null;
+            var focus = new GameObject("RescueCam").transform; focus.position = p.transform.position;
+            if (cam) cam.target = focus;
+            Vector2 look = d + new Vector2(4f, -14f); float t = 0f; // antara pintu & tempat truk berhenti, sedikit diperlebar
+            void Cam(float dt, bool back)
+            {
+                t += dt; float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 1.6f));
+                focus.position = back ? Vector2.Lerp(look, p.transform.position, k) : Vector2.Lerp(p.transform.position, look, k);
+                View.WantZoom = back ? Mathf.Lerp(1.18f, 1f, k) : Mathf.Lerp(1f, 1.18f, k);
+            }
+            // zombie yang kebetulan berdiri di jalur truk disembunyikan selama adegan
+            var laneW = new Rect(Lane.xMin, Lane.yMin, Lane.width, Lane.height); var hidden = new List<Enemy>();
+            foreach (var e in new List<Enemy>(Enemy.Alive)) if (e && laneW.Contains(e.transform.position)) { e.gameObject.SetActive(false); hidden.Add(e); }
+
+            HUD.I?.Toast("RADIO: \"TRUK EVAKUASI MENUJU PINTU IGD, SIAPKAN YANG SELAMAT!\"", UIKit.Amber);
+            PathAt(0f, out var pos, out var rot);
+            var truck = MilitaryTruck.Create(Level.I ? Level.I.transform : null, pos, rot);
+            float s = 0f, total = PathLen;
+            while (s < total - 0.02f)
+            {
+                float dt = Time.deltaTime; Cam(dt, false);
+                float vmax = s < L1 ? 9f : 4.2f, approach = 4.2f + Mathf.Sqrt(2f * 2.6f * Mathf.Max(0f, L1 - s)), stop = 0.5f + Mathf.Sqrt(2f * 2.4f * Mathf.Max(0f, total - s));
+                truck.speed = Mathf.Min(vmax, approach, stop); s = Mathf.Min(total, s + truck.speed * dt);
+                PathAt(s, out pos, out rot); truck.Move(pos, rot);
+                p.Face((Vector2)truck.transform.position - (Vector2)p.transform.position);
+                yield return null;
+            }
+            truck.speed = 0f; truck.Hiss();
+            float w = 0f; while (w < 0.5f) { w += Time.deltaTime; Cam(Time.deltaTime, false); yield return null; }
+            // tentara melompat turun dari bak & berjaga, pintu belakang sudah diturunkan
+            Vector2 rear = (Vector2)truck.transform.position + Vector2.left * 3.15f;
+            AudioManager.I?.Play("sfx_crate_open", 0.8f, 0.05f, rear);
+            var guard = CutHero.MakeSoldier(truck.transform.parent, rear + new Vector2(-0.5f, -1.35f), SoldierLook.Soldiers[1], WeaponId.Scar, true); guard.left = true;
+            HUD.I?.Toast("TENTARA: \"CEPAT NAIK! KAMI BAWA KALIAN KE ZONA AMAN!\"", UIKit.Amber);
+            Survivor.TruckDoor = rear;
+            w = 0f;
+            while (w < 14f)
+            {
+                float dt = Time.deltaTime; w += dt; Cam(dt, false); guard.Tick(dt);
+                Vector2 gp = guard.transform.position; Survivor next = null; foreach (var c in crew) if (c && c.gameObject.activeSelf) { next = c; break; }
+                guard.left = next == null || ((Vector2)next.transform.position).x < gp.x; // menoleh ke yang sedang berlari naik
+                if (next == null) break;
+                p.Face((Vector2)next.transform.position - (Vector2)p.transform.position);
+                yield return null;
+            }
+            Survivor.TruckDoor = null; foreach (var c in crew) if (c) { Survivor.All.Remove(c); UnityEngine.Object.Destroy(c.gameObject); } // sudah di dalam bak truk: keluar dari tim pemain
+            HUD.I?.Banner("POLISI & WARGA DIEVAKUASI", UIKit.Amber);
+            w = 0f; while (w < 0.6f) { float dt = Time.deltaTime; w += dt; Cam(dt, false); guard.Tick(dt); yield return null; }
+            UnityEngine.Object.Destroy(guard.gameObject); // naik kembali ke bak
+            AudioManager.I?.Play("sfx_crate_open", 0.7f, 0.05f, rear);
+            w = 0f; while (w < 0.5f) { w += Time.deltaTime; Cam(Time.deltaTime, false); yield return null; }
+            // truk berangkat ke timur, kamera kembali ke pemain
+            t = 0f; float x0 = truck.transform.position.x;
+            while (truck && truck.transform.position.x < d.x + 44f)
+            {
+                float dt = Time.deltaTime; Cam(dt, true);
+                truck.speed = Mathf.Min(11f, truck.speed + 3.2f * dt);
+                truck.Move((Vector2)truck.transform.position + Vector2.right * truck.speed * dt, 0f);
+                if (t > 1.8f && truck.transform.position.x > x0 + 14f) break; // sudah cukup jauh dari layar
+                yield return null;
+            }
+            float fade = 0f; while (truck && fade < 1.2f) { float dt = Time.deltaTime; fade += dt; truck.speed = Mathf.Min(11f, truck.speed + 3.2f * dt); truck.Move((Vector2)truck.transform.position + Vector2.right * truck.speed * dt, 0f); truck.Fade(1f - fade / 1.2f); yield return null; }
+            if (truck) UnityEngine.Object.Destroy(truck.gameObject);
+            foreach (var e in hidden) if (e) e.gameObject.SetActive(true);
+            if (cam && cam.target == focus) cam.target = oldTarget ? oldTarget : p.transform;
+            UnityEngine.Object.Destroy(focus.gameObject);
         }
 
         // ------------------------------------------------------------ model
@@ -179,12 +281,24 @@ namespace DeadZone
                 CarModel.Cyl(b, P(x - s * 0.3f, 0.2f, 0.9f), P(x - s * 0.3f, L, 0.9f), 0.035f, 0.035f, steel, 6, null, Steel);  // pegangan
                 for (float y = 0.4f; y < L; y += 1.4f) CarModel.Cyl(b, P(x, y, 1.1f), P(x, y, 2.6f), 0.05f, 0.05f, steel, 6, null, Steel); // tiang kanopi
             }
-            // kanopi kaca melengkung
-            for (int i = 0; i < 8; i++)
+            // kanopi kaca melengkung: panel kaca gelap kebiruan yang mengilap (bercak debu beda-beda) di antara rangka baja lengkung
+            // tiap 0.95 m dan batang memanjang di tiap sambungan panel; lampu neon di bawah rangka. (Dulu 8 bidang biru polos.)
             {
-                float a0 = Mathf.PI * i / 8f, a1 = Mathf.PI * (i + 1) / 8f; float R = Wd * 0.5f + 0.35f;
-                Vector3 A(float a, float y) => P(-Mathf.Cos(a) * R, y, 2.6f + Mathf.Sin(a) * 0.8f);
-                b.Quad(A(a0, -0.1f), A(a1, -0.1f), A(a1, L + 0.4f), A(a0, L + 0.4f), G(120, 170, 200, 0.2f), false, Vector3.back);
+                const int Seg = 12; float R = Wd * 0.5f + 0.35f, y0 = -0.1f, y1 = L + 0.4f; int bays = Mathf.RoundToInt((y1 - y0) / 0.95f); float bay = (y1 - y0) / bays;
+                Vector3 A(float a, float y, float lift = 0f) => P(-Mathf.Cos(a) * (R + lift), y, 2.6f + Mathf.Sin(a) * (0.8f + lift) + lift * 0.2f);
+                for (int i = 0; i < Seg; i++)
+                    for (int j = 0; j < bays; j++)
+                    {
+                        float a0 = Mathf.PI * i / Seg, a1 = Mathf.PI * (i + 1) / Seg, ya = y0 + j * bay, yb = ya + bay;
+                        float dirt = Mathf.PerlinNoise(i * 0.61f + 3.1f, j * 0.73f + 1.7f);
+                        var pane = Color.Lerp(G(40, 62, 78, 0.12f), G(92, 98, 92, 0.6f), dirt * dirt * 0.8f);
+                        b.Quad(A(a0, ya), A(a1, ya), A(a1, yb), A(a0, yb), pane, false, Vector3.back);
+                    }
+                var rib = G(170, 176, 180, 0.35f);
+                for (int j = 0; j <= bays; j++)
+                    for (int i = 0; i < Seg; i++) { float y = y0 + j * bay; CarModel.Cyl(b, A(Mathf.PI * i / Seg, y, 0.03f), A(Mathf.PI * (i + 1) / Seg, y, 0.03f), 0.045f, 0.045f, rib, 6, null, Steel); }
+                for (int i = 0; i <= Seg; i++) { float a = Mathf.PI * i / Seg; CarModel.Cyl(b, A(a, y0, 0.025f), A(a, y1, 0.025f), i == 0 || i == Seg ? 0.06f : 0.028f, i == 0 || i == Seg ? 0.06f : 0.028f, rib, 6, null, Steel); }
+                for (int j = 1; j < bays; j += 2) CarModel.Box(b, P(0f, y0 + j * bay, 2.62f), new Vector3(0.9f, 0.08f, 0.04f), G(235, 240, 255, 1f), Lamp); // neon di bawah kanopi
             }
             CarModel.Box(b, P(0f, L + 0.4f, 2.6f), new Vector3(Wd + 0.8f, 0.1f, 0.12f), steel, Steel);
             // papan nama stasiun di depan kanopi
@@ -224,6 +338,79 @@ namespace DeadZone
             Player.Cine = false; Player.CineTo = null;
             Mission.I?.Extract();
             ScreenFade.To(0f, 0.8f);
+        }
+    }
+
+    // truk evakuasi tentara untuk cutscene penjemputan: model truk pos militer (varian bak terbuka berbangku), lampu depan menyala,
+    // lampu rem, collider kinematik (mendorong zombie yang menghalangi), suara mesin diesel prosedural yang ikut laju truk.
+    public class MilitaryTruck : MonoBehaviour
+    {
+        public float speed;
+        Rigidbody2D rb; AudioSource eng, fx; Light2D[] lamps; Light2D[] tails; float baseVol = 1f;
+        static AudioClip idleClip, hissClip;
+
+        public static MilitaryTruck Create(Transform parent, Vector2 pos, float rot)
+        {
+            var go = new GameObject("RescueTruck"); go.transform.SetParent(parent, false); go.transform.position = pos; go.transform.rotation = Quaternion.Euler(0, 0, rot);
+            var me = CampModel.ArmyTruck(4);
+            CarModel.Part(go.transform, "model", me, CarModel.Mat, Order.Wall + 1); CarModel.Part(go.transform, "shadow", me, CarModel.ShadowMat, Order.Blood + 1);
+            var m = go.AddComponent<MilitaryTruck>();
+            go.layer = Layers.Wall;
+            m.rb = go.AddComponent<Rigidbody2D>(); m.rb.bodyType = RigidbodyType2D.Kinematic; m.rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            go.AddComponent<BoxCollider2D>().size = new Vector2(5.6f, 2.0f);
+            m.lamps = new Light2D[2]; m.tails = new Light2D[2];
+            for (int i = 0; i < 2; i++)
+            {
+                float y = i == 0 ? -0.46f : 0.46f;
+                var l = LightKit.Make("TruckLamp", go.transform, Light2D.LightType.Point); l.transform.localPosition = new Vector3(2.75f, y, 0f); l.transform.localRotation = Quaternion.Euler(0, 0, -90f);
+                l.color = new Color(1f, 0.93f, 0.78f); l.pointLightOuterRadius = 10f; l.pointLightInnerRadius = 4f; l.pointLightOuterAngle = 62f; l.pointLightInnerAngle = 26f; l.falloffIntensity = 0.42f; l.intensity = 1.5f; // jari-jari dalam besar: sorot sampai ke aspal
+                m.lamps[i] = l;
+                var r = LightKit.Make("TruckTail", go.transform, Light2D.LightType.Point); r.transform.localPosition = new Vector3(-2.95f, y * 1.7f, 0f);
+                r.color = new Color(1f, 0.12f, 0.08f); r.pointLightOuterRadius = 1.8f; r.pointLightInnerRadius = 0.1f; r.falloffIntensity = 0.7f; r.intensity = 0.9f;
+                m.tails[i] = r;
+            }
+            Clips();
+            m.eng = go.AddComponent<AudioSource>(); m.eng.playOnAwake = false; m.eng.spatialBlend = 0f; m.eng.loop = true; m.eng.clip = idleClip; m.eng.volume = 0f; m.eng.Play();
+            m.fx = go.AddComponent<AudioSource>(); m.fx.playOnAwake = false; m.fx.spatialBlend = 0f;
+            return m;
+        }
+
+        public void Move(Vector2 pos, float rot) { rb.MovePosition(pos); rb.MoveRotation(rot); }
+        public void Hiss() { if (fx && hissClip) fx.PlayOneShot(hissClip, 0.55f * Vol); foreach (var t in tails) if (t) t.intensity = 1.6f; }
+        public void Fade(float k) { baseVol = Mathf.Clamp01(k); }
+        static float Vol => Settings.Master / 100f * Settings.Sfx / 100f;
+
+        void Update()
+        {
+            if (!eng) return;
+            var pl = Player.I; float dist = pl ? Vector2.Distance(pl.transform.position, transform.position) : 20f;
+            float near = Mathf.Lerp(0.55f, 0.05f, Mathf.Clamp01(dist / 40f));
+            eng.volume = near * baseVol * Vol * (Game.I && Game.I.State == GameState.Playing ? 1f : 0f);
+            eng.pitch = Mathf.Lerp(eng.pitch, 0.82f + speed * 0.055f, Time.deltaTime * 4f);
+            if (speed > 0.5f) foreach (var t in tails) if (t) t.intensity = Mathf.MoveTowards(t.intensity, 0.9f, Time.deltaTime * 2f);
+        }
+
+        // suara dibuat sekali: deru diesel 2 detik yang menyambung mulus & desis rem angin
+        static void Clips()
+        {
+            if (idleClip && hissClip) return;
+            const int sr = 44100; const float Tau = Mathf.PI * 2f; var r = new System.Random(17);
+            float lp = 0f, lp2 = 0f; var idle = new float[sr * 2];
+            for (int i = 0; i < idle.Length; i++)
+            {
+                float t = i / (float)sr, n = (float)r.NextDouble() * 2f - 1f; lp += (n - lp) * 0.04f; lp2 += (n - lp2) * 0.25f;
+                float fire = 0.55f + 0.45f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(Tau * 16f * t), 3f); // denyut silinder (16 Hz, pas dalam 2 detik)
+                float body = Mathf.Sin(Tau * 32f * t) * 0.34f + Mathf.Sin(Tau * 64f * t + 0.6f) * 0.17f + Mathf.Sin(Tau * 96f * t + 1.1f) * 0.08f + Mathf.Sin(Tau * 48f * t) * 0.1f;
+                idle[i] = Mathf.Clamp((body + lp * 2.6f + lp2 * 0.08f) * fire * 0.8f, -1f, 1f);
+            }
+            var hiss = new float[(int)(sr * 0.9f)]; float hp = 0f, prev = 0f;
+            for (int i = 0; i < hiss.Length; i++)
+            {
+                float t = i / (float)sr, n = (float)r.NextDouble() * 2f - 1f; hp = 0.82f * (hp + n - prev); prev = n;
+                hiss[i] = hp * 0.5f * Mathf.Exp(-t * 3.2f) * Mathf.Clamp01(t / 0.02f);
+            }
+            idleClip = AudioClip.Create("truck_idle", idle.Length, 1, sr, false); idleClip.SetData(idle, 0);
+            hissClip = AudioClip.Create("truck_hiss", hiss.Length, 1, sr, false); hissClip.SetData(hiss, 0);
         }
     }
 

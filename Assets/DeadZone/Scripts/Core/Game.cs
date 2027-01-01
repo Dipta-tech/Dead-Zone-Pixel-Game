@@ -197,6 +197,9 @@ namespace DeadZone
             float hp = p ? p.hp : 0f, armor = p ? p.armor : 0f; bool torch = p == null || p.TorchOn;
             int[] mag = p ? (int[])p.mag.Clone() : null, res = p ? (int[])p.reserve.Clone() : null; var cur = p ? p.cur : WeaponId.Pistol;
             float time = m ? m.time : 0f; int kills = m ? m.kills : 0, ck = m ? m.creditsKill : 0, cp = m ? m.creditsPickup : 0, sf = m ? m.shotsFired : 0, sh = m ? m.shotsHit : 0;
+            // regu polisi & warga yang masih ikut pemain keluar rumah sakit: di jalanan mereka dijemput truk militer (cutscene)
+            var squad = new System.Collections.Generic.List<int>();
+            foreach (var s in Survivor.All) if (s && s.gameObject.activeInHierarchy && s.following && s.Squad) squad.Add(s.Slot);
             HospitalLift.Stage = 5;
             Build(2);
             if (mag != null && level.player) level.player.Restore(hp, armor, mag, res, cur, torch);
@@ -206,7 +209,7 @@ namespace DeadZone
             SetState(GameState.Playing);
             AudioManager.I.Ambience(true);
             UIRoot.I.ShowHUD();
-            StartCoroutine(StreetWorld.Arrive());
+            StartCoroutine(StreetWorld.Arrive(squad));
         }
 
         public void BeginPlay()

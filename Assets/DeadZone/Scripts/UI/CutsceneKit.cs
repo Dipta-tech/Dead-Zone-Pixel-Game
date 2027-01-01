@@ -264,13 +264,21 @@ namespace DeadZone
         }
 
         // tentara (latar lobby): rangka pemain biasa dengan senapan
-        public static CutHero MakeSoldier(Transform parent, Vector2 pos)
+        public static CutHero MakeSoldier(Transform parent, Vector2 pos) => MakeSoldier(parent, pos, SoldierLook.Hero, WeaponId.Rifle);
+        // figuran adegan di dalam permainan (mis. tentara penjaga truk evakuasi): wajah & senjata sendiri, tampil di kamera 3D miring
+        public static CutHero MakeSoldier(Transform parent, Vector2 pos, SoldierLook look, WeaponId gun, bool world)
+        {
+            var h = MakeSoldier(parent, pos, look, gun); h.name = "CutSoldier";
+            if (world) { h.rig.SoftTurn = true; h.rig.Enable3D(); }
+            return h;
+        }
+        static CutHero MakeSoldier(Transform parent, Vector2 pos, SoldierLook look, WeaponId gun)
         {
             var go = new GameObject("MenuSoldier"); go.transform.SetParent(parent, false); go.transform.position = pos;
             var h = go.AddComponent<CutHero>();
             h.shadow = Art.MakeSprite("shadow", go.transform, Art.Frame("glow", 0), Order.CharShadow, Art.Unlit);
             h.shadow.color = new Color(0, 0, 0, 0.55f); h.shadow.transform.localScale = new Vector3(0.55f, 0.26f, 1f);
-            h.rig = SoldierRig.Create(go.transform, SoldierLook.Hero, WeaponId.Rifle);
+            h.rig = SoldierRig.Create(go.transform, look, gun);
             h.knifeT = -1f;
             return h;
         }

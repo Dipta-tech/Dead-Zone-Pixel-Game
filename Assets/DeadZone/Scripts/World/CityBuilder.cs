@@ -363,6 +363,7 @@ namespace DeadZone
             if (lv.camp.width > 1f && x < lv.camp.xMax + 1 && x + w > lv.camp.xMin - 1 && y < lv.camp.yMax && y + h > lv.camp.yMin - 3) return false; // kamp survivor & jalan masuknya
             if (lv.massacre.width > 1f && x < CampModel.O(lv).x + 86f && x + w > lv.massacre.xMin && y < lv.massacre.yMax && y + h > lv.massacre.yMin) return false; // ladang pembantaian sudah ditata sendiri
             if (lv.field.width > 1f && x < lv.field.xMax && x + w > lv.field.xMin && y < lv.field.yMax && y + h > lv.field.yMin) return false; // lapangan rumput helipad
+            if (lv.Street) foreach (var ln in new[] { StreetWorld.Lane, StreetWorld.Walk }) if (ln.width > 0 && x < ln.xMax && x + w > ln.xMin && y < ln.yMax && y + h > ln.yMin) return false; // jalur truk penjemput chapter 2
             foreach (var s in special)
             {
                 int dx = Mathf.Max(x - s.x, 0, s.x - (x + w - 1)), dy = Mathf.Max(y - s.y, 0, s.y - (y + h - 1));
@@ -458,12 +459,12 @@ namespace DeadZone
                     bool burnt = tanks == 0 || rnd.NextDouble() < 0.5;
                     float rot = (rnd.NextDouble() < 0.5 ? 0 : 180) + (float)(rnd.NextDouble() - 0.5) * 30f;
                     var pos = new Vector2(x + 2f, y + 1f);
-                    Prop(root, "MilitaryTank", Art.Image("v3/city/miltank" + (burnt ? 1 : 0), 32f, new Vector2(0.5f, 0.5f)), pos, rot, new Vector2(2.9f, 1.6f), true, Order.Prop, 0.9f);
+                    CampModel.CityTank(root, pos, rot, burnt, rnd.Next(1000)); // model 3D (dulu sprite datar)
                     float a = rot * Mathf.Deg2Rad;
                     var fwd = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                     Ground(root, Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f)) ?? Art.Frame("scorch", 0), pos, (float)rnd.NextDouble() * 360f, 1.6f);
-                    if (burnt) { Fire.Create(root, pos - fwd * 0.9f, 1.3f); Fire.Create(root, pos + fwd * 0.3f, 0.7f); }
-                    else Fire.Create(root, pos - fwd * 1.1f, 0.35f, true, false); // mesin berasap
+                    if (burnt) { Fire.Create(root, pos - fwd * 1.3f, 1.2f, true, true, 0.78f); Fire.Create(root, pos + fwd * 0.1f, 0.6f, true, false, 1.25f); } // dek mesin & palka kubah
+                    else Fire.Create(root, pos - fwd * 1.6f, 0.35f, true, false, 0.78f); // mesin berasap
                     tanks++;
                     break;
                 }
@@ -528,7 +529,7 @@ namespace DeadZone
                     {
                         int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 2)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 2));
                         if (!Fits(x, y, 2, 2, true) || !Claim(x, y, 2, 2, start, ref reach)) continue;
-                        Prop(root, "Rubble", Art.Image("v3/city/rubble", 32f, new Vector2(0.5f, 0.45f)), new Vector2(x + 1f, y + 1f), (float)(rnd.NextDouble() - 0.5) * 30f, new Vector2(1.6f, 1.2f), true, Order.Prop, 0.38f);
+                        CampModel.CityRubble(root, new Vector2(x + 1f, y + 1f), (float)(rnd.NextDouble() - 0.5) * 30f, rnd.Next(1000)); // model 3D
                         if (rnd.NextDouble() < 0.45) Fire.Create(root, new Vector2(x + 1f, y + 1.1f), 0.35f, true, false); // puing berasap
                         break;
                     }
@@ -537,7 +538,7 @@ namespace DeadZone
                     {
                         int x = (int)r.interior.x + rnd.Next(Mathf.Max(1, (int)r.interior.width - 2)), y = (int)r.interior.y + rnd.Next(Mathf.Max(1, (int)r.interior.height - 1));
                         if (!Fits(x, y, 2, 1, true) || !Claim(x, y, 2, 1, start, ref reach)) continue;
-                        Prop(root, "Dumpster", Art.Image("v3/city/dumpster", 32f, new Vector2(0.5f, 0.5f)), new Vector2(x + 1f, y + 0.5f), rnd.NextDouble() < 0.5 ? 0 : 180, new Vector2(1.4f, 0.85f), true, Order.Prop, 0.8f);
+                        CampModel.CityDumpster(root, new Vector2(x + 1f, y + 0.5f), rnd.NextDouble() < 0.5 ? 0 : 180); // model 3D
                         break;
                     }
             }
@@ -573,21 +574,13 @@ namespace DeadZone
         static void Heli(Transform root, Vector2 c, System.Random rnd)
         {
             Ground(root, Art.Image("v3/city/scorch_big", 32f, new Vector2(0.5f, 0.5f)), c + new Vector2(0.3f, -0.2f), (float)rnd.NextDouble() * 360f, 1.5f);
-            var h = Prop(root, "CrashedHeli", Art.Image("v3/city/heli", 32f, new Vector2(0.5f, 0.5f)), c, (float)(rnd.NextDouble() - 0.5) * 16f, new Vector2(4.4f, 2.1f), false, Order.Prop, 0.8f);
-            ShadowKit.Rect(h.transform, new Rect(c.x - 2f, c.y - 0.7f, 4f, 1.4f)); // hanya badannya; kotak sprite (dengan baling-baling) memotong cahaya di aspal kosong
-            var blade = Art.Image("v3/city/blade", 32f, new Vector2(0.5f, 0.5f));
-            for (int i = 0; i < 2; i++)
-            {
-                var b = Art.MakeSprite("RotorBlade", root, blade, Order.FloorDecor + 1);
-                b.transform.position = c + new Vector2(i == 0 ? -3.6f : 3.2f, i == 0 ? 1.8f : -2.0f);
-                b.transform.rotation = Quaternion.Euler(0, 0, (float)rnd.NextDouble() * 360f);
-            }
-            Fire.Create(root, c + new Vector2(0.1f, 0.2f), 1.6f);
-            Fire.Create(root, c + new Vector2(-1.4f, -0.1f), 0.9f);
-            Fire.Create(root, c + new Vector2(2.0f, -0.6f), 0.75f, true, false);
-            // lampu suar merah di ekor masih berkedip
+            var h = CampModel.CityHeli(root, c, (float)(rnd.NextDouble() - 0.5) * 16f).gameObject; // model 3D (bangkai heli chapter 1), bilah rotor ikut di modelnya
+            Fire.Create(root, c + new Vector2(0.5f, 0.2f), 1.4f, true, true, 0.7f);
+            Fire.Create(root, c + new Vector2(-0.8f, -0.1f), 0.8f, true, true, 0.4f);
+            Fire.Create(root, c + new Vector2(2.0f, -0.6f), 0.6f, true, false);
+            // lampu suar merah di ujung ekor masih berkedip
             var beacon = LightKit.Make("Beacon", h.transform, Light2D.LightType.Point);
-            beacon.transform.localPosition = new Vector3(2.4f, -0.9f, 0);
+            beacon.transform.localPosition = new Vector3(-3.9f, 0.9f, 0);
             beacon.color = new Color(1f, 0.1f, 0.08f); beacon.pointLightOuterRadius = 2.4f;
             var bulb = Art.MakeSprite("BeaconBulb", beacon.transform, Art.Frame("glow", 0), Order.Fx, Art.Unlit);
             bulb.color = new Color(1f, 0.2f, 0.15f); bulb.transform.localScale = Vector3.one * 0.35f;
@@ -702,17 +695,22 @@ namespace DeadZone
 
         static void StreetLamp(Transform root, Vector2 pos, float rot, Sprite spr, Sprite glowSpr, float roll)
         {
-            var s = Art.MakeSprite("StreetLamp", root, spr, Order.Overhead);
-            s.transform.position = pos;
-            s.transform.rotation = Quaternion.Euler(0, 0, rot);
-            var head = s.transform.TransformPoint(new Vector3(0, 0.56f, 0));
-            if (roll > 0.88f) { s.color = new Color(0.55f, 0.55f, 0.6f); return; } // lampu mati
+            // tiang lampu 3D (dulu gambar datar tampak atas yang tampak tergambar di aspal); gambar lama hanya cadangan tampilan 2D
+            bool dead = roll > 0.88f; // lampu mati
+            var post = StreetModel.LampPost(root, pos, rot, dead);
+            var s = Art.MakeSprite("StreetLampFlat", post, spr, Order.Overhead);
+            s.transform.position = pos; s.transform.rotation = Quaternion.Euler(0, 0, rot);
+            if (dead) s.color = new Color(0.55f, 0.55f, 0.6f);
+            post.gameObject.AddComponent<Only3D>().Bind(post.Find("model").GetComponent<Renderer>(), s);
+            var head = post.TransformPoint(new Vector3(0, StreetModel.LampHead, 0));
+            if (dead) return;
             var l = LightKit.Make("StreetLight", root, Light2D.LightType.Point);
             l.transform.position = head;
             l.color = new Color(1f, 0.72f, 0.4f);
-            l.pointLightOuterRadius = 4.6f; l.pointLightInnerRadius = 0.5f; l.falloffIntensity = 0.72f;
+            l.pointLightOuterRadius = 5.2f; l.pointLightInnerRadius = 0.6f; l.falloffIntensity = 0.7f;
             var b = Art.MakeSprite("LampGlare", l.transform, glowSpr, Order.Overhead + 1, Art.Unlit);
             b.color = new Color(1f, 0.8f, 0.5f, 0.55f); b.transform.localScale = Vector3.one * 0.55f;
+            if (View.On) { b.transform.localPosition = new Vector3(0f, 0.03f, -(StreetModel.LampTop + 0.25f)); b.transform.localRotation = View.Upright; } // pendar di kepala lampu, bukan di aspal
             var fx = l.gameObject.AddComponent<LampFX>();
             fx.mode = roll > 0.4f ? LampFX.Mode.Horror : LampFX.Mode.Hum; // hampir separuh lampu sekarat (horor)
             fx.a = l; fx.baseA = 0.9f; fx.bulb = b;

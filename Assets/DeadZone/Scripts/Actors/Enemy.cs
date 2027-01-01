@@ -639,7 +639,8 @@ namespace DeadZone
             if (!reward || horde && byAlly) return; // zombie serbuan yang dibunuh tentara / pagar listrik tidak memberi uang: serbuannya tak berujung
             Mission.I.OnEnemyKilled(this);
             if (horde || noLoot || Level.I && Level.I.Apocalypse) return; // serbuan kiamat: tanpa barang jatuh supaya tidak lag
-            if (def.weaponDrop > 0 && Random.value < def.weaponDrop && Pickup.RandomWeapon(out var wid))
+            float wdrop = def.weaponDrop * (Level.I && (Level.I.Hospital || Level.I.Street) ? 2.5f : 1f); // chapter 2 mulai tanpa senjata: zombie lebih sering menjatuhkan senjata
+            if (wdrop > 0 && Random.value < wdrop && Pickup.RandomWeapon(out var wid))
                 Pickup.CreateWeapon(Level.I.transform, p + Random.insideUnitCircle * 0.3f, wid, true, p);
             else if (Random.value < def.dropChance)
                 { var k = Pickup.RandomDrop(); Pickup.Create(Level.I.transform, p + Random.insideUnitCircle * 0.3f, k, k == PickupKind.Credit ? Random.Range(5, 11) : 0, true, p); }

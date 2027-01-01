@@ -289,7 +289,9 @@ namespace DeadZone
             Glow(root, "WreckGlow", c, new Color(1f, 0.5f, 0.2f), 9f, 0.8f);
         }
 
-        // ------------------------------------------------------------ truk suplai tentara. 0 = terpal utuh, 1 = bak terbuka penuh peti, 2 = terpal sobek & kap terbuka
+        // ------------------------------------------------------------ truk suplai tentara. 0 = terpal utuh, 1 = bak terbuka penuh peti, 2 = terpal sobek & kap terbuka,
+        // 4 = truk evakuasi (terpal utuh, pintu belakang diturunkan, bak kosong berbangku panjang; cutscene penjemputan chapter 2)
+        internal static Mesh ArmyTruck(int kind) => Truck(kind);
         static Mesh Truck(int kind) => Get("ArmyTruck" + kind, b =>
         {
             const float Wr = 0.37f; var lamp = new List<int>();
@@ -347,10 +349,13 @@ namespace DeadZone
             foreach (int s in new[] { -1, 1 }) { for (int i = 0; i < 3; i++) CarModel.Box(b, P(-1.24f, s * 0.97f, 1.15f + i * 0.19f), new Vector3(3.14f, 0.045f, 0.155f), Army); for (int i = 0; i < 5; i++) CarModel.Box(b, P(-2.74f + i * 0.75f, s * 1.0f, 1.28f), new Vector3(0.07f, 0.035f, 0.62f), ArmyD); }
             CarModel.Box(b, P(0.31f, 0f, 1.30f), new Vector3(0.05f, 1.94f, 0.60f), Army);
             b.m = Matrix4x4.TRS(P(-2.82f, 0, 0.96f), Quaternion.Euler(0, kind == 0 ? 0f : 96f, 0), Vector3.one); CarModel.Box(b, new Vector3(-0.02f, 0, -0.26f), new Vector3(0.05f, 1.92f, 0.52f), Army); b.m = Matrix4x4.identity; // pintu belakang (terbuka di 1 & 2)
-            // muatan
+            // muatan (truk evakuasi: bangku kayu memanjang di kedua sisi bak, tanpa peti)
+            if (kind == 4) foreach (int s in new[] { -1, 1 }) { CarModel.Box(b, P(-1.25f, s * 0.72f, 1.36f), new Vector3(2.9f, 0.34f, 0.06f), Wood); foreach (float x in new[] { -2.5f, -1.25f, 0f }) CarModel.Box(b, P(x, s * 0.72f, 1.19f), new Vector3(0.06f, 0.3f, 0.3f), WoodD); }
+            else {
             CrateAt(b, P(-2.25f, -0.45f, 1.30f), new Vector3(0.78f, 0.74f, 0.50f), Crate); CrateAt(b, P(-2.2f, 0.45f, 1.28f), new Vector3(0.84f, 0.70f, 0.46f), Wood); CrateAt(b, P(-1.30f, -0.42f, 1.32f), new Vector3(0.80f, 0.80f, 0.54f), Crate);
             CrateAt(b, P(-1.28f, 0.46f, 1.28f), new Vector3(0.80f, 0.70f, 0.46f), Crate); CrateAt(b, P(-0.35f, -0.42f, 1.30f), new Vector3(0.86f, 0.74f, 0.50f), Wood); CrateAt(b, P(-0.36f, 0.45f, 1.32f), new Vector3(0.86f, 0.74f, 0.54f), Crate);
             if (kind == 1) { CrateAt(b, P(-1.75f, -0.38f, 1.80f), new Vector3(0.80f, 0.66f, 0.42f), Wood); CrateAt(b, P(-0.75f, -0.1f, 1.83f), new Vector3(0.86f, 0.76f, 0.46f), Crate); CrateAt(b, P(-1.72f, 0.42f, 1.74f), new Vector3(0.66f, 0.62f, 0.40f), Crate); }
+            }
             // tulang atap + terpal
             float Top(float a) => 1.52f + 1.02f * Mathf.Pow(Mathf.Abs(Mathf.Sin(a)), 0.55f); float Wid(float a) => 1.0f * Mathf.Sign(Mathf.Cos(a)) * Mathf.Pow(Mathf.Abs(Mathf.Cos(a)), 0.55f);
             for (int i = 0; i < 5; i++) { float x = -2.74f + i * 0.75f; var pr = P(x, -1.0f, 1.2f); for (int k = 0; k <= 14; k++) { float a = Mathf.PI * (1f - k / 14f); var p = P(x, Wid(a), Top(a)); Tube(b, pr, p, 0.022f, Steel, 5); pr = p; } }
@@ -358,11 +363,11 @@ namespace DeadZone
             {
                 Sheet(b, (u, v) =>
                 {
-                    float a = Mathf.PI * (1f - v), x1 = kind == 0 ? 0.30f : -0.75f + 0.28f * Mathf.Sin(v * 17f) + 0.16f * Mathf.Sin(v * 41f), x = Mathf.Lerp(-2.82f, x1, u); float sag = 0.055f * Mathf.Abs(Mathf.Sin((x + 2.74f) / 0.75f * Mathf.PI));
+                    float a = Mathf.PI * (1f - v), x1 = kind == 0 || kind == 4 ? 0.30f : -0.75f + 0.28f * Mathf.Sin(v * 17f) + 0.16f * Mathf.Sin(v * 41f), x = Mathf.Lerp(-2.82f, x1, u); float sag = 0.055f * Mathf.Abs(Mathf.Sin((x + 2.74f) / 0.75f * Mathf.PI));
                     float low = v < 0.06f || v > 0.94f ? 0.12f : 0f; return P(x, Wid(a) * (1.035f - sag * 0.6f), Top(a) + 0.03f - sag - low + 0.012f * Mathf.Sin(x * 21f + v * 15f));
                 }, 40, 30, Canvas, 31 + kind, 0.1f);
-                if (kind == 0) Sheet(b, (u, v) => { float y = Mathf.Lerp(-1f, 1f, u) * 1.0f; float a = Mathf.Acos(Mathf.Clamp(Mathf.Sign(y) * Mathf.Pow(Mathf.Abs(y), 1f / 0.55f), -1f, 1f)); return P(0.31f, y, Mathf.Lerp(1.3f, Top(a), v)); }, 14, 8, Mul(Canvas, 0.8f), 35, 0f);
-                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "LOGISTIK", P(-1.75f, s * 1.075f, 1.86f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.052f, G(232, 226, 204));
+                if (kind == 0 || kind == 4) Sheet(b, (u, v) => { float y = Mathf.Lerp(-1f, 1f, u) * 1.0f; float a = Mathf.Acos(Mathf.Clamp(Mathf.Sign(y) * Mathf.Pow(Mathf.Abs(y), 1f / 0.55f), -1f, 1f)); return P(0.31f, y, Mathf.Lerp(1.3f, Top(a), v)); }, 14, 8, Mul(Canvas, 0.8f), 35, 0f);
+                foreach (int s in new[] { -1, 1 }) CarModel.Text(b, kind == 4 ? "EVAKUASI" : "LOGISTIK", P(-1.75f, s * 1.075f, 1.86f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.052f, G(232, 226, 204));
             }
             foreach (int s in new[] { -1, 1 }) CarModel.Text(b, "0" + (kind + 3), P(0.88f, s * 0.872f, 1.06f), s < 0 ? Vector3.right : Vector3.left, Vector3.back, 0.050f, G(232, 226, 204));
             Worn(b, 13 + kind * 4, Army, ArmyD);

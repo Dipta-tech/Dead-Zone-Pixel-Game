@@ -327,6 +327,49 @@ namespace DeadZone
             return cache[key] = b.Build("TrafficLens" + i);
         }
 
+        // ------------------------------------------------------------ tiang lampu jalan (dulu gambar datar tampak atas)
+        // Kaki beton di trotoar (lokal y = -0.45), tiang meruncing 4 m, leher melengkung lalu lengan lurus menjulur ke jalan (+y),
+        // kepala lampu "kobra" dengan kaca bawah yang berpendar (padam: kaca gelap). Titik nol = titik gambar lama.
+        public const float LampTop = 4.05f, LampBase = -0.45f, LampHead = 0.95f;
+        static Mesh LampPost(bool broken)
+        {
+            int key = 2100 + (broken ? 1 : 0); if (cache.TryGetValue(key, out var me) && me) return me;
+            var b = new MB(); const float top = LampTop, by = LampBase, hy = LampHead, bend = 0.34f;
+            var pole = G(58, 64, 66, 0.4f); var poleD = G(38, 42, 44, 0.5f); var rust = G(92, 58, 38, 0.9f);
+            CarModel.Cyl(b, P(0, by, 0), P(0, by, 0.07f), 0.21f, 0.2f, Concrete, 16);
+            CarModel.Cyl(b, P(0, by, 0.07f), P(0, by, 0.16f), 0.15f, 0.145f, poleD, 16);
+            CarModel.Cyl(b, P(0, by, 0.16f), P(0, by, 0.62f), 0.12f, 0.092f, pole, 16);
+            CarModel.Cyl(b, P(0, by, 0.62f), P(0, by, 0.68f), 0.1f, 0.1f, poleD, 16);
+            CarModel.Cyl(b, P(0, by, 0.68f), P(0, by, top), 0.074f, 0.054f, pole, 14);
+            CarModel.Cyl(b, P(0, by, 2.35f), P(0, by, 2.42f), 0.07f, 0.07f, poleD, 14);                       // sambungan tiang
+            Box(b, P(0, by - 0.085f, 0.42f), new Vector3(0.09f, 0.03f, 0.16f), poleD);                            // pintu panel kabel
+            CarModel.Cyl(b, P(0, by, 0.17f), P(0, by, 0.3f), 0.125f, 0.118f, rust, 16, null, 0f);                 // karat di kaki
+            // leher melengkung seperempat lingkaran, lalu lengan lurus
+            Vector3 prev = P(0, by, top);
+            for (int i = 1; i <= 7; i++)
+            {
+                float th = Mathf.PI - i / 7f * Mathf.PI * 0.5f; var q = P(0, by + bend + bend * Mathf.Cos(th), top + bend * Mathf.Sin(th));
+                CarModel.Cyl(b, prev, q, 0.054f, 0.05f, pole, 12); prev = q;
+            }
+            var end = P(0, hy - 0.22f, top + bend + 0.03f);
+            CarModel.Cyl(b, prev, end, 0.05f, 0.044f, pole, 12);
+            CarModel.Cyl(b, P(0, by + 0.08f, top - 0.25f), P(0, by + bend + 0.42f, top + bend - 0.02f), 0.022f, 0.022f, poleD, 8); // batang penopang
+            // kepala kobra: rumah lampu meruncing + tutup atas
+            Box(b, P(0, hy, top + bend - 0.02f), new Vector3(0.3f, 0.66f, 0.13f), G(70, 76, 80, 0.35f), 0f, 0.8f);
+            CarModel.Ball(b, P(0, hy + 0.02f, top + bend + 0.045f), new Vector3(0.15f, 0.34f, 0.055f), G(62, 68, 72, 0.35f), 0f, 16);
+            var lens = broken ? G(30, 32, 36, 0.1f) : new Color(1.9f, 1.45f, 0.85f);
+            CarModel.Ball(b, P(0, hy + 0.03f, top + bend - 0.085f), new Vector3(0.115f, 0.25f, 0.035f), lens, broken ? 0f : 3f, 16);
+            CarModel.Weld(b); return cache[key] = b.Build("StreetLampPost" + key);
+        }
+        // model tiang lampu; kembalikan titik tanah tepat di bawah kepala lampu
+        public static Transform LampPost(Transform parent, Vector2 pos, float rot, bool broken)
+        {
+            var go = new GameObject("StreetLamp"); go.transform.SetParent(parent, false); go.transform.position = pos; go.transform.rotation = Quaternion.Euler(0, 0, rot);
+            var me = LampPost(broken);
+            CarModel.Part(go.transform, "model", me, CarModel.Mat, Order.Wall + 1); CarModel.Part(go.transform, "shadow", me, CarModel.ShadowMat, Order.Blood + 1);
+            return go.transform;
+        }
+
         // dir = arah jalan dari trotoar. Semua lampu rusak: hanya kuning yang berkedip. Kepala lampu selalu ke selatan (ke kamera),
         // hanya menyerong sedikit ke arah jalan.
         public static void TrafficLight(Transform parent, Vector2 pos, Vector2 dir, int seed)

@@ -629,7 +629,12 @@ namespace DeadZone
             float a = Mathf.Sin(pos.x * 12.9f + pos.y * 78.2f), c = Mathf.Sin(pos.x * 39.3f + pos.y * 11.1f), k = kind == Bus ? 0.4f : 1.3f;
             body.localRotation = Quaternion.Euler(a * k, c * k * 0.6f, 0f);
             Part(go.transform, "shadow", Shadow(kind), ShadowMat, Order.Blood + 1);
-            ShadowKit.Rect(go.transform, new Rect(pos.x - size.x * 0.5f + 0.06f, pos.y - size.y * 0.5f + 0.05f, size.x - 0.12f, size.y - 0.1f));
+            // Penghalang cahaya senter menurut tinggi kendaraan. Sedan, hatchback & pikap setinggi senter di dada -> sorot lewat di
+            // atasnya (dulu tiap mobil memotong sorot jadi beberapa "jari" cahaya = bug senter doble). Jip & van/ambulans: kabinnya
+            // saja; bus: seluruh badan.
+            if (size.z > 1.75f) ShadowKit.Rect(go.transform, new Rect(pos.x - size.x * 0.5f + 0.06f, pos.y - size.y * 0.5f + 0.05f, size.x - 0.12f, size.y - 0.1f));
+            else if (size.z > 1.25f) { float cl = size.x * 0.5f, cw = size.y * 0.8f; ShadowKit.Rect(go.transform, new Rect(pos.x - cl * 0.5f - size.x * 0.04f, pos.y - cw * 0.5f, cl, cw)); }
+            else go.AddComponent<LowCover>(); // penanda: senter NPC juga lewat di atasnya
             var bc = go.AddComponent<BoxCollider2D>(); bc.size = new Vector2(size.x - 0.04f, size.y - 0.02f);
             go.AddComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Static;
             var v = parent.GetComponent<CarView>(); if (!v) v = parent.gameObject.AddComponent<CarView>();
@@ -669,6 +674,9 @@ namespace DeadZone
 
     // Kamera 2D (tombol V) tegak lurus dan karakter digambar datar di z = 0: bodi mobil digeser ke belakang bidang itu
     // supaya karakter tidak terpotong. Di kamera 3D bodi berdiri di tanah.
+    // penanda penghalang rendah (mobil kecil): tetap padat untuk peluru & badan, tetapi sorot senter lewat di atasnya
+    public class LowCover : MonoBehaviour { }
+
     public class CarView : MonoBehaviour
     {
         readonly List<Transform> bodies = new List<Transform>();
